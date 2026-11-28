@@ -40,6 +40,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_entity_culling_hooks.py",
     "patch_cem_hooks.py",
     "patch_chat_heads_skin_layers.py",
+    "patch_custom_sky_hooks.py",
     "patch_boot_hooks.py",
     "patch_loading_theme.py",
     "patch_perf_hooks.py",
@@ -83,6 +84,7 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(entity_culling_hooks)",
     "subprocess.run([sys.executable, str(cem_hooks)",
     "subprocess.run([sys.executable, str(chat_skin_layers)",
+    "subprocess.run([sys.executable, str(custom_sky_hooks)",
     "subprocess.run([sys.executable, str(loading_theme)",
     "subprocess.run([sys.executable, str(boot_hooks)",
     "subprocess.run([sys.executable, str(screenshot_storage)",
@@ -506,6 +508,12 @@ if cem_hooks.is_file():
 chat_skin_layers = PATCH_DIR / "patch_chat_heads_skin_layers.py"
 if chat_skin_layers.is_file():
     subprocess.run([sys.executable, str(chat_skin_layers), *sys.argv[1:]], check=True)
+
+# Custom sky: OptiFine/MCPatcher sky layer properties in resource packs are read on reload and
+# drawn in the sky pass. Inert for packs without optifine/sky properties.
+custom_sky_hooks = PATCH_DIR / "patch_custom_sky_hooks.py"
+if custom_sky_hooks.is_file():
+    subprocess.run([sys.executable, str(custom_sky_hooks), *sys.argv[1:]], check=True)
 
 # Boot pages: the launch countdown and the early-load splash that prints "Unpacking assets..." are
 # rebuilt in the same dark VBV style as the in-game loading screen. Markup and CSS only.

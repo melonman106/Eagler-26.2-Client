@@ -37,6 +37,12 @@ What is still not supported: first-person hand animations from OptiFine-style pa
 
 Note: This is a custom Eaglercraft implementation, not the original OptiFine mod. Compatibility depends on the entity model formats and features supported by the implementation.
 
+### Custom skyboxes
+Resource packs can replace the sky with OptiFine / MCPatcher **Custom Sky** layers. A pack puts `assets/minecraft/optifine/sky/world0/sky<N>.properties` (Overworld) or `.../world1/...` (End) next to one PNG per layer; older packs' `mcpatcher/sky/` folder is read too. The PNG holds the six cube faces in a 3x2 grid: the top row is bottom, top and south, and the bottom row is west, north and east (the layout of OptiFine's skybox template). Layers draw in number order over the vanilla sky and under the sun, moon and stars.
+- Read: `source` (`~/`, `./`, `namespace:` and bare paths), `blend` (all nine modes), `startFadeIn` / `endFadeIn` / `startFadeOut` / `endFadeOut`, `rotate`, `speed`, `axis`, `days` / `daysLoop`, `weather`, and MCPatcher's `fade=false`.
+- Not read yet: `biomes`, `heights`, `transition`, custom `sun.properties` / `moon_phases.properties`, animated sky textures (only the first frame is used), and the Nether (which has no vanilla sky pass to replace).
+- The properties parser is covered by plain-JVM tests (`VBV/test/run-sky-core-tests.sh`); the skybox itself has not been checked against a pack in-game yet, so report anything that looks rotated or mirrored together with the pack name.
+
 ### Punchy resource packs
 The client can play the first-person hand animations of **Punchy** resource packs such as HyperPunchy. Switch it on under **Options > Modded Settings > Hand Position...**; while it is on and a pack is loaded it replaces the client's own hand animations.
 - Reads the pack's `punchy/animations`, `punchy/compat` and (optionally) `punchy/geo/player.geo.json`, and plays the right clip for attacking, mining, eating, drawing a bow, blocking and equipping items.
@@ -46,6 +52,7 @@ The client can play the first-person hand animations of **Punchy** resource pack
 ### Main Features
 
 - Native Java-based VBV client modifications.
+- Resource-pack custom skyboxes in OptiFine / MCPatcher format (Overworld and End).
 - Herz-style client API and mod registration.
 - Custom mod management interface.
 - Integrated resource-pack client mods.

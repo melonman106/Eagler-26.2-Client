@@ -77,6 +77,10 @@ Limits: no `.properties` rules (variants by name, NBT, biome or height), no rand
 
 The format handling follows the OptiFine format as implemented by [Entity Model Features](https://github.com/Traben-0/Entity_Model_Features) (LGPL-3.0), which was used as a behavioural reference; VBV's code is its own.
 
+## Custom skyboxes (OptiFine / MCPatcher)
+
+Resource packs can replace the sky with OptiFine / MCPatcher **Custom Sky** layers. `VBVSky` parses `assets/minecraft/optifine/sky/world<N>/sky<M>.properties` (and `mcpatcher/sky/...`), `VBVCustomSky` loads each layer's 3x2-face PNG and draws the cube after the vanilla sky disc / sunrise tint and before the sun, moon and stars. Supported keys are `source`, `blend` (all nine modes), the four fade times, `rotate`, `speed`, `axis`, `days` / `daysLoop`, `weather` and MCPatcher's `fade=false`; `biomes`, `heights`, `transition`, custom sun/moon textures, animated sky textures and the Nether are not read. The parser is checked by `VBV/test/run-sky-core-tests.sh`; the rendering path follows OptiFine's documented face layout and MCPatcher's blend factors but has not been verified in-game.
+
 ## Actually 3D Stuff Eagler 26.2 U2 port
 
 The pinned U2 source already contains the native 26.x item-definition pipeline, including `select`, `condition`, `display_context`, and cuboid item-model baking. The Actually 3D Stuff pack can therefore keep its custom item definitions and cuboid geometry; it does not need a separate replacement renderer.
