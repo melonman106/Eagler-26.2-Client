@@ -161,6 +161,7 @@ public final class VBVPerf {
         VBVLod.setLevel(VBVLod.OFF);
         VBVCem.setEnabled(false);
         VBVCem.setAnimationsEnabled(false);
+        VBVCtm.setEnabled(false);
         VBVEntityCulling.setEnabled(true);
         VBVAdaptive.setEnabled(true);
         // Painting explored chunks into the world map is a per-chunk cost with no frame-rate payoff.

@@ -30,6 +30,9 @@ INTERESTING = (
     "assets/minecraft/atlases/",
     "assets/minecraft/textures/",
     "assets/minecraft/sounds/",
+    "assets/minecraft/optifine/ctm/",
+    "assets/minecraft/mcpatcher/ctm/",
+    "optifine/ctm/",
     "optifine/cem/",
     "emf/cem/",
 )

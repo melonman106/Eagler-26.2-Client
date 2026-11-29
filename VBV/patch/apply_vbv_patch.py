@@ -41,6 +41,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_cem_hooks.py",
     "patch_chat_heads_skin_layers.py",
     "patch_custom_sky_hooks.py",
+    "patch_ctm_hooks.py",
     "patch_boot_hooks.py",
     "patch_loading_theme.py",
     "patch_perf_hooks.py",
@@ -85,6 +86,7 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(cem_hooks)",
     "subprocess.run([sys.executable, str(chat_skin_layers)",
     "subprocess.run([sys.executable, str(custom_sky_hooks)",
+    "subprocess.run([sys.executable, str(ctm_hooks)",
     "subprocess.run([sys.executable, str(loading_theme)",
     "subprocess.run([sys.executable, str(boot_hooks)",
     "subprocess.run([sys.executable, str(screenshot_storage)",
@@ -514,6 +516,13 @@ if chat_skin_layers.is_file():
 custom_sky_hooks = PATCH_DIR / "patch_custom_sky_hooks.py"
 if custom_sky_hooks.is_file():
     subprocess.run([sys.executable, str(custom_sky_hooks), *sys.argv[1:]], check=True)
+
+# Connected textures: OptiFine/MCPatcher standard 47-tile method=ctm rules are read from the
+# resource packs, their tiles are added to the block atlas, and full block faces pick a tile from
+# the eight neighbours. Inert for packs without optifine/ctm properties, or when CTM is off.
+ctm_hooks = PATCH_DIR / "patch_ctm_hooks.py"
+if ctm_hooks.is_file():
+    subprocess.run([sys.executable, str(ctm_hooks), *sys.argv[1:]], check=True)
 
 # Boot pages: the launch countdown and the early-load splash that prints "Unpacking assets..." are
 # rebuilt in the same dark VBV style as the in-game loading screen. Markup and CSS only.

@@ -32,10 +32,18 @@ The client includes custom compatibility support for OptiFine-style Custom Entit
 - Layered models follow their main model: a sheep's `wool` / `wool_undercoat` (and baby sheep) layers, saddles and similar overlays are mapped by name and copy the animated body's pose, so the fleece moves with the body instead of staying frozen over it.
 - `sin` / `cos` in animation expressions use Minecraft's own lookup-table sine, because packs such as Fresh Animations detect a vanilla attack swing by comparing against it exactly; with a different sine the player's arms never moved when attacking.
 - `is_swinging_right_arm` / `is_swinging_left_arm` follow EMF's meaning (swinging **or** using an item with that arm), which Fresh Animations needs to pose a blocking shield arm and item-use arms.
+- Toggling custom models rebuilds the resource pack; press **F3+T** to apply.
 
-What is still not supported: first-person hand animations from OptiFine-style packs (Punchy packs are handled separately, below), `.properties` variant rules (random entities), emissive `_e` textures, CIT, CTM, colormaps and the other non-model OptiFine features. `nbt()` only answers the paths packs are known to use.
+What is still not supported: first-person hand animations from OptiFine-style packs (Punchy packs are handled separately, below), `.properties` variant rules (random entities), emissive `_e` textures, CIT, colormaps and the other non-model OptiFine features. `nbt()` only answers the paths packs are known to use.
 
 Note: This is a custom Eaglercraft implementation, not the original OptiFine mod. Compatibility depends on the entity model formats and features supported by the implementation.
+
+### Connected textures
+Resource packs can replace full block faces with OptiFine / MCPatcher **Connected Textures**. A pack puts `assets/minecraft/optifine/ctm/<folder>/<name>.properties` (older packs use `mcpatcher/ctm/`) next to the 47 tile PNGs it lists; the properties choose the blocks or sprites, the tiles, the faces and how neighbours connect.
+- Read: standard `method=ctm` (the 47-tile, 8-way layout), `tiles=0-46` as ranges, numbers or paths, `matchBlocks` (including `property=value` lists), `matchTiles`, `faces` (`all`, `sides`, `top`, `bottom`, `north`, `south`, `east`, `west`), `connect=block|state`, and the `block_<name>.properties` shorthand for `matchBlocks`.
+- The tiles are stitched into the block atlas when the resource pack reloads, and each rendered full block face picks its tile from the eight surrounding blocks. Switch it off under **Options > Modded Settings > CTM**; turning it on or changing a pack applies after **F3+T**.
+- Not read: `ctm_compact`, overlays, `horizontal`, `vertical`, `top`, `random`, `repeat` and `fixed` methods, `biomes`, `heights`, block entity `name`, `innerSeams`, and texture-of-texture matching for `connect=tile` (it is approximated by block identity). Rules that need those are skipped and reported in the log.
+- The properties parser and the 47-tile table are covered by plain-JVM tests (`VBV/test/run-ctm-core-tests.sh`); the face rendering has not been checked in-game against a connected-textures pack yet, so report anything that looks like the wrong edge tile together with the pack name.
 
 ### Custom skyboxes
 Resource packs can replace the sky with OptiFine / MCPatcher **Custom Sky** layers. A pack puts `assets/minecraft/optifine/sky/world0/sky<N>.properties` (Overworld) or `.../world1/...` (End) next to one PNG per layer; older packs' `mcpatcher/sky/` folder is read too. The PNG holds the six cube faces in a 3x2 grid: the top row is bottom, top and south, and the bottom row is west, north and east (the layout of OptiFine's skybox template). Layers draw in number order over the vanilla sky and under the sun, moon and stars.
@@ -52,6 +60,7 @@ The client can play the first-person hand animations of **Punchy** resource pack
 ### Main Features
 
 - Native Java-based VBV client modifications.
+- OptiFine / MCPatcher connected textures (standard 47-tile `method=ctm`) for resource packs.
 - Resource-pack custom skyboxes in OptiFine / MCPatcher format (Overworld and End).
 - Herz-style client API and mod registration.
 - Custom mod management interface.
@@ -400,8 +409,9 @@ counts, and the heap state. **Copy** puts the same text on the clipboard.
 - **Low-End Mode** (Modded Settings) is the one-click profile for a machine in single-digit FPS. It
   starts from the engine's web `FAST` preset and goes below it: render distance 2, simulation 3,
   clouds off, particles minimal, entity distance 0.5, biome blend 0, ambient occlusion, entity
-  shadows, the vignette and the menu background blur off, LOD off, custom entity models and
-  animations off, auto quality and entity culling on, world-map terrain capture off, a still menu
+  shadows, the vignette and the menu background blur off, LOD off, custom entity models,
+  animations and connected textures off, auto quality and entity culling on, world-map terrain
+  capture off, a still menu
   backdrop and the FPS meter on. Every value is an
   ordinary setting that can be raised again afterwards; nothing here is permanent. The older
   **Performance Preset** name still applies the same profile.
@@ -629,7 +639,7 @@ cannot judge how the game looks.
 stage and the last errors to `localStorage` every five seconds. If a launch never
 finishes loading, the next one says so and offers **Reload in safe mode**;
 `?safe` can also be added to the address by hand. Safe mode turns custom entity
-models and their animations, LOD, world-map capture and the moving panorama off,
+models and their animations, connected textures, LOD, world-map capture and the moving panorama off,
 keeps entity culling on, and refuses to save settings for that session,
 so a rescue cannot overwrite a working configuration. **Save report** downloads
 the console text.

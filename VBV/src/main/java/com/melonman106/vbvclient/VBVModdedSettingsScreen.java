@@ -21,6 +21,7 @@ public final class VBVModdedSettingsScreen extends Screen {
     private Button meterButton;
     private Button cemButton;
     private Button cemAnimButton;
+    private Button ctmButton;
     private int lodDescY;
     private int descMax = 5;
     private int headingY = 14;
@@ -84,20 +85,32 @@ public final class VBVModdedSettingsScreen extends Screen {
             button.setMessage(Component.literal("Copied!"));
         }).bounds(right, y, half, btnH).build());
         y += btnH + gap;
+        // Three short buttons so the CEM/CTM row still fits on a small window. Models and CTM are
+        // both baked into the resource reload, so a change shows after F3+T; the README says so.
+        int third = (rowW - 8) / 3;
+        int thirdMid = left + third + 4;
+        int thirdRight = thirdMid + third + 4;
         cemButton = Button.builder(cemLabel(), button -> {
             VBVCem.toggle();
             VBVConfigStore.saveAll();
-            // Entity models are baked during a resource reload, so the change shows after F3+T.
-            button.setMessage(Component.literal("Models " + (VBVCem.isEnabled() ? "ON" : "OFF") + " - press F3+T"));
-        }).bounds(left, y, half, btnH).build();
+            button.setMessage(cemLabel());
+        }).bounds(left, y, third, btnH).build();
         addRenderableWidget(cemButton);
         // The animation formulas of a custom model apply immediately, no resource reload needed.
         cemAnimButton = Button.builder(cemAnimLabel(), button -> {
             VBVCem.cycleAnimations();
             VBVConfigStore.saveAll();
             button.setMessage(cemAnimLabel());
-        }).bounds(right, y, half, btnH).build();
+        }).bounds(thirdMid, y, third, btnH).build();
         addRenderableWidget(cemAnimButton);
+        // Connected textures replace full block faces; their tiles are added to the block atlas
+        // during a resource reload, so turning this on takes effect after F3+T.
+        ctmButton = Button.builder(ctmLabel(), button -> {
+            VBVCtm.toggle();
+            VBVConfigStore.saveAll();
+            button.setMessage(ctmLabel());
+        }).bounds(thirdRight, y, third, btnH).build();
+        addRenderableWidget(ctmButton);
         y += btnH + gap;
         addRenderableWidget(Button.builder(Component.literal("Keybinds..."),
             button -> VBVNav.open(new VBVKeybindConfigScreen(this))).bounds(left, y, half, btnH).build());
@@ -109,6 +122,7 @@ public final class VBVModdedSettingsScreen extends Screen {
             if (lodButton != null) lodButton.setMessage(lodLabel());
             if (cemButton != null) cemButton.setMessage(cemLabel());
             if (cemAnimButton != null) cemAnimButton.setMessage(cemAnimLabel());
+            if (ctmButton != null) ctmButton.setMessage(ctmLabel());
         }).bounds(right, y, half, btnH).build());
 
         // Diagnostics shows what the client actually loaded (models, layers, LOD mesh) and the
@@ -132,11 +146,15 @@ public final class VBVModdedSettingsScreen extends Screen {
     }
 
     private static Component cemLabel() {
-        return Component.literal("Custom Models: " + (VBVCem.isEnabled() ? "ON" : "OFF"));
+        return Component.literal("Models: " + (VBVCem.isEnabled() ? "ON" : "OFF"));
+    }
+
+    private static Component ctmLabel() {
+        return Component.literal("CTM: " + (VBVCtm.isEnabled() ? "ON" : "OFF"));
     }
 
     private static Component cemAnimLabel() {
-        return Component.literal("Model Anim: " + VBVCem.animationsLabel());
+        return Component.literal("Anim: " + VBVCem.animationsLabel());
     }
 
     private static Component lowEndLabel() {
