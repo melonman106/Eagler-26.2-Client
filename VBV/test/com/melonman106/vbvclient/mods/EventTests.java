@@ -22,6 +22,7 @@ final class EventTests {
         inPackage();
         approvals();
         randomTicks();
+        mayFire();
     }
 
     // ---- the command guard ----
@@ -63,6 +64,19 @@ final class EventTests {
         + "{\"on\":\"block_use\",\"target\":\"minecraft:dirt\",\"do\":[{\"command\":\"summon minecraft:chicken {x} {y} {z}\"}]},"
         + "{\"on\":\"mob_tick\",\"target\":\"#minecraft:zombies\",\"interval\":30,\"do\":[{\"command\":\"say hi\"}]},"
         + "{\"on\":\"player_join\",\"do\":[{\"message\":\"Welcome\"}]}]}";
+
+    static void mayFire() {
+        List<ModEvents.Binding> bindings = ModEvents.parse("m",
+            "{\"events\":[{\"on\":\"mob_tick\",\"target\":\"minecraft:zombie\",\"interval\":20,\"do\":[{\"message\":\"hi\"}]},"
+            + "{\"on\":\"block_random_tick\",\"target\":\"#minecraft:flowers\",\"do\":[{\"message\":\"hi\"}]},"
+            + "{\"on\":\"player_join\",\"do\":[{\"message\":\"hi\"}]}]}").bindings();
+        EventDispatcher d = new EventDispatcher(List.of(new EventDispatcher.ModRules("m", false, 2, bindings)));
+        check(d.mayFire(ModEvents.Event.MOB_TICK, "minecraft:zombie"), "a rule that names the mob may fire");
+        check(!d.mayFire(ModEvents.Event.MOB_TICK, "minecraft:cow"), "a mob no rule names is skipped before any work");
+        check(d.mayFire(ModEvents.Event.BLOCK_RANDOM_TICK, "minecraft:grass_block"), "a #tag rule may fire for any block (the tag is resolved later)");
+        check(d.mayFire(ModEvents.Event.PLAYER_JOIN, null), "a rule with no target may fire");
+        check(!d.mayFire(ModEvents.Event.BLOCK_BREAK, "minecraft:stone"), "an event nobody listens to never may fire");
+    }
 
     static void randomTicks() {
         List<ModEvents.Binding> none = ModEvents.parse("m", GOOD).bindings();

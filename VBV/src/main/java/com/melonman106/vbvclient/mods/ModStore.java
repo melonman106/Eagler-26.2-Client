@@ -180,7 +180,17 @@ public final class ModStore {
 
     // ---- changes ----
 
+    /**
+     * Stores a mod the player imported by hand. If the same mod also came from the mods folder, that version of the
+     * folder's file is from now on left alone, so the import sticks until the file in the folder changes.
+     */
     public InstallResult install(byte[] zip) {
+        InstallResult result = installZip(zip);
+        if (result.ok()) skipFolderFilesOf(result.id());
+        return result;
+    }
+
+    private InstallResult installZip(byte[] zip) {
         ModPackage pkg = ModPackage.read(zip);
         List<String> problems = new ArrayList<>(pkg.problems);
         if (pkg.manifest == null || !problems.isEmpty()) {
@@ -207,6 +217,7 @@ public final class ModStore {
     public boolean remove(String id) {
         if (!ModManifest.ID.matcher(id).matches()) return false;
         files.delete(FOLDER + "/" + id + ".zip");
+        skipFolderFilesOf(id);
         JsonObject state = state();
         Set<String> off = disabled(state);
         boolean changed = off.remove(id);
@@ -218,6 +229,97 @@ public final class ModStore {
         }
         if (changed) saveState(state);
         return true;
+    }
+
+    // ---- mods folder ----
+    //
+    // Zips placed in the player's Mods folder are copied into the store at start-up (see ModFolderSync). For each file
+    // the store remembers which mod it gave and the size and modified time it had, so an unchanged file is not read
+    // again, a deleted file takes its mod with it, and a mod the player removed or replaced by hand is not brought
+    // back by the same, unchanged file.
+
+    /**
+     * What the store remembers about one file of the mods folder.
+     *
+     * @param skip the player removed or replaced the mod after it came from this file, so this version of the file is left alone
+     */
+    public record FolderEntry(String id, long size, long modified, boolean skip) {}
+
+    /** The files of the mods folder the store has seen, by file name. */
+    public Map<String, FolderEntry> folderEntries() {
+        Map<String, FolderEntry> out = new TreeMap<>();
+        JsonElement all = state().get("folder");
+        if (all == null || !all.isJsonObject()) return out;
+        for (Map.Entry<String, JsonElement> entry : all.getAsJsonObject().entrySet()) {
+            if (!entry.getValue().isJsonObject()) continue;
+            JsonObject o = entry.getValue().getAsJsonObject();
+            try {
+                String id = o.get("id").getAsString();
+                if (!ModManifest.ID.matcher(id).matches()) continue;
+                boolean skip = o.has("skip") && o.get("skip").getAsBoolean();
+                out.put(entry.getKey(), new FolderEntry(id, o.get("size").getAsLong(), o.get("modified").getAsLong(), skip));
+            } catch (RuntimeException ignored) {
+                // a damaged entry is forgotten; the file is simply read again
+            }
+        }
+        return out;
+    }
+
+    /** True when a mod with this id is stored (valid or not). */
+    public boolean hasMod(String id) {
+        return ModManifest.ID.matcher(id).matches() && files.read(FOLDER + "/" + id + ".zip") != null;
+    }
+
+    /** True when the stored zip of this mod is byte for byte {@code zip} (a file that was only saved again, not changed). */
+    public boolean storedEquals(String id, byte[] zip) {
+        if (!ModManifest.ID.matcher(id).matches()) return false;
+        byte[] stored = files.read(FOLDER + "/" + id + ".zip");
+        return stored != null && java.util.Arrays.equals(stored, zip);
+    }
+
+    /** Stores a mod that came from a file of the mods folder and remembers the file. The mod's settings (off, allowed commands) are kept. */
+    public InstallResult installFromFolder(byte[] zip, String file, long size, long modified) {
+        InstallResult result = installZip(zip);
+        if (result.ok()) putFolderEntry(file, new FolderEntry(result.id(), size, modified, false));
+        return result;
+    }
+
+    /** Forgets a file of the mods folder (it is gone). */
+    public boolean forgetFolderFile(String file) {
+        JsonObject state = state();
+        JsonElement all = state.get("folder");
+        if (all == null || !all.isJsonObject() || !all.getAsJsonObject().has(file)) return true;
+        all.getAsJsonObject().remove(file);
+        return saveState(state);
+    }
+
+    private boolean putFolderEntry(String file, FolderEntry entry) {
+        JsonObject state = state();
+        JsonObject all = state.has("folder") && state.get("folder").isJsonObject() ? state.getAsJsonObject("folder") : new JsonObject();
+        JsonObject o = new JsonObject();
+        o.addProperty("id", entry.id());
+        o.addProperty("size", entry.size());
+        o.addProperty("modified", entry.modified());
+        if (entry.skip()) o.addProperty("skip", true);
+        all.add(file, o);
+        state.add("folder", all);
+        return saveState(state);
+    }
+
+    private void skipFolderFilesOf(String id) {
+        JsonObject state = state();
+        JsonElement all = state.get("folder");
+        if (all == null || !all.isJsonObject()) return;
+        boolean changed = false;
+        for (Map.Entry<String, JsonElement> entry : all.getAsJsonObject().entrySet()) {
+            if (!entry.getValue().isJsonObject()) continue;
+            JsonObject o = entry.getValue().getAsJsonObject();
+            if (o.has("id") && id.equals(o.get("id").getAsString()) && !(o.has("skip") && o.get("skip").getAsBoolean())) {
+                o.addProperty("skip", true);
+                changed = true;
+            }
+        }
+        if (changed) saveState(state);
     }
 
     // ---- command approval ----

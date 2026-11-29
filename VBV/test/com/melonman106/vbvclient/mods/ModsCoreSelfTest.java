@@ -20,6 +20,7 @@ public final class ModsCoreSelfTest {
         ViewTests.run();
         ContentTests.run();
         EventTests.run();
+        FolderTests.run();
         ExampleTests.run();
         System.out.println(TestKit.checks + " checks, " + TestKit.failures + " failed");
         if (TestKit.failures > 0) System.exit(1);

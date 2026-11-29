@@ -106,6 +106,21 @@ public final class EventDispatcher {
         return table.containsKey(event);
     }
 
+    /**
+     * Cheap test used before any work is done for an event: could some binding care about this subject? True when a
+     * binding has no target, aims at a #tag (resolved only when the event fires), or names exactly this id. It never
+     * allocates, so a busy event (a random tick, a mob's tick) costs nothing for subjects no rule mentions.
+     */
+    public boolean mayFire(ModEvents.Event event, String subjectId) {
+        List<Entry> entries = table.get(event);
+        if (entries == null) return false;
+        for (Entry entry : entries) {
+            String target = entry.binding().target();
+            if (target == null || subjectId == null || target.startsWith("#") || target.equals(subjectId)) return true;
+        }
+        return false;
+    }
+
     /** Forgets cooldowns and budgets (a new world has started, so tick counts start again). */
     public void reset() {
         cooldowns.clear();

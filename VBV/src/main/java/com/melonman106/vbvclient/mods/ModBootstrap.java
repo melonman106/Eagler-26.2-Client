@@ -122,6 +122,9 @@ public final class ModBootstrap {
                 } else if (ModPlatform.urlFlag("nomods")) {
                     sessionSafeReason = "No mods were loaded this session because the page was opened with ?nomods=1.";
                 }
+                // Mods placed in the Mods folder while the game was closed are brought in first (the browser read the
+                // folder before start-up). Not in a ?safe session: that one leaves storage alone.
+                if (sessionSafeReason == null) syncModsFolder(store);
                 // A game that never imported a mod has nothing to read, write or register: leave storage untouched.
                 if (store.nothingStored()) return;
                 if (sessionSafeReason == null) guardTripped = store.beginRegistration();
@@ -167,6 +170,21 @@ public final class ModBootstrap {
             LOADED.add(pkg);
         }
         if (realm == ModPlatform.Realm.PAGE && sessionSafeReason == null) store.endRegistration();
+    }
+
+    /** Copies what changed in the Mods folder into the store; what it did is shown on the Mods screen. Never throws. */
+    private static void syncModsFolder(ModStore store) {
+        try {
+            JsModFolderSource source = new JsModFolderSource();
+            ModFolderSync.Result result = ModFolderSync.run(store, source);
+            String summary = result.summary(source.folderName());
+            if (summary != null) MESSAGES.add(summary);
+            for (String problem : result.problems()) MESSAGES.add("Mods folder: " + problem);
+            JsModFolderSource.release();
+        } catch (Throwable t) {
+            System.err.println("[VBV mods] the Mods folder could not be read: " + t);
+            MESSAGES.add("The Mods folder could not be read, so it was ignored.");
+        }
     }
 
     private static void registerItem(String modId, ModItems.ItemDef def) {

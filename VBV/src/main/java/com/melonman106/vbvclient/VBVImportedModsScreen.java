@@ -2,7 +2,10 @@ package com.melonman106.vbvclient;
 
 import com.melonman106.vbvclient.mods.ModAssets;
 import com.melonman106.vbvclient.mods.ModBootstrap;
+import com.melonman106.vbvclient.mods.JsModFolderSource;
 import com.melonman106.vbvclient.mods.ModEvents;
+import com.melonman106.vbvclient.mods.ModFolderSource;
+import com.melonman106.vbvclient.mods.ModFolderSync;
 import com.melonman106.vbvclient.mods.ModPackage;
 import com.melonman106.vbvclient.mods.ModPlatform;
 import com.melonman106.vbvclient.mods.ModStore;
@@ -57,6 +60,9 @@ public final class VBVImportedModsScreen extends Screen {
     private String confirmRemoveId;
     private String confirmAllowId;
     private boolean confirmReload;
+    private boolean folderWaiting;
+    private int folderGeneration;
+    private int folderWaitTicks;
     private int leftWidth;
     private int rightX;
 
@@ -65,6 +71,7 @@ public final class VBVImportedModsScreen extends Screen {
     private Button removeButton;
     private Button commandsButton;
     private Button safeButton;
+    private Button folderButton;
     private Button reloadButton;
 
     public VBVImportedModsScreen(Screen parent) {
@@ -160,6 +167,8 @@ public final class VBVImportedModsScreen extends Screen {
         } else if (notice.isEmpty()) {
             lines.add(new ModView.Line("Choose Import .zip to add a mod. Each mod is one .zip with an info.json (or a fabric.mod.json), items.json and/or content.json, and an assets folder.", ModView.Tone.NORMAL));
         }
+        JsModFolderSource folder = new JsModFolderSource();
+        lines.addAll(ModView.folderLines(folder.state(), folder.folderName(), folder.count(), folder.error()));
         List<String> startup = ModBootstrap.messages();
         if (!startup.isEmpty()) {
             lines.add(new ModView.Line("Start-up", ModView.Tone.HEADING));
@@ -224,9 +233,9 @@ public final class VBVImportedModsScreen extends Screen {
         rightX = leftWidth + 8;
 
         int gap = 4;
-        // Six buttons must share the width; without a fixed floor the row never runs off a narrow GUI.
-        int buttonWidth = Math.max(42, Math.min(112, (width - 8 - gap * 5) / 6));
-        int x = Math.max(4, (width - (buttonWidth * 6 + gap * 5)) / 2);
+        // Seven buttons must share the width; without a fixed floor the row never runs off a narrow GUI.
+        int buttonWidth = Math.max(40, Math.min(104, (width - 8 - gap * 6) / 7));
+        int x = Math.max(4, (width - (buttonWidth * 7 + gap * 6)) / 2);
         int y = height - 28;
         importButton = addRenderableWidget(Button.builder(Component.literal("Import .zip"), button -> startImport())
             .bounds(x, y, buttonWidth, 20).build());
@@ -238,8 +247,10 @@ public final class VBVImportedModsScreen extends Screen {
             .bounds(x + (buttonWidth + gap) * 3, y, buttonWidth, 20).build());
         safeButton = addRenderableWidget(Button.builder(Component.literal("Safe mode"), button -> toggleSafeMode())
             .bounds(x + (buttonWidth + gap) * 4, y, buttonWidth, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Back"), button -> VBVNav.open(parent))
+        folderButton = addRenderableWidget(Button.builder(Component.literal("Set folder"), button -> folderAction())
             .bounds(x + (buttonWidth + gap) * 5, y, buttonWidth, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Back"), button -> VBVNav.open(parent))
+            .bounds(x + (buttonWidth + gap) * 6, y, buttonWidth, 20).build());
         reloadButton = addRenderableWidget(Button.builder(Component.literal("Reload page"), button -> reload())
             .bounds(width - 112, 4, 106, 20).build());
         refresh();
@@ -260,6 +271,8 @@ public final class VBVImportedModsScreen extends Screen {
         boolean safe = store != null && store.safeMode();
         safeButton.active = store != null;
         safeButton.setMessage(Component.literal(safe ? "Safe: ON" : "Safe: OFF"));
+        folderButton.active = store != null && !folderWaiting;
+        folderButton.setMessage(Component.literal(folderWaiting ? "Reading..." : ModView.folderButton(new JsModFolderSource().state())));
         reloadButton.visible = restartNeeded && ModBootstrap.sessionSafeReason() == null;
         reloadButton.setMessage(Component.literal(confirmReload ? "Sure? Unsaved play is lost" : "Reload page"));
         reloadButton.setWidth(confirmReload ? 150 : 106);
@@ -333,10 +346,19 @@ public final class VBVImportedModsScreen extends Screen {
         }
         confirmRemoveId = null;
         confirmAllowId = null;
+        boolean fromFolder = false;
+        for (ModStore.FolderEntry entry : store.folderEntries().values()) {
+            if (entry.id().equals(mod.id()) && !entry.skip()) fromFolder = true;
+        }
         store.remove(mod.id());
         selectedId = null;
         refresh();
-        setNotice("Removed " + mod.id() + ".", ModView.Tone.GOOD);
+        List<ModView.Line> removed = new ArrayList<>();
+        removed.add(new ModView.Line("Removed " + mod.id() + ".", ModView.Tone.GOOD));
+        if (fromFolder) {
+            removed.add(new ModView.Line("Its .zip is still in the Mods folder. It is left alone until that file changes; delete it there too so it does not come back.", ModView.Tone.WARN));
+        }
+        setNotice(removed);
     }
 
     /** Allow needs two clicks: the first lists exactly which commands would be allowed, the second confirms. Blocking is one click. */
@@ -381,6 +403,62 @@ public final class VBVImportedModsScreen extends Screen {
             ModView.Tone.NORMAL);
     }
 
+    /**
+     * The folder button: choose the storage folder, allow it again, or read the Mods folder again, depending on where
+     * things stand. Choosing and allowing are done by the browser (they need a click); once it has read the folder the
+     * same sync that runs at start-up is run here, and what it changed takes effect the next time the game starts.
+     */
+    private void folderAction() {
+        if (store == null) return;
+        confirmRemoveId = null;
+        confirmAllowId = null;
+        confirmReload = false;
+        String state = new JsModFolderSource().state();
+        folderGeneration = JsModFolderSource.generation();
+        folderWaitTicks = 0;
+        folderWaiting = true;
+        if (ModFolderSource.OFF.equals(state)) {
+            setNotice("Choose a folder in the browser's window. Its Mods folder is read every time the game starts.", ModView.Tone.NORMAL);
+            VBVStorage.chooseFolder();
+        } else if (ModFolderSource.NEEDS_PERMISSION.equals(state)) {
+            setNotice("Allow the folder in the browser's window...", ModView.Tone.NORMAL);
+            VBVStorage.reconnect();
+        } else {
+            setNotice("Reading the Mods folder...", ModView.Tone.NORMAL);
+            JsModFolderSource.scanStart();
+        }
+        updateButtons();
+    }
+
+    private void finishFolderSync() {
+        JsModFolderSource source = new JsModFolderSource();
+        ModFolderSync.Result result;
+        try {
+            result = ModFolderSync.run(store, source);
+        } catch (Throwable t) {
+            JsModFolderSource.release();
+            setNotice("The Mods folder could not be synced: " + t, ModView.Tone.ERROR);
+            updateButtons();
+            return;
+        }
+        String state = source.state();
+        int files = source.count();
+        JsModFolderSource.release();
+        List<ModView.Line> lines = new ArrayList<>();
+        String summary = result.summary(source.folderName());
+        if (summary != null) {
+            lines.add(new ModView.Line(summary, result.changedAnything() ? ModView.Tone.GOOD : ModView.Tone.WARN));
+        } else if (ModFolderSource.READY.equals(state)) {
+            lines.add(new ModView.Line(files == 0 ? "The Mods folder has no zip files." : "The Mods folder is up to date (" + files + (files == 1 ? " zip)." : " zips)."), ModView.Tone.NORMAL));
+        } else {
+            lines.add(new ModView.Line("The Mods folder was not read.", ModView.Tone.WARN));
+        }
+        for (String problem : result.problems()) lines.add(new ModView.Line(problem, ModView.Tone.ERROR));
+        if (result.changedAnything()) lines.add(new ModView.Line("Reload the page to start with the changes.", ModView.Tone.NORMAL));
+        refresh();
+        setNotice(lines);
+    }
+
     private void reload() {
         if (!confirmReload) {
             confirmReload = true;
@@ -393,6 +471,19 @@ public final class VBVImportedModsScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        if (folderWaiting) {
+            folderWaitTicks++;
+            if (JsModFolderSource.generation() != folderGeneration && !JsModFolderSource.scanning()) {
+                folderWaiting = false;
+                finishFolderSync();
+                updateButtons();
+            } else if (folderWaitTicks > 20 * 45) {
+                // nothing was chosen or allowed in the browser's window
+                folderWaiting = false;
+                setNotice("The folder was not read: nothing was chosen or allowed.", ModView.Tone.NORMAL);
+                updateButtons();
+            }
+        }
         if (!waitingForFile) return;
         if (EagRuntime.fileChooserHasResult()) {
             waitingForFile = false;
