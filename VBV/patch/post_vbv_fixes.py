@@ -41,12 +41,19 @@ try:
 except ImportError:
  raise SystemExit("::error::Pillow is required to convert the JPEG ShulkerBoxTooltip icon")
 PNG_SIGNATURE=b"\x89PNG\r\n\x1a\n"
-def install_icon(src,dst):
+def install_icon(src,dst,crop=False):
  # Some uploaded icons are JPEG data saved with a .png name, and larger images
  # are cropped because the mod list always samples a 64x64 region. Decode every
  # icon and write a real 64x64 RGBA PNG so the buttons show the whole image.
  with Image.open(src) as image:
   icon=image.convert("RGBA")
+ if crop:
+  # Uploaded sprites can sit in a corner of a big transparent canvas; cut the empty
+  # margin first so the artwork fills the icon instead of shrinking into one corner.
+  # Use the alpha channel: transparent pixels can still hold white RGB values, and
+  # getbbox() over all bands would then keep the whole empty canvas.
+  box=icon.getchannel("A").getbbox()
+  if box is not None:icon=icon.crop(box)
  if icon.size!=(64,64):
   icon.thumbnail((64,64),Image.Resampling.LANCZOS)
   canvas=Image.new("RGBA",(64,64),(0,0,0,0))
@@ -59,6 +66,9 @@ for a,b in (("ShulkerBoxTooltips.jpeg","shulkerboxtooltip.png"),("Viabackportvis
  install_icon(src,icon_dst/b)
  with open(icon_dst/b,"rb") as check:
   if check.read(8)!=PNG_SIGNATURE:raise RuntimeError(f"Mod icon {b} is not a valid PNG")
+# The Config button's knob icon, cropped to its pixels so it is readable at button size.
+config_icon=icon_root/"mod_configuration.png"
+if config_icon.is_file():install_icon(config_icon,icon_dst/"mod-configuration.png",crop=True)
 print("[VBV icons] Mod icons are normalized to real 64x64 PNG files, including JPEG uploads.")
 mc_candidates=java_files_named("Minecraft.java")
 if not mc_candidates:raise RuntimeError("Minecraft.java not found")

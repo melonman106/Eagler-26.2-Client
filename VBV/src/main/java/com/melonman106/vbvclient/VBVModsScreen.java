@@ -30,6 +30,8 @@ public final class VBVModsScreen extends Screen {
     private static final int DESC_TOP = RIGHT_PANE_Y + ICON + 10;
     private static final Identifier SCROLLER = Identifier.withDefaultNamespace("widget/scroller");
     private static final Identifier SCROLLER_BACKGROUND = Identifier.withDefaultNamespace("widget/scroller_background");
+    /** The config knob icon from the pack icons, shown on the Config button instead of its old text. */
+    private static final Identifier CONFIG_ICON = Identifier.parse("vbvclient:textures/mods/mod-configuration.png");
 
     private final Screen parent;
     private final List<VBVModInfo> all = new ArrayList<>();
@@ -109,7 +111,7 @@ public final class VBVModsScreen extends Screen {
             ascending = !ascending; button.setMessage(Component.literal(sortLabel())); refilter();
         }).bounds(filtersX, 45, sortWidth, 20).build();
         addRenderableWidget(sortButton);
-        configButton = Button.builder(Component.literal("Config"), button -> {
+        configButton = Button.builder(Component.empty(), button -> {
             if (selected == null) return;
             if ("simple-hud-enhanced".equals(selected.id())) VBVNav.open(new VBVSimpleHudConfigScreen(this));
             else if ("ukus-armor-hud".equals(selected.id())) VBVNav.open(new VBVArmorHudConfigScreen(this));
@@ -118,7 +120,8 @@ public final class VBVModsScreen extends Screen {
             else if ("vbv-screenshot-manager".equals(selected.id())) VBVNav.open(new VBVScreenshotsScreen(this));
             else if (java.util.Arrays.asList("gamma-utils", "zoomify", "betterf3", "mouse-tweaks", "jade", "custom-crosshair", "shulkerboxtooltip", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads").contains(selected.id()))
                 VBVNav.open(new VBVFeatureConfigScreen(this, selected.id(), selected.name()));
-        }).bounds(width - 54, RIGHT_PANE_Y, 50, 20).build();
+        }).bounds(width - 54, RIGHT_PANE_Y, 50, 20)
+            .tooltip(Tooltip.create(Component.literal("Config"))).build();
         addRenderableWidget(configButton);
         favoriteButton = Button.builder(Component.literal("*"), button -> toggleFavorite())
             .bounds(width - 82, RIGHT_PANE_Y, 24, 20).build();
@@ -340,6 +343,11 @@ public final class VBVModsScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        // Draw the icon on top of the button's own background; the label is empty so only the knob shows.
+        if (configButton != null && configButton.visible) {
+            graphics.blit(RenderPipelines.GUI_TEXTURED, CONFIG_ICON,
+                configButton.getX() + 17, configButton.getY() + 2, 0, 0, 16, 16, 64, 64, 64, 64);
+        }
         String title = "Mods"; graphics.text(font, title, paneWidth / 2 - font.width(title) / 2, 8, 0xFFFFFFFF, true);
         drawCount(graphics); drawPanel(graphics, 0, paneWidth, LIST_TOP, listBottom()); drawList(graphics);
         drawPanel(graphics, rightPaneX, width, DESC_TOP, listBottom()); drawDetails(graphics); drawDescription(graphics);
