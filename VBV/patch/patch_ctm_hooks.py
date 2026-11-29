@@ -43,10 +43,13 @@ ATLAS_HOOK = (
 
 RENDERER_ANCHOR = "      int tintIndex = quad.materialInfo().tintIndex();\n"
 RENDERER_HOOK = (
-    "      // VBV_CTM: a connected-texture rule may replace this full block face's sprite\n"
-    "      quad = com.melonman106.vbvclient.VBVCtm.quad(quad, state, level, pos);\n"
-    "      int tintIndex = quad.materialInfo().tintIndex();\n"
+    "      // VBV_CTM: a connected-texture rule may replace this full block face's sprite.\n"
+    "      // The quad parameter is final, so the replacement goes into a local that the upload below uses.\n"
+    "      BakedQuad vbvQuad = com.melonman106.vbvclient.VBVCtm.quad(quad, state, level, pos);\n"
+    "      int tintIndex = vbvQuad.materialInfo().tintIndex();\n"
 )
+RENDERER_OUTPUT_ANCHOR = "      output.put(x, y, z, quad, this.quadInstance);\n"
+RENDERER_OUTPUT_HOOK = "      output.put(x, y, z, vbvQuad, this.quadInstance);\n"
 
 EDITS = [
     (
@@ -66,6 +69,12 @@ EDITS = [
         RENDERER_ANCHOR,
         RENDERER_HOOK,
         "face renderer",
+    ),
+    (
+        "net/minecraft/client/renderer/block/ModelBlockRenderer.java",
+        RENDERER_OUTPUT_ANCHOR,
+        RENDERER_OUTPUT_HOOK,
+        "face renderer output",
     ),
 ]
 
