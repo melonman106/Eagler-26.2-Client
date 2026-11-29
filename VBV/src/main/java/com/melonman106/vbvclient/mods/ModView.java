@@ -223,6 +223,34 @@ public final class ModView {
         }
     }
 
+    /** The label of the Mods screen's folder button for the folder's state. */
+    public static String folderButton(String state) {
+        if (ModFolderSource.READY.equals(state) || ModFolderSource.ERROR.equals(state)) return "Sync folder";
+        if (ModFolderSource.NEEDS_PERMISSION.equals(state)) return "Allow folder";
+        return "Set folder";
+    }
+
+    /** What the details pane says about the Mods folder (a heading and the lines under it). */
+    public static List<Line> folderLines(String state, String folderName, int files, String error) {
+        List<Line> lines = new ArrayList<>();
+        lines.add(new Line("Mods folder", Tone.HEADING));
+        String where = folderName == null || folderName.isEmpty() ? "the Mods folder" : folderName + " / Mods";
+        if (ModFolderSource.READY.equals(state)) {
+            lines.add(new Line("Zips in " + where + ": " + files + ". They are copied into the game each time it starts, so a mod can be added, "
+                + "changed or removed while the game is closed. Changed it while the game is open? Press Sync folder.", Tone.NORMAL));
+            lines.add(new Line("Remove here takes a mod out of the game, not the file: delete the .zip in the folder as well, or it comes back when the file changes.", Tone.NORMAL));
+            if (error != null && !error.isEmpty()) lines.add(new Line(error, Tone.WARN));
+        } else if (ModFolderSource.NEEDS_PERMISSION.equals(state)) {
+            lines.add(new Line("The browser needs you to allow " + where + " again (it asks once per visit). Press Allow folder, then reload the page to apply what it finds.", Tone.WARN));
+        } else if (ModFolderSource.ERROR.equals(state)) {
+            lines.add(new Line("The folder could not be read" + (error == null || error.isEmpty() ? "." : ": " + error), Tone.ERROR));
+        } else {
+            lines.add(new Line("Not set up. Press Set folder to choose a storage folder on this computer; zips you put in its Mods folder are loaded every time the game starts, "
+                + "with no need to import them one by one. Needs a browser that can open folders (Chrome, Edge).", Tone.NORMAL));
+        }
+        return lines;
+    }
+
     /** The one-line summary shown under the title of the screen. */
     public static String summary(List<ModStore.Installed> all, ModStore.Plan plan, Map<String, Long> loaded) {
         int on = 0;

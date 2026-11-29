@@ -208,12 +208,31 @@ function vbvPatchStandaloneHtml(source) {
     html = html.slice(0, meshStart) + replacement + html.slice(workersStart + workersLine.length);
   }
 
+  // Wait (briefly) for the Mods folder to be read before the game starts: the browser can only read files
+  // asynchronously, and the importable mods are registered while the game boots, so the zips found there are
+  // collected first. Never fatal: if it fails or takes too long the game starts with the mods already stored.
+  const modsReadyMarker = "/* VBV mods folder ready */";
+  if (!html.includes(modsReadyMarker)) {
+    const modsAnchor = "const workerModules = enableWorkers ? await Promise.all([meshModulePromise, serverModulePromise]) : [null, null];";
+    const modsAt = html.indexOf(modsAnchor);
+    if (modsAt < 0 || html.indexOf(modsAnchor, modsAt + 1) >= 0) {
+      throw new Error("VBV mods folder: the worker bootstrap line was not found exactly once");
+    }
+    const modsEnd = modsAt + modsAnchor.length;
+    html = html.slice(0, modsEnd) +
+      "\n" + modsReadyMarker + "\n" +
+      "try { if (window.VBVStorage && window.VBVStorage.modsReady) await window.VBVStorage.modsReady(); } " +
+      "catch (error) { console.warn(\"[VBV runtime] the Mods folder could not be read before start-up:\", error); }" +
+      html.slice(modsEnd);
+  }
+
   const requiredRuntime = [
     "const enableWorkers = window.location.search.indexOf(\"workers\") >= 0 && window.location.search.indexOf(\"singlethread\") < 0;",
     "/* VBV low-memory worker bootstrap */",
     "const workerModules = enableWorkers ? await Promise.all([meshModulePromise, serverModulePromise]) : [null, null];",
     "VBV_STORAGE_MANAGER_V1",
-    "VBV_WASM_GC_ASYNC_I64_BRIDGE"
+    "VBV_WASM_GC_ASYNC_I64_BRIDGE",
+    "/* VBV mods folder ready */"
   ];
   for (const token of requiredRuntime) {
     if (!html.includes(token)) {

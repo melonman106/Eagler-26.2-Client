@@ -22,6 +22,35 @@ real code in this client.
 
 Mods are stored in the browser (the same storage the worlds use), under `vbv/mods/`.
 
+## The Mods folder
+
+Instead of importing each zip by hand you can drop mods into a folder on your computer:
+
+1. Open the Imported Mods screen and press **Set folder**. The browser asks you to choose a storage folder (the same one
+   the Storage screen uses; it needs a browser that can open folders, such as Chrome or Edge). VBV creates a `Mods`
+   folder inside it.
+2. Put mod `.zip` files in that `Mods` folder. Replace a file to update a mod; delete it to remove the mod. You can do
+   this while the game is closed.
+3. Every time the game starts it reads the folder first and copies what changed into the mod store, so the change is
+   already in effect for that start. With the game open, press **Sync folder** and then **Reload page**.
+
+What the sync does and does not do:
+
+* A file is read again only when its size or modified time changed. A mod keeps its switches (turned off, commands
+  allowed) when its file is replaced by a newer version of the same mod.
+* **Remove** on the Mods screen takes the mod out of the game but cannot delete your file. The file is then ignored until
+  it changes, so a mod you removed does not come back at the next start, and a mod you imported by hand is not overwritten
+  by an unchanged file. Delete the `.zip` as well to get rid of it for good.
+* A file that is gone removes the mod it supplied, and only that one: mods you imported by hand are never removed by the
+  folder, and an empty folder removes nothing it did not give.
+* Two files with the same mod id: the first by name is used and the other is reported. A file that is not a valid mod, or
+  is over 24 MB (or the folder holds more than 96 MB of mods), is reported and left out. A folder with more than 200 zips is
+  reported as an error and nothing is changed.
+* If the browser wants the folder allowed again, **nothing is changed** (a lost permission can never delete mods). The
+  screen says so; press **Allow folder** once per visit. A school-managed browser may block folder access altogether, in
+  which case **Import .zip** keeps working as before.
+* `?safe` and `?nomods=1` sessions do not read the folder at all.
+
 ## A mod's files
 
 ```text
@@ -273,7 +302,9 @@ at start-up**:
 ```text
 VBV/src/main/java/com/melonman106/vbvclient/mods/   core (ModVersion, FabricFaker, ModManifest, ModItems, ModContent,
                                                      ModPackage, ModAssets, ModStore, ModView use no game classes and
-                                                     are tested on a plain JVM) + game side (ModPlatform,
+                                                     are tested on a plain JVM; so are ModFolderSource and
+                                                     ModFolderSync, the Mods folder sync) + game side (ModPlatform,
+                                                     JsModFolderSource,
                                                      ModBootstrap, ModContentBootstrap, ModBlock, ModCropBlock,
                                                      ModMobEffect, ModPotionItem, ModHud, ModRecipes, ModItemGroups,
                                                      ModPackSource, ModPackResources)
@@ -283,6 +314,9 @@ VBV/patch/patch_mods_hooks.py        four exact-once hooks: BuiltInRegistries.bo
 VBV/patch/patch_mods_events_hooks.py 18 exact-once calls placed after the game's own item use, block, mob and
                                      player actions (events.json); ModEvents, EventDispatcher and CommandGuard are
                                      the game-free core, ModEventRuntime and ModEventHooks the game side
+VBV/patch/storage_manager.js         also reads the Mods folder before start-up (modsReady and the mods* getters);
+                                     patch_wasm_runtime.py makes the generated start-up script wait for it (8 s at most)
 VBV/test/run-mods-core-tests.sh      plain-JVM checks (needs a Gson jar; also builds and imports the examples)
+VBV/test/mods_folder_browser_test.js Chromium check of the folder reader (needs Playwright; not part of the workflows)
 VBV/examples/                        three example mods (ruby_tools, fabric_style_demo, ember_demo) and the script that zips them
 ```

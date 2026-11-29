@@ -366,3 +366,23 @@ builds; the rest becomes separate pull requests, smallest and safest first.
 * There are no inline `events` on items and blocks yet; `events.json` is the only way to attach rules.
 * The game hooks are 18 one- or two-line additions in `VBV/patch/patch_mods_events_hooks.py`, each placed after the game's
   own action. With no loaded mod listening, each costs one array lookup.
+
+## As built in part 2 (Mods folder)
+
+* **Where it reads:** `Mods/` inside the Storage folder (the handle the Storage feature already keeps in IndexedDB), created
+  with the rest of the layout. Only `.zip` files directly inside it count; at most 200 files (more is an error and changes nothing, because a partial list would look like deleted files), 24 MB each and 96 MB in total.
+* **Why the start-up script waits:** the browser can only read files asynchronously, and mods are registered while the game
+  boots. `storage_manager.js` reads the folder (bytes included) and `patch_wasm_runtime.py` adds one
+  `await window.VBVStorage.modsReady()` after the worker-module line of the generated start-up script. It never rejects and
+  gives up after 8 seconds, so a stuck browser storage cannot hold the game back; the game then starts with the mods it
+  already has. The wait does not depend on `DOMContentLoaded`: `VBVStorage.initialize()` is now idempotent and is started
+  by whichever caller comes first.
+* **No permission prompt at start-up:** it needs a click, so the script only checks. When the browser wants the folder
+  allowed again the state is `needs-permission`, nothing is changed, and the Mods screen's **Allow folder** button asks.
+  A message about it appears at start-up only for a player whose store already has mods that came from the folder.
+* **The sync is a plain class** (`ModFolderSync`, tested on a JVM with an in-memory folder). `state.json` gets a `"folder"`
+  section: file name to `{id, size, modified, skip?}`. `skip` is set when the player removes or hand-imports the mod
+  that file supplied, so that exact version of the file is left alone; a changed file clears it.
+* **Sync now** (the screen's button) runs the same sync on a fresh read; a reload is still needed because mods are
+  registered once at start-up.
+* **Not done here:** per-server allow-lists and the mods list (part 3), scripts (part 4).
