@@ -18,6 +18,37 @@ final class ViewTests {
     static void run() {
         statuses();
         details();
+        folder();
+    }
+
+    static void folder() {
+        check(ModView.folderButton(ModFolderSource.OFF).equals("Set folder"), "folder button: off asks to set the folder");
+        check(ModView.folderButton(ModFolderSource.NEEDS_PERMISSION).equals("Allow folder"), "folder button: permission");
+        check(ModView.folderButton(ModFolderSource.READY).equals("Sync folder") && ModView.folderButton(ModFolderSource.ERROR).equals("Sync folder"), "folder button: ready and error sync");
+        check(ModView.folderButton("whatever").equals("Set folder"), "folder button: unknown state is treated as off");
+
+        List<ModView.Line> off = ModView.folderLines(ModFolderSource.OFF, "", 0, "");
+        check(off.get(0).tone() == ModView.Tone.HEADING && off.get(0).text().equals("Mods folder"), "folder lines start with the heading");
+        check(any(texts(off), "Set folder") && off.get(1).tone() == ModView.Tone.NORMAL, "off: says how to set it up");
+
+        List<ModView.Line> ready = ModView.folderLines(ModFolderSource.READY, "My Storage", 3, "");
+        check(any(texts(ready), "My Storage / Mods: 3"), "ready: names the folder and counts the zips: " + texts(ready));
+        check(any(texts(ready), "delete the .zip"), "ready: says that Remove leaves the file");
+        check(ModView.folderLines(ModFolderSource.READY, "", 0, "").get(1).text().contains("the Mods folder: 0"), "ready with no name still reads well");
+        check(any(texts(ModView.folderLines(ModFolderSource.READY, "S", 1, "More than 200 zip files; the rest were ignored.")), "More than 200"), "ready: a warning from the reader is shown");
+
+        List<ModView.Line> permission = ModView.folderLines(ModFolderSource.NEEDS_PERMISSION, "My Storage", 0, "");
+        check(permission.get(1).tone() == ModView.Tone.WARN && any(texts(permission), "Allow folder"), "permission: a warning that says what to press");
+
+        List<ModView.Line> error = ModView.folderLines(ModFolderSource.ERROR, "S", 0, "disk on fire");
+        check(error.get(1).tone() == ModView.Tone.ERROR && any(texts(error), "disk on fire"), "error: shows the reason");
+        check(ModView.folderLines(ModFolderSource.ERROR, "S", 0, "").get(1).text().endsWith("."), "error without a reason still ends cleanly");
+    }
+
+    private static List<String> texts(List<ModView.Line> lines) {
+        List<String> out = new java.util.ArrayList<>();
+        for (ModView.Line line : lines) out.add(line.text());
+        return out;
     }
 
     private static ModStore store(TestKit.MemoryFiles files) {

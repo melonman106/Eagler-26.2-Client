@@ -6,9 +6,10 @@
   const DB_NAME = "vbv-storage-handles-v1";
   const STORE = "handles";
   const KV_STORE = "data";
-  const LAYOUT = ["Worlds","WorldMap","Resource Packs","Resource Packs/Global","Resource Packs/Servers","Datapacks","Datapacks/Global","Datapacks/Servers","Server Profiles","Backups","Backups/WorldMap","Backups/Worlds","Screenshots","Cache","Settings"];
+  const LAYOUT = ["Worlds","WorldMap","Resource Packs","Resource Packs/Global","Resource Packs/Servers","Datapacks","Datapacks/Global","Datapacks/Servers","Server Profiles","Backups","Backups/WorldMap","Backups/Worlds","Screenshots","Cache","Settings","Mods"];
   const cache = new Map(); const pending = new Map();
   let root = null, rootName = "", revision = 0, activeAddress = "", activeProfile = null, writeError = "", dbPromise;
+  let savedHandleSeen = false, savedName = "", initPromise = null;
   function openDB(){if(dbPromise)return dbPromise;dbPromise=new Promise((resolve,reject)=>{if(!( "indexedDB" in window))return reject(new Error("IndexedDB is unavailable"));const request=indexedDB.open(DB_NAME,2);request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE);if(!db.objectStoreNames.contains(KV_STORE))db.createObjectStore(KV_STORE);};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error||new Error("Could not open storage metadata"));});return dbPromise;}
   async function kvSet(key,value){const db=await openDB();return new Promise((resolve,reject)=>{const tx=db.transaction(KV_STORE,"readwrite");tx.objectStore(KV_STORE).put(String(value),String(key));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
   async function kvLoadAll(){const db=await openDB();return new Promise((resolve,reject)=>{const tx=db.transaction(KV_STORE,"readonly"),r=tx.objectStore(KV_STORE).getAll(),k=tx.objectStore(KV_STORE).getAllKeys();tx.oncomplete=()=>resolve((k.result||[]).map((x,i)=>[String(x),String(r.result[i])]));tx.onerror=()=>reject(tx.error);});}
@@ -34,9 +35,9 @@
   function matchServer(address){activeAddress=normalizedAddress(address);activeProfile=profileList().find(p=>normalizedAddress(p.address)===activeAddress)||null;updateStatus();}
   async function ensureLayout(){for(const path of LAYOUT)await dir(path,true);}
   async function loadProfiles(){try{const raw=await readFile("Server Profiles/profiles.json"),parsed=JSON.parse(raw);if(Array.isArray(parsed))cache.set("vbv.server-profiles.v1",JSON.stringify(parsed));}catch(_){} }
-  async function connectWithHandle(handle){if(!await permission(handle,true))throw new Error("Folder permission was not granted.");root=handle;rootName=handle.name||"Eaglercraft Storage";await handleSet("root",handle);await ensureLayout();await loadProfiles();revision++;updateStatus();return true;}
+  async function connectWithHandle(handle){if(!await permission(handle,true))throw new Error("Folder permission was not granted.");root=handle;rootName=handle.name||"Eaglercraft Storage";await handleSet("root",handle);savedHandleSeen=true;await ensureLayout();await loadProfiles();revision++;updateStatus();startModsScan();return true;}
   async function chooseFolder(){try{return await connectWithHandle(await window.showDirectoryPicker({mode:"readwrite"}));}catch(e){if(e&&e.name!=="AbortError")alert("Could not choose storage folder: "+e.message);return false;}}
-  async function reconnect(ask){try{const h=await handleGet("root");if(h&&await permission(h,!!ask)){root=h;rootName=h.name||"Eaglercraft Storage";await ensureLayout();await loadProfiles();revision++;updateStatus();return true;}}catch(e){console.warn("[VBV Storage] reconnect failed",e);}return false;}
+  async function reconnect(ask){try{const h=await handleGet("root");if(h&&await permission(h,!!ask)){root=h;rootName=h.name||"Eaglercraft Storage";await ensureLayout();await loadProfiles();revision++;updateStatus();startModsScan();return true;}}catch(e){console.warn("[VBV Storage] reconnect failed",e);}return false;}
 
   // Minimal NBT reader used only for .litematic metadata. It skips huge BlockStates
   // long arrays, so importing a large schematic does not duplicate it in JS memory.
@@ -77,7 +78,62 @@
   async function openScreenshot(path){try{const file=await fetchScreenshotFile(path);if(!file)return false;const url=URL.createObjectURL(file);const el=document.createElement("a");el.href=url;el.target="_blank";el.rel="noopener";el.style.display="none";document.body.appendChild(el);el.click();document.body.removeChild(el);setTimeout(function(){URL.revokeObjectURL(url);},60000);return true;}catch(e){writeError=String(e&&e.message||e);updateStatus();return false;}}
   async function downloadScreenshot(path){try{const file=await fetchScreenshotFile(path);if(!file)return false;const url=URL.createObjectURL(file);const el=document.createElement("a");el.style.display="none";el.href=url;el.download=file.name||"screenshot.png";document.body.appendChild(el);el.click();document.body.removeChild(el);setTimeout(function(){URL.revokeObjectURL(url);},60000);return true;}catch(e){writeError=String(e&&e.message||e);updateStatus();return false;}}
   async function deleteScreenshot(path){const text=String(path||"");if(root&&text.indexOf("Screenshots/")===0){try{const slash=text.lastIndexOf("/");const folder=await dir(text.slice(0,slash),false);await folder.removeEntry(text.slice(slash+1));}catch(e){writeError=String(e&&e.message||e);updateStatus();return false;}}writeScreenshotEntries(screenshotEntries().filter(function(e){return e.path!==path;}));revision++;updateStatus();return true;}
+
+  // Mods folder. Zips placed in Mods/ of the storage folder are read before the game starts, so a mod can be added,
+  // changed or removed while the game is closed. The browser can only read files asynchronously, so the folder is read
+  // here (modsReady, awaited by the start-up script) and the game then asks for the result with the synchronous
+  // getters below. Nothing here asks for permission: that needs a click, which the Mods screen provides.
+  const MODS_DIR = "Mods", MODS_MAX_FILES = 200, MODS_MAX_FILE = 24 * 1024 * 1024, MODS_MAX_TOTAL = 96 * 1024 * 1024;
+  let modsSnap = { state: "off", folder: "", error: "", files: [] }, modsRun = null, modsAgain = false, modsDone = 0;
+  async function readPermission(handle) { try { return !!handle && (await handle.queryPermission({ mode: "read" })) === "granted"; } catch (_) { return false; } }
+  async function scanMods() {
+    const snap = { state: "off", folder: rootName || savedName || "", error: "", files: [] };
+    try {
+      if (!root) { if (savedHandleSeen) snap.state = "needs-permission"; return snap; }
+      if (!await readPermission(root)) { snap.state = "needs-permission"; return snap; }
+      let folder = null;
+      try { folder = await dir(MODS_DIR, false); } catch (e) { if (!e || e.name !== "NotFoundError") throw e; }
+      let total = 0;
+      if (folder) {
+        for await (const [name, handle] of folder.entries()) {
+          if (!handle || handle.kind !== "file" || !/\.zip$/i.test(name)) continue;
+          // A listing that stops early must not look complete (the game removes the mods of files it no longer sees),
+          // so too many files is an error, not a partial list.
+          if (snap.files.length >= MODS_MAX_FILES) throw new Error("The Mods folder has more than " + MODS_MAX_FILES + " zip files, which is more than the game reads. Remove some and sync again.");
+          const entry = { name, size: 0, modified: 0, tooBig: false, bytes: null };
+          try {
+            const file = await handle.getFile();
+            entry.size = file.size; entry.modified = file.lastModified;
+            if (file.size > MODS_MAX_FILE || total + file.size > MODS_MAX_TOTAL) entry.tooBig = true;
+            else { entry.bytes = await file.arrayBuffer(); total += file.size; }
+          } catch (_) { entry.bytes = null; }
+          snap.files.push(entry);
+        }
+      }
+      snap.state = "ready";
+    } catch (e) { snap.state = "error"; snap.error = String(e && e.message || e); snap.files = []; }
+    return snap;
+  }
+  function startModsScan() {
+    if (modsRun) { modsAgain = true; return modsRun; }
+    modsRun = (async function () {
+      do {
+        modsAgain = false;
+        let snap;
+        try { snap = await scanMods(); } catch (e) { snap = { state: "error", folder: rootName, error: String(e && e.message || e), files: [] }; }
+        modsSnap = snap; modsDone++;
+      } while (modsAgain);
+      modsRun = null;
+    })();
+    return modsRun;
+  }
+  function modsFile(i) { return modsSnap.files[i] || null; }
+  // Resolves (never rejects) once the storage folder has been opened and the Mods folder read, or after a few seconds.
+  function modsReady() {
+    return Promise.race([window.VBVStorage.initialize(), new Promise(function (resolve) { setTimeout(resolve, 8000); })]).then(function () { return true; }, function () { return false; });
+  }
   function openUI(){if(window.VBVStorageNativeRequested)window.dispatchEvent(new CustomEvent("vbv:storage-native-open"));}
-  window.VBVStorage={version:5,openUI,chooseFolder,reconnect:(()=>reconnect(true)),getTextSync,setTextSync,revision:()=>revision,refresh:()=>{revision++;updateStatus();},updateServer:matchServer,saveProfile,getProfilesText,profileRenderDistance,deleteProfile,importFile,saveScreenshotData,screenshotsText:screenshotIndex,openScreenshot,downloadScreenshot,deleteScreenshot,status:()=>({connected:!!root,folder:rootName,revision,activeAddress,activeProfile,writeError}),async initialize(){try{const saved=await kvLoadAll();for(const [k,v] of saved)cache.set(k,v);}catch(_){}try{const h=await handleGet("root");if(h&&await permission(h,false)){root=h;rootName=h.name||"Eaglercraft Storage";await ensureLayout();await loadProfiles();revision++;}}catch(_){}updateStatus();}};
+  window.VBVStorage={version:6,openUI,chooseFolder,reconnect:(()=>reconnect(true)),getTextSync,setTextSync,revision:()=>revision,refresh:()=>{revision++;updateStatus();},updateServer:matchServer,saveProfile,getProfilesText,profileRenderDistance,deleteProfile,importFile,saveScreenshotData,screenshotsText:screenshotIndex,openScreenshot,downloadScreenshot,deleteScreenshot,status:()=>({connected:!!root,folder:rootName,revision,activeAddress,activeProfile,writeError}),initialize(){if(!initPromise)initPromise=runInitialize();return initPromise;},modsReady,modsScanStart:()=>{startModsScan();},modsScanning:()=>!!modsRun,modsGeneration:()=>modsDone,modsState:()=>String(modsSnap.state||"off"),modsFolderName:()=>String(modsSnap.folder||""),modsError:()=>String(modsSnap.error||""),modsCount:()=>modsSnap.files.length,modsFileName:(i)=>{const f=modsFile(i);return f?String(f.name):"";},modsFileSize:(i)=>{const f=modsFile(i);return f?Number(f.size)||0:0;},modsFileModified:(i)=>{const f=modsFile(i);return f?Number(f.modified)||0:0;},modsFileTooBig:(i)=>{const f=modsFile(i);return !!(f&&f.tooBig);},modsFileBytes:(i)=>{const f=modsFile(i);return f&&f.bytes?f.bytes:null;},modsRelease:()=>{for(const f of modsSnap.files)f.bytes=null;}};
+  async function runInitialize(){try{const saved=await kvLoadAll();for(const [k,v] of saved)cache.set(k,v);}catch(_){}try{const h=await handleGet("root");if(h){savedHandleSeen=true;savedName=h.name||"";}if(h&&await permission(h,false)){root=h;rootName=h.name||"Eaglercraft Storage";await ensureLayout();await loadProfiles();revision++;}}catch(_){}updateStatus();try{await startModsScan();}catch(_){}}
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>window.VBVStorage.initialize());else window.VBVStorage.initialize();
 })();
