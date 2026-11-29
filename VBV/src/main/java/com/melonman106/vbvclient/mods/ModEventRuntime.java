@@ -109,6 +109,8 @@ public final class ModEventRuntime {
     static void raise(ModEvents.Event event, Object subject, String subjectId, ServerLevel level, Entity actor, Entity other,
                       BlockPos pos, ItemStack stack, InteractionHand hand) {
         if (dispatcher == null || (actor == null && pos == null)) return;
+        // Busy events (random ticks, a mob's tick) stop here for everything no rule names, before anything is allocated.
+        if (!dispatcher.mayFire(event, subjectId)) return;
         try {
             flushUntag();
             Ctx ctx = new Ctx(level, actor, other, pos, stack, hand, subject);
