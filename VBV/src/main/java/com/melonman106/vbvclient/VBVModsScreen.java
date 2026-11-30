@@ -3,6 +3,7 @@ package com.melonman106.vbvclient;
 import com.melonman106.vbvclient.mods.ModAssets;
 import com.melonman106.vbvclient.mods.ModBootstrap;
 import com.melonman106.vbvclient.mods.ModPackage;
+import com.mojang.blaze3d.textures.GpuTexture;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -32,6 +34,8 @@ public final class VBVModsScreen extends Screen {
     private static final Identifier SCROLLER_BACKGROUND = Identifier.withDefaultNamespace("widget/scroller_background");
     /** The config knob icon from the pack icons, shown on the Config button instead of its old text. */
     private static final Identifier CONFIG_ICON = Identifier.parse("vbvclient:textures/mods/mod-configuration.png");
+    /** The brightened config knob drawn while the Config button is hovered. */
+    private static final Identifier CONFIG_ICON_HOVER = Identifier.parse("vbvclient:textures/mods/mod-configuration-hover.png");
 
     private final Screen parent;
     private final List<VBVModInfo> all = new ArrayList<>();
@@ -344,9 +348,12 @@ public final class VBVModsScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         // Draw the icon on top of the button's own background; the label is empty so only the knob shows.
+        // The uploaded pixel art is sampled whole at its own size, and the brightened knob shows on hover.
         if (configButton != null && configButton.visible) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, CONFIG_ICON,
-                configButton.getX() + 17, configButton.getY() + 2, 0, 0, 16, 16, 64, 64, 64, 64);
+            Identifier icon = configButton.isMouseOver(mouseX, mouseY) ? CONFIG_ICON_HOVER : CONFIG_ICON;
+            int[] size = iconTextureSize(icon);
+            graphics.blit(RenderPipelines.GUI_TEXTURED, icon,
+                configButton.getX() + 17, configButton.getY() + 2, 0, 0, 16, 16, size[0], size[1], size[0], size[1]);
         }
         String title = "Mods"; graphics.text(font, title, paneWidth / 2 - font.width(title) / 2, 8, 0xFFFFFFFF, true);
         drawCount(graphics); drawPanel(graphics, 0, paneWidth, LIST_TOP, listBottom()); drawList(graphics);
@@ -426,6 +433,15 @@ public final class VBVModsScreen extends Screen {
             graphics.blit(RenderPipelines.GUI_TEXTURED, icon, x, y, 0, 0, size, size, tw, th, tw, th);
         } catch (RuntimeException ignored) {
             // The guaranteed letter badge remains visible.
+        }
+    }
+    /** The texture's own pixel size, so the Config knob art is drawn as uploaded instead of being rescaled to 64x64. */
+    private static int[] iconTextureSize(Identifier icon) {
+        try {
+            GpuTexture texture = Minecraft.getInstance().getTextureManager().getTexture(icon).getTexture();
+            return new int[] {Math.max(1, texture.getWidth(0)), Math.max(1, texture.getHeight(0))};
+        } catch (RuntimeException ignored) {
+            return new int[] {64, 64};
         }
     }
     private void drawBadges(GuiGraphicsExtractor graphics, VBVModInfo info, int startX, int y, int maxX) {
