@@ -227,6 +227,11 @@ public final class ModStore {
             approvals.getAsJsonObject().remove(id);
             changed = true;
         }
+        JsonElement servers = state.get("servers");
+        if (servers != null && servers.isJsonObject() && servers.getAsJsonObject().has(id)) {
+            servers.getAsJsonObject().remove(id);
+            changed = true;
+        }
         if (changed) saveState(state);
         return true;
     }
@@ -366,6 +371,75 @@ public final class ModStore {
         JsonElement all = state.get("commands");
         if (all == null || !all.isJsonObject() || !all.getAsJsonObject().has(id)) return true;
         all.getAsJsonObject().remove(id);
+        return saveState(state);
+    }
+
+    // ---- where a mod may be used (multiplayer servers) ----
+    //
+    // state.json "servers": { "<mod id>": { "mode": "off" | "all" | "listed", "servers": [ "<normalised address>", ... ] } }.
+    // A mod with no entry follows the author's multiplayer setting. Unlike registering content, a rule takes effect at
+    // once: it is only looked at when connecting to a server and while playing on one.
+
+    private JsonObject serversSection(JsonObject state) {
+        JsonElement section = state.get("servers");
+        return section != null && section.isJsonObject() ? section.getAsJsonObject() : new JsonObject();
+    }
+
+    /** The rule the player set for a mod, or null when there is none (the author's setting applies). A damaged entry counts as none. */
+    public ModServers.Rule storedServerRule(String id) {
+        JsonElement entry = serversSection(state()).get(id);
+        if (entry == null || !entry.isJsonObject()) return null;
+        JsonObject object = entry.getAsJsonObject();
+        JsonElement mode = object.get("mode");
+        if (mode == null || !mode.isJsonPrimitive() || !mode.getAsJsonPrimitive().isString()) return null;
+        switch (mode.getAsString()) {
+            case "off": return ModServers.Rule.off();
+            case "all": return ModServers.Rule.all();
+            case "listed": {
+                List<String> list = new ArrayList<>();
+                JsonElement array = object.get("servers");
+                if (array != null && array.isJsonArray()) {
+                    for (JsonElement element : array.getAsJsonArray()) {
+                        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) continue;
+                        String clean = ModServers.normalise(element.getAsString());
+                        if (!clean.isEmpty() && !list.contains(clean) && list.size() < ModServers.MAX_SERVERS) list.add(clean);
+                    }
+                }
+                return ModServers.Rule.listed(list);
+            }
+            default: return null;
+        }
+    }
+
+    /** The rule that applies to a mod: the player's, or else the author's multiplayer setting. */
+    public ModServers.Rule serverRule(ModManifest manifest) {
+        ModServers.Rule stored = storedServerRule(manifest.id);
+        return stored != null ? stored : ModServers.defaultFor(manifest.multiplayer);
+    }
+
+    public boolean setServerRule(String id, ModServers.Rule rule) {
+        if (!ModManifest.ID.matcher(id).matches()) return false;
+        JsonObject state = state();
+        JsonObject section = serversSection(state);
+        JsonObject entry = new JsonObject();
+        entry.addProperty("mode", rule.mode().name().toLowerCase(java.util.Locale.ROOT));
+        if (rule.mode() == ModServers.Mode.LISTED) {
+            JsonArray array = new JsonArray();
+            for (String address : rule.servers()) array.add(address);
+            entry.add("servers", array);
+        }
+        section.add(id, entry);
+        state.add("servers", section);
+        return saveState(state);
+    }
+
+    /** Goes back to the author's setting. */
+    public boolean clearServerRule(String id) {
+        JsonObject state = state();
+        JsonObject section = serversSection(state);
+        if (!section.has(id)) return true;
+        section.remove(id);
+        state.add("servers", section);
         return saveState(state);
     }
 

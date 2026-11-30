@@ -223,6 +223,21 @@ public final class ModView {
         }
     }
 
+    /**
+     * What the details pane says about where a mod may be used.
+     *
+     * @param custom true when the player set the rule, false when it is the author's multiplayer setting
+     */
+    public static List<Line> serverLines(ModServers.Rule rule, boolean custom) {
+        List<Line> lines = new ArrayList<>();
+        lines.add(new Line("Servers", Tone.HEADING));
+        lines.add(new Line(ModServers.describe(rule) + (custom ? " (your setting)" : " (the author's setting)"),
+            rule.mode() == ModServers.Mode.LISTED && rule.servers().isEmpty() ? Tone.WARN : Tone.NORMAL));
+        lines.add(new Line("Items and blocks are added when the game starts, so this cannot switch them per server. It decides whether this mod is named "
+            + "in the mods list sent to a server, and whether its HUD panels show there. In singleplayer the mod is always used.", Tone.NORMAL));
+        return lines;
+    }
+
     /** The label of the Mods screen's folder button for the folder's state. */
     public static String folderButton(String state) {
         if (ModFolderSource.READY.equals(state) || ModFolderSource.ERROR.equals(state)) return "Sync folder";

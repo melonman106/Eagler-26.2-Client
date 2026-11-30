@@ -95,7 +95,10 @@ A folder wrapping everything inside the zip is unwrapped. `.class` and `.jar` fi
   of a built-in VBV mod either; an imported mod with such an id is not listed in the main Mods list.
 * `requires`, `recommends`, `conflicts`, `breaks`: an object of `id: version range`, a list of such objects, or a list of
   strings like `"othermod >=1.2"`. Ranges follow Fabric: `>= <= > < =`, `~1.2`, `^1.2`, `1.x`, spaces for AND, `||` for OR.
-* `survival` / `multiplayer`: the author's own statement, shown on the details page. They do not change behaviour.
+* `survival`: the author's own statement, shown on the details page. It does not change behaviour.
+* `multiplayer`: the author's statement, and also the starting point of the mod's per-server rule (see
+  [Servers and the mods list](#servers-and-the-mods-list)): `true` means "every server", `false` means "no server" until the
+  player chooses otherwise.
 * `command_level` (optional, 0 to 2): the permission level commands in `events.json` run at. Default 2 when the mod has any
   command, and anything above 2 is lowered to 2.
 
@@ -248,6 +251,7 @@ absolute paths and odd characters are rejected, and only known kinds of file are
 | Piece | What a mod gets |
 | --- | --- |
 | Fabric Loader | **faked**: reported as present (0.16.14) so dependency checks pass; nothing is discovered, no entrypoints or mixins run |
+| Forge, NeoForge, Quilt Loader, Quilted Fabric API | **faked**: reported as present with round placeholder versions (`forge` and `neoforge` 99.0.0, `quilt_loader` 0.99.0, `quilted_fabric_api` 99.0.0+26.2) so a mod that names them as a dependency can load; nothing of them is ported, and `mods.toml`/`quilt.mod.json` files are not read (only `info.json` and `fabric.mod.json`) |
 | Fabric API | **partly real**: the modules below |
 | `minecraft`, `java` | real versions; a mismatch only warns |
 | `fabric-api-base`, `fabric-resource-loader-v0` | **real**: `assets/` is served as a resource pack |
@@ -264,6 +268,51 @@ imported mod that is missing or too old keeps the mod from loading, and the deta
 
 Mods ported to Java into the client see the same picture through `FabricLoader.getInstance().isModLoaded("fabric-api")`,
 `getModContainer(...)` and `getAllMods()`.
+
+## Servers and the mods list
+
+Each mod has a **per-server rule**, changed with the **Servers** button on the Imported Mods screen:
+
+| Rule | Meaning |
+| --- | --- |
+| Off | the mod is not used on any server |
+| Every server | the mod is used on every server |
+| Only these | the mod is used only on the servers in the list (pick from your saved servers, or type an address) |
+
+A mod with no rule of its own follows its author's `multiplayer` setting (`true` = every server, `false` = off). The player's
+rule is stored in `state.json` under `"servers"` and takes effect immediately, with no reload. Server addresses are compared
+without caring about case, the `ws://`/`wss://` scheme, a default port or a trailing `/`; an address without a port
+matches that host on any port. Singleplayer, worlds shared over LAN and Realms count as "no server": every mod is always
+used there.
+
+What a rule really controls, and what it cannot:
+
+* **The mods list.** When you join a server the client sends it a small JSON message on the channel `vbvclient:mods` right
+  after the usual client brand. It lists the game, the loader and Fabric API entries (marked `"emulated": true`, with a
+  `"backing"` of `faked` or `partial`, because that is what they are), this client, and every imported mod that is
+  **loaded, turned on and allowed on that server**. Mods that are turned off or not allowed are not in it. A mod that
+  names Forge, NeoForge, Quilt or a Fabric API module as a dependency also brings that emulated entry along. The text is
+  cut to 24,000 bytes (`"truncated": true`) so it always stays under the 32767 bytes a vanilla server accepts.
+* **HUD panels** of a mod are only drawn on servers its rule allows.
+* **Not items and blocks.** Those are registered once while the game starts and the game has no way to sync ids with a
+  server, so a rule cannot add or remove them per server.
+* A server that does not know the channel ignores the message. The client brand is **not** changed to claim a Fabric,
+  Forge or Quilt install. Nothing is sent to LAN worlds or Realms, nor in a session opened with `?safe` or `?nomods=1`
+  (the way out if a server dislikes the extra message). If sending fails, the problem is logged and joining continues.
+
+Format 1 of the message (all values are text unless shown):
+
+```json
+{"format":1,"client":"vbvclient","clientVersion":"2.0.0","minecraft":"26.2",
+ "mods":[
+  {"id":"minecraft","name":"Minecraft","version":"26.2","kind":"game"},
+  {"id":"fabricloader","name":"Fabric Loader (faked)","version":"0.16.14","kind":"loader","emulated":true,"backing":"faked"},
+  {"id":"fabric-api","name":"Fabric API (faked)","version":"0.121.0+26.2","kind":"api","emulated":true,"backing":"partial"},
+  {"id":"vbvclient","name":"ViaBackportVisuals Client","version":"2.0.0","kind":"client"},
+  {"id":"ember_demo","name":"Ember Demo","version":"1.0.0","kind":"mod"}]}
+```
+
+(The exact names and versions of the emulated entries come from the client; the sample above only shows the shape.)
 
 ## How loading works
 
@@ -292,7 +341,8 @@ at start-up**:
 * Items, blocks, crops, effects, potions, HUD panels, recipes and event rules. Entities, tags and loot tables are not loaded yet.
 * No Java: entrypoints, mixins and jars are never run.
 * **Multiplayer:** there is no id sync. A server that does not know the items cannot use them; do not expect imported
-  items to work on servers.
+  items to work on servers. The per-server rules only decide what the server is told and which HUD panels show.
+  The mods list has not been tried against real servers or proxies (EaglerXServer, Via*) yet.
 * Removing a mod whose items are in your worlds or inventories may make those items disappear or fail to load. Keep a
   backup of worlds you care about.
 * Browser storage can be cleared by the browser or the school's policy; keep the `.zip` files.
@@ -303,8 +353,10 @@ at start-up**:
 VBV/src/main/java/com/melonman106/vbvclient/mods/   core (ModVersion, FabricFaker, ModManifest, ModItems, ModContent,
                                                      ModPackage, ModAssets, ModStore, ModView use no game classes and
                                                      are tested on a plain JVM; so are ModFolderSource and
-                                                     ModFolderSync, the Mods folder sync) + game side (ModPlatform,
-                                                     JsModFolderSource,
+                                                     ModFolderSync, the Mods folder sync, ModServers, the
+                                                     per-server rules, and ModsList, the list sent to a server) + game side (ModPlatform,
+                                                     JsModFolderSource, ModServerContext, ModsListSender,
+                                                     ModsListPayload,
                                                      ModBootstrap, ModContentBootstrap, ModBlock, ModCropBlock,
                                                      ModMobEffect, ModPotionItem, ModHud, ModRecipes, ModItemGroups,
                                                      ModPackSource, ModPackResources)
