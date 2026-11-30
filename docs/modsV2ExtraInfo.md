@@ -385,4 +385,30 @@ builds; the rest becomes separate pull requests, smallest and safest first.
   that file supplied, so that exact version of the file is left alone; a changed file clears it.
 * **Sync now** (the screen's button) runs the same sync on a fresh read; a reload is still needed because mods are
   registered once at start-up.
-* **Not done here:** per-server allow-lists and the mods list (part 3), scripts (part 4).
+* **Not done here:** scripts (part 4) and everything after it.
+
+## As built in part 3 (per-server rules and the mods list)
+
+* **Rule per mod:** `ModServers.Rule` is `off`, `all` or `listed(addresses)`. The player's rule lives in `state.json` under
+  `"servers"` (mod id to `{mode, servers}`); without one, the author's `multiplayer` flag decides (`true` is `all`,
+  `false` is `off`). A damaged entry counts as no entry. Removing a mod removes its rule; replacing or turning it off keeps it.
+  Rules apply at once because they are only read when joining a server and while playing on one.
+* **Matching** (`ModServers.sameServer`): lower-case, no `ws://`/`wss://`/`http(s)://`, the scheme's default port dropped,
+  trailing `/` dropped; a rule with only a host matches that host on any port and path. A parent domain does not match a
+  subdomain. At most 64 addresses of 200 characters per mod.
+* **The list** (`ModsList.build`) is built from what the game registered this session, whether the mod is on now, and its
+  rule for the address. It is JSON text in the custom payload `vbvclient:mods` (`ModsListPayload`), sent by
+  `ModsListSender.send` right after the brand at both places the client sends it (normal login and the EaglerX login), via
+  `VBV/patch/patch_mods_net_hooks.py` (three exact-once edits, the last two being one line each). It is cut to 24,000 bytes,
+  never below its four core entries. The loader and Fabric API entries are `"emulated": true`; the client brand is
+  unchanged. Nothing is sent for LAN worlds, Realms, or `?safe`/`?nomods` sessions, and every failure is caught.
+* **Forge, NeoForge, Quilt:** four more faked entries in `FabricFaker` (`forge`, `neoforge`, `quilt_loader`,
+  `quilted_fabric_api`) with placeholder versions, accepted as dependencies, never in conflict, labelled "faked". Nothing
+  is ported and `mods.toml`/`quilt.mod.json` are not read.
+* **HUD gating:** `ModHud` skips a mod's panels on servers its rule does not allow (`ModServerContext`, cached per address
+  and dropped when a rule changes).
+* **Screens:** the Imported Mods screen now has two button rows (per mod: Turn off, Remove, Allow cmds, Servers; whole
+  screen: Import, Safe mode, folder, Back) and its details show the mod's server rule. `VBVModServersScreen` picks the mode,
+  toggles saved servers from the multiplayer list and adds typed addresses.
+* **What a rule cannot do:** add or remove registered items and blocks per server (registered once, no id sync).
+* **Not done here:** scripts (part 4) and everything after it; the mods list has not been tried against real servers.

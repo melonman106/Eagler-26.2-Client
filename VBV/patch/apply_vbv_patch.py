@@ -49,6 +49,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_keybind_dispatch.py",
     "patch_mods_hooks.py",
     "patch_mods_events_hooks.py",
+    "patch_mods_net_hooks.py",
     "patch_punchy_hooks.py",
 )
 missing_scripts = [name for name in REQUIRED_PATCH_SCRIPTS if not (PATCH_DIR / name).is_file()]
@@ -584,6 +585,13 @@ if mods_hooks.is_file():
 mods_events_hooks = PATCH_DIR / "patch_mods_events_hooks.py"
 if mods_events_hooks.is_file():
     subprocess.run([sys.executable, str(mods_events_hooks), *sys.argv[1:]], check=True)
+
+# Importable mods, per-server rules: the client may send the custom payload "vbvclient:mods" (a JSON list of the
+# enabled mods allowed on that server, plus the emulated loader and Fabric API) right after the client brand while
+# joining. Skipped for LAN worlds, Realms and ?safe sessions; a problem is logged and never stops the join.
+mods_net_hooks = PATCH_DIR / "patch_mods_net_hooks.py"
+if mods_net_hooks.is_file():
+    subprocess.run([sys.executable, str(mods_net_hooks), *sys.argv[1:]], check=True)
 
 # Punchy resource packs: the pack's first-person animation files are read on every resource reload, and the
 # first-person arm/item draw is offered to VBVPunchy first. Needs patch_cem_hooks.py (its reload line is an anchor).

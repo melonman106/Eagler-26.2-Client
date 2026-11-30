@@ -27,6 +27,8 @@ public final class ModHud {
         if (minecraft == null || minecraft.player == null || minecraft.font == null) return;
         int stacked = 0;
         for (ModContent.HudDef def : ModContentBootstrap.huds()) {
+            // A mod the player did not allow on this server shows nothing there (always allowed with no server).
+            if (!ModServerContext.allowedHere(def.modId())) continue;
             Holder<MobEffect> effect = ModContentBootstrap.effect(def.effect());
             MobEffectInstance instance = effect == null ? null : minecraft.player.getEffect(effect);
             if (instance == null && !def.alwaysShow()) continue;

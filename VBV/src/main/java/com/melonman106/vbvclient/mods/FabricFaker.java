@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.function.Function;
 
 /**
- * Pretends the Fabric Loader and Fabric API are installed.
+ * Pretends the Fabric Loader and Fabric API are installed (and, for mods that ask for them, Forge, NeoForge and Quilt).
  *
  * <p>This client is not Fabric: nothing here loads jars or runs Java mods. But importable mods (and real
  * fabric.mod.json files inside them) say things like "depends on fabricloader" or "depends on fabric-api", and a
@@ -22,6 +22,11 @@ import java.util.function.Function;
  *   <li>{@link Backing#PARTIAL}: part of it works, the note says which;</li>
  *   <li>{@link Backing#FAKED}: accepted so the mod loads, but nothing happens behind it.</li>
  * </ul>
+ * <p>Forge, NeoForge and the Quilt loader are faked the same way and no more: they are accepted as dependencies so a
+ * mod that names them can load, and they are reported as emulated in the mods list a server is sent. Nothing of those
+ * loaders is ported. Their version numbers are round placeholders chosen so that ordinary version ranges match; they
+ * are not the versions of any real release.</p>
+ *
  * No game classes are used here, so this runs and is tested on a plain JVM.
  */
 public final class FabricFaker {
@@ -29,6 +34,11 @@ public final class FabricFaker {
     public static final String API_VERSION = "0.121.0+26.2";
     public static final String MINECRAFT_VERSION = "26.2";
     public static final String JAVA_VERSION = "21";
+    /** Placeholders, see the class comment. */
+    public static final String FORGE_VERSION = "99.0.0";
+    public static final String NEOFORGE_VERSION = "99.0.0";
+    public static final String QUILT_LOADER_VERSION = "0.99.0";
+    public static final String QUILT_API_VERSION = "99.0.0+26.2";
 
     public enum Backing { REAL, PARTIAL, FAKED }
 
@@ -59,12 +69,26 @@ public final class FabricFaker {
         ALIASES.put("fabric_loader", "fabricloader");
         ALIASES.put("fabric", "fabric-api");
         ALIASES.put("fabric_api", "fabric-api");
+        ALIASES.put("minecraftforge", "forge");
+        ALIASES.put("neo-forge", "neoforge");
+        ALIASES.put("quilt-loader", "quilt_loader");
+        ALIASES.put("quiltloader", "quilt_loader");
+        ALIASES.put("quilted-fabric-api", "quilted_fabric_api");
+        ALIASES.put("qsl", "quilted_fabric_api");
 
         add("fabricloader", "Fabric Loader (faked)", LOADER_VERSION, Backing.FAKED,
             "Not the real Fabric Loader. It answers \"is it loaded\" and version checks so mods that depend on it can load; "
                 + "nothing is discovered, no entrypoints run and no mixins are applied.");
         add("fabric-api", "Fabric API (faked)", API_VERSION, Backing.PARTIAL,
             "Not the real Fabric API. The modules below say how much of each is really backed.");
+        add("forge", "Forge (faked)", FORGE_VERSION, Backing.FAKED,
+            "Not Forge. Accepted so a mod that names it can load; no Forge API exists here and nothing of Forge is ported.");
+        add("neoforge", "NeoForge (faked)", NEOFORGE_VERSION, Backing.FAKED,
+            "Not NeoForge. Accepted so a mod that names it can load; no NeoForge API exists here and nothing of NeoForge is ported.");
+        add("quilt_loader", "Quilt Loader (faked)", QUILT_LOADER_VERSION, Backing.FAKED,
+            "Not the Quilt Loader. Accepted so a mod that names it can load; nothing is discovered and no entrypoints run.");
+        add("quilted_fabric_api", "Quilted Fabric API (faked)", QUILT_API_VERSION, Backing.FAKED,
+            "Not the Quilt Standard Libraries. Accepted so a mod that names it can load; nothing behind it works.");
         add("minecraft", "Minecraft", MINECRAFT_VERSION, Backing.REAL, "The game version this client runs. A mismatch is only a warning.");
         add("java", "Java", JAVA_VERSION, Backing.REAL, "Reported as 21 whatever the browser runs. A mismatch is only a warning.");
 
@@ -128,6 +152,12 @@ public final class FabricFaker {
     /** The virtual mod behind an id, or null. {@code minecraft} and {@code java} count; the client's own mods do not. */
     public static Provided find(String id) {
         return PROVIDED.get(normalise(id));
+    }
+
+    /** True for the ids that stand for a mod loader (Fabric, Forge, NeoForge, Quilt). */
+    public static boolean isLoader(String id) {
+        String n = normalise(id);
+        return n.equals("fabricloader") || n.equals("forge") || n.equals("neoforge") || n.equals("quilt_loader");
     }
 
     public static boolean isReserved(String id) {

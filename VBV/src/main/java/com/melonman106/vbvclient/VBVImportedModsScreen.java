@@ -8,6 +8,7 @@ import com.melonman106.vbvclient.mods.ModFolderSource;
 import com.melonman106.vbvclient.mods.ModFolderSync;
 import com.melonman106.vbvclient.mods.ModPackage;
 import com.melonman106.vbvclient.mods.ModPlatform;
+import com.melonman106.vbvclient.mods.ModServers;
 import com.melonman106.vbvclient.mods.ModStore;
 import com.melonman106.vbvclient.mods.ModView;
 import java.util.ArrayList;
@@ -70,6 +71,7 @@ public final class VBVImportedModsScreen extends Screen {
     private Button toggleButton;
     private Button removeButton;
     private Button commandsButton;
+    private Button serversButton;
     private Button safeButton;
     private Button folderButton;
     private Button reloadButton;
@@ -159,6 +161,10 @@ public final class VBVImportedModsScreen extends Screen {
         } else if (mod != null && plan != null) {
             lines.addAll(ModView.details(mod, plan, loaded,
                 mod.pkg() != null && store.commandsAllowed(mod.pkg()), ModBootstrap.commandsApplied(mod.id())));
+            if (mod.pkg() != null) {
+                ModServers.Rule stored = store.storedServerRule(mod.id());
+                lines.addAll(ModView.serverLines(stored != null ? stored : ModServers.defaultFor(mod.pkg().manifest.multiplayer), stored != null));
+            }
             ModBootstrap.Report report = ModBootstrap.reports().get(mod.id());
             if (report != null && !report.failures.isEmpty()) {
                 lines.add(new ModView.Line("Problems while loading", ModView.Tone.HEADING));
@@ -219,7 +225,7 @@ public final class VBVImportedModsScreen extends Screen {
 
     // ---- layout ----
 
-    private int listBottom() { return height - 36; }
+    private int listBottom() { return height - 60; }
     private int visibleRows() { return Math.max(1, (listBottom() - LIST_TOP - 4) / ROW_HEIGHT); }
     private int maxListScroll() { return Math.max(0, installed.size() - visibleRows()); }
     private int rowWidth() { return leftWidth - (installed.size() > visibleRows() ? 20 : 14); }
@@ -233,24 +239,27 @@ public final class VBVImportedModsScreen extends Screen {
         rightX = leftWidth + 8;
 
         int gap = 4;
-        // Seven buttons must share the width; without a fixed floor the row never runs off a narrow GUI.
-        int buttonWidth = Math.max(40, Math.min(104, (width - 8 - gap * 6) / 7));
-        int x = Math.max(4, (width - (buttonWidth * 7 + gap * 6)) / 2);
+        // Two rows of four. The upper row acts on the mod picked in the list, the lower row on the whole screen.
+        int buttonWidth = Math.max(40, Math.min(120, (width - 8 - gap * 3) / 4));
+        int x = Math.max(4, (width - (buttonWidth * 4 + gap * 3)) / 2);
+        int modRow = height - 52;
         int y = height - 28;
+        toggleButton = addRenderableWidget(Button.builder(Component.literal("Turn off"), button -> toggleSelected())
+            .bounds(x, modRow, buttonWidth, 20).build());
+        removeButton = addRenderableWidget(Button.builder(Component.literal("Remove"), button -> removeSelected())
+            .bounds(x + (buttonWidth + gap), modRow, buttonWidth, 20).build());
+        commandsButton = addRenderableWidget(Button.builder(Component.literal("Allow cmds"), button -> toggleCommands())
+            .bounds(x + (buttonWidth + gap) * 2, modRow, buttonWidth, 20).build());
+        serversButton = addRenderableWidget(Button.builder(Component.literal("Servers"), button -> openServers())
+            .bounds(x + (buttonWidth + gap) * 3, modRow, buttonWidth, 20).build());
         importButton = addRenderableWidget(Button.builder(Component.literal("Import .zip"), button -> startImport())
             .bounds(x, y, buttonWidth, 20).build());
-        toggleButton = addRenderableWidget(Button.builder(Component.literal("Turn off"), button -> toggleSelected())
-            .bounds(x + (buttonWidth + gap), y, buttonWidth, 20).build());
-        removeButton = addRenderableWidget(Button.builder(Component.literal("Remove"), button -> removeSelected())
-            .bounds(x + (buttonWidth + gap) * 2, y, buttonWidth, 20).build());
-        commandsButton = addRenderableWidget(Button.builder(Component.literal("Allow cmds"), button -> toggleCommands())
-            .bounds(x + (buttonWidth + gap) * 3, y, buttonWidth, 20).build());
         safeButton = addRenderableWidget(Button.builder(Component.literal("Safe mode"), button -> toggleSafeMode())
-            .bounds(x + (buttonWidth + gap) * 4, y, buttonWidth, 20).build());
+            .bounds(x + (buttonWidth + gap), y, buttonWidth, 20).build());
         folderButton = addRenderableWidget(Button.builder(Component.literal("Set folder"), button -> folderAction())
-            .bounds(x + (buttonWidth + gap) * 5, y, buttonWidth, 20).build());
+            .bounds(x + (buttonWidth + gap) * 2, y, buttonWidth, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Back"), button -> VBVNav.open(parent))
-            .bounds(x + (buttonWidth + gap) * 6, y, buttonWidth, 20).build());
+            .bounds(x + (buttonWidth + gap) * 3, y, buttonWidth, 20).build());
         reloadButton = addRenderableWidget(Button.builder(Component.literal("Reload page"), button -> reload())
             .bounds(width - 112, 4, 106, 20).build());
         refresh();
@@ -269,6 +278,7 @@ public final class VBVImportedModsScreen extends Screen {
         commandsButton.setMessage(Component.literal(!hasCommands ? "Allow cmds"
             : store.commandsAllowed(mod.pkg()) ? "Block cmds" : mod.id().equals(confirmAllowId) ? "Confirm?" : "Allow cmds"));
         boolean safe = store != null && store.safeMode();
+        serversButton.active = store != null && mod != null && mod.pkg() != null;
         safeButton.active = store != null;
         safeButton.setMessage(Component.literal(safe ? "Safe: ON" : "Safe: OFF"));
         folderButton.active = store != null && !folderWaiting;
@@ -319,6 +329,15 @@ public final class VBVImportedModsScreen extends Screen {
         refresh();
         setNotice(lines);
         listScroll = Math.max(0, Math.min(listScroll, maxListScroll()));
+    }
+
+    private void openServers() {
+        ModStore.Installed mod = selected();
+        if (store == null || mod == null || mod.pkg() == null) return;
+        confirmRemoveId = null;
+        confirmAllowId = null;
+        confirmReload = false;
+        VBVNav.open(new VBVModServersScreen(this, store, mod.pkg().manifest));
     }
 
     private void toggleSelected() {
