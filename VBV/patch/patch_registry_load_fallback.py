@@ -9,16 +9,15 @@ report titled "Network Registry Load" and throws a ReportedException, which the 
 A first attempt that fails is retried with this client's own game data: every entry the client has a file for is read
 from its data packs instead of the server's payload, while entries it does not have keep the server's payload and the
 tags still come from the server. The client's built-in vanilla data pack is opened directly, so the retry does not
-depend on the packs the server happened to name. Entries this client cannot load from either source are skipped and the
-load is retried, so one bad datapack entry cannot end the connection. Dimension types, biomes and chat types are never
-given up: if they cannot be loaded the client disconnects with the readable message instead of joining into a crash.
+depend on the packs the server happened to name. The retry keeps the server's element list exactly as sent (only the
+payload source changes), because tags and holder references carry numeric registry ids that must stay aligned.
 
-If the registry data still cannot be loaded, the client disconnects with a normal, readable message rather than an
-internal exception, and a missing tag during the data component update no longer ends the connection either.
+If the retry fails, the client disconnects with a normal, readable message rather than an internal exception. A missing
+tag during the data component update does not end the connection either.
 
 Exact-once edits in two files:
-* RegistryDataCollector: helpers that open the client's own data and retry without unloadable elements, the try/catch
-  that uses them, and a guarded component update.
+* RegistryDataCollector: helpers that open the client's own data and rebuild the load, the try/catch that uses them,
+  and a guarded component update.
 * ClientConfigurationPacketListenerImpl: a known-pack manager that cannot be read or opened falls back to the client's
   own data, and a remaining registry failure becomes a readable disconnect.
 """
@@ -73,57 +72,17 @@ helper = (
     "      }\n"
     "   }\n"
     "\n"
-    "   private static java.util.Set<String> unloadableElements(\n"
-    "      final Throwable failure, final RegistryDataCollector.ContentsCollector received\n"
-    "   ) {\n"
-    "      StringBuilder details = new StringBuilder();\n"
-    "      for (Throwable cause = failure; cause != null; cause = cause.getCause()) {\n"
-    "         if (cause instanceof ReportedException reported) {\n"
-    "            details.append('\\n').append(reported.getReport().getDetails());\n"
-    "         }\n"
-    "         if (cause.getCause() == cause) {\n"
-    "            break;\n"
-    "         }\n"
-    "      }\n"
-    "      String report = details.toString();\n"
-    "      java.util.Set<String> found = new java.util.HashSet<>();\n"
-    "      received.elements.forEach((registryKey, entries) -> {\n"
-    "         String prefix = registryKey.identifier() + \"/\";\n"
-    "         for (RegistrySynchronization.PackedRegistryEntry entry : entries) {\n"
-    "            String token = prefix + entry.id() + \": \";\n"
-    "            if (report.contains(token)) {\n"
-    "               found.add(prefix + entry.id());\n"
-    "            }\n"
-    "         }\n"
-    "      });\n"
-    "      return found;\n"
-    "   }\n"
-    "\n"
-    "   private static boolean isRequiredRegistryElement(final String element) {\n"
-    "      for (ResourceKey<? extends Registry<?>> required : REQUIRED_GAME_REGISTRIES) {\n"
-    "         if (element.startsWith(required.identifier() + \"/\")) {\n"
-    "            return true;\n"
-    "         }\n"
-    "      }\n"
-    "      return false;\n"
-    "   }\n"
-    "\n"
     "   private RegistryAccess loadFromThisClientsData(\n"
     "      final ResourceProvider source, final RegistryDataCollector.ContentsCollector received,\n"
-    "      final boolean tagsAndComponentsForSynchronizedRegistriesOnly, final java.util.Set<String> skip\n"
+    "      final boolean tagsAndComponentsForSynchronizedRegistriesOnly\n"
     "   ) {\n"
-    "      // " + LOCAL_MARKER + ": entries this client has a file for are read from its own data packs, entries it does\n"
-    "      // not have keep the server's payload, and the tags stay the server's. Elements that failed to load are skipped\n"
-    "      // by the caller. Dimension types, biomes and chat types must survive, or the join would fail later instead.\n"
+    "      // " + LOCAL_MARKER + ": the same element list the server sent, in the same order (tags and holder references\n"
+    "      // carry numeric registry ids), with entries this client has a file for read from its own data packs.\n"
     "      RegistryDataCollector.ContentsCollector local = new RegistryDataCollector.ContentsCollector();\n"
     "      received.elements.forEach((registryKey, entries) -> {\n"
     "         net.minecraft.resources.FileToIdConverter converter = net.minecraft.resources.FileToIdConverter.registry(registryKey);\n"
-    "         String registryId = registryKey.identifier().toString();\n"
     "         List<RegistrySynchronization.PackedRegistryEntry> kept = new ArrayList<>(entries.size());\n"
     "         for (RegistrySynchronization.PackedRegistryEntry entry : entries) {\n"
-    "            if (skip.contains(registryId + \"/\" + entry.id())) {\n"
-    "               continue;\n"
-    "            }\n"
     "            boolean haveLocally = source.getResource(converter.idToFile(entry.id())).isPresent();\n"
     "            kept.add(\n"
     "               haveLocally\n"
@@ -158,31 +117,7 @@ helper = (
     "            java.util.Optional<net.minecraft.server.packs.resources.Resource> known = knownDataSource.getResource(location);\n"
     "            return known.isPresent() || ownData == null ? known : ownData.getResource(location);\n"
     "         };\n"
-    "         java.util.Set<String> skip = new java.util.HashSet<>();\n"
-    "         RuntimeException lastFailure = null;\n"
-    "         for (int attempt = 0; attempt < 6; attempt++) {\n"
-    "            try {\n"
-    "               return this.loadFromThisClientsData(source, received, tagsAndComponentsForSynchronizedRegistriesOnly, skip);\n"
-    "            } catch (RuntimeException failure) {\n"
-    "               lastFailure = failure;\n"
-    "               java.util.Set<String> failed = unloadableElements(failure, received);\n"
-    "               failed.removeAll(skip);\n"
-    "               if (failed.isEmpty()) {\n"
-    "                  break;\n"
-    "               }\n"
-    "               if (failed.stream().anyMatch(RegistryDataCollector::isRequiredRegistryElement)) {\n"
-    "                  // A dimension type, biome or chat type cannot be loaded. Joining without one would fail later,\n"
-    "                  // so the readable disconnect is used instead of a registry the play phase cannot use.\n"
-    "                  break;\n"
-    "               }\n"
-    "               LOGGER.warn(\"Skipping {} registry element(s) this client cannot load and retrying\", failed.size());\n"
-    "               skip.addAll(failed);\n"
-    "            }\n"
-    "         }\n"
-    "         if (lastFailure != null) {\n"
-    "            throw lastFailure;\n"
-    "         }\n"
-    "         throw new IllegalStateException(\"This client has no local copy of the server's registry data\");\n"
+    "         return this.loadFromThisClientsData(source, received, tagsAndComponentsForSynchronizedRegistriesOnly);\n"
     "      } finally {\n"
     "         if (ownData != null) {\n"
     "            ownData.close();\n"
