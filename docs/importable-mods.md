@@ -253,7 +253,9 @@ like a snowball unless the player is in creative. At most 64 projectiles per mod
   `bottom_left`, `bottom_right` or `center`), `x`/`y` offsets, `width` and `height`, and exactly one of `command` or
   `message`. The buttons are drawn on the HUD, but the normal HUD has no mouse cursor: press **M** (the "Mod buttons"
   key, rebindable in Controls) to open a transparent overlay where they can be clicked. A `command` is sent as the
-  player, so the server's own permissions apply; a `message` is shown in the player's chat.
+  player, so the server's own permissions apply; a `message` is shown in the player's chat. A command the game refuses (`op`, `stop`, `ban`, `reload`,
+  or one hidden after `execute ... run`) makes the mod fail to import, and the same check runs again when the
+  button is clicked.
 * **recipes:** ordinary Minecraft recipe JSON. Up to 256 per mod. They are merged after the game's own recipes, so they can
   use vanilla and imported ingredients.
 
@@ -283,6 +285,7 @@ thing; they never cancel or change it. A mod needs no code for this.
 * **`on`:** `item_use`, `item_use_on_block`, `item_hit_entity`, `item_finish_using` (eating, drinking), `item_hold_tick`;
   `block_break`, `block_place`, `block_use`, `block_step_on`, `block_random_tick`; `mob_spawn`, `mob_death`, `mob_hurt`,
   `mob_attack`, `mob_tick`; `projectile_launch` (a player shoots a projectile); `player_join`.
+  `projectile_launch` has no `target`: it fires for whatever projectile the player shoots.
 * **`target`:** an item, block or mob id, or a `#tag`. A bare id (`ember_wand`) means this mod's own; use `minecraft:stone`
   for the game's. Leave it out for `player_join`.
 * **`cooldown`** (ticks, per player or mob) and **`interval`** (ticks, at least 10, for the `*_tick` events).

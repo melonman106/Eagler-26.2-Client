@@ -69,6 +69,16 @@ final class FeaturesTests {
         check("Hello".equals(result.content().buttons().get(1).message()), "content.json: a button message is kept");
         ModContent.Result bad = ModContent.parse("demo", "{\"buttons\":[{\"id\":\"none\"}]}");
         check(!bad.problems().isEmpty(), "content.json: a button without an action is a problem");
+
+        ModContent.Result guarded = ModContent.parse("demo", "{\"buttons\":[{\"id\":\"bad\",\"command\":\"op\"}]}");
+        check(!guarded.problems().isEmpty() && guarded.content().buttons().isEmpty(),
+            "content.json: a guarded command is refused at import: " + guarded.problems());
+        ModContent.Result chained = ModContent.parse("demo", "{\"buttons\":[{\"id\":\"bad\",\"command\":\"execute as @a run stop\"}]}");
+        check(!chained.problems().isEmpty() && chained.content().buttons().isEmpty(),
+            "content.json: a guarded command after run is refused too");
+        ModContent.Result safe = ModContent.parse("demo", "{\"buttons\":[{\"id\":\"ok\",\"command\":\"spawn\"}]}");
+        check(safe.problems().isEmpty() && safe.content().buttons().size() == 1,
+            "content.json: a normal player command is accepted");
     }
 
     private static void packageIntegration() {
