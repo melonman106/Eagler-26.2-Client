@@ -52,6 +52,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_mods_net_hooks.py",
     "patch_registry_load_fallback.py",
     "patch_punchy_hooks.py",
+    "patch_rpo_hooks.py",
 )
 missing_scripts = [name for name in REQUIRED_PATCH_SCRIPTS if not (PATCH_DIR / name).is_file()]
 if missing_scripts:
@@ -608,6 +609,12 @@ if registry_load_fallback.is_file():
 punchy_hooks = PATCH_DIR / "patch_punchy_hooks.py"
 if punchy_hooks.is_file():
     subprocess.run([sys.executable, str(punchy_hooks), *sys.argv[1:]], check=True)
+
+# Respackopts: resource packs that ship a respackopts.json5 get their .rpo rules applied when the pack is opened
+# (Pack.open), and the resource pack screen gets a "Pack options" button. Packs without one are returned unchanged.
+rpo_hooks = PATCH_DIR / "patch_rpo_hooks.py"
+if rpo_hooks.is_file():
+    subprocess.run([sys.executable, str(rpo_hooks), *sys.argv[1:]], check=True)
 
 # Scan both VBV sources and the fully patched generated workspace. This runs
 # after every source-injection stage and before Gradle/TeaVM compilation.

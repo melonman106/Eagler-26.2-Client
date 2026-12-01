@@ -63,7 +63,11 @@ public final class ModPlatform {
         return store;
     }
 
-    private static ModFiles files() {
+    /**
+     * The browser storage of this realm (every path lives under "vbv/"), or null when there is none. Public because the
+     * resource-pack options (rpo/) are kept in the same place as the imported mods.
+     */
+    public static ModFiles files() {
         try {
             Realm realm = realm();
             if (realm == Realm.SERVER) return new VFileModFiles(ServerPlatformSingleplayer.getWorldsDatabase());
