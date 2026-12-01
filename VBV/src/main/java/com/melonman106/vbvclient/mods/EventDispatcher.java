@@ -58,6 +58,7 @@ public final class EventDispatcher {
         void message(ModEvents.Action action);
         void sound(ModEvents.Action action);
         void particle(ModEvents.Action action);
+        void velocity(ModEvents.Action action);
         void damageItem(int amount);
         void consumeItem(int amount);
         /** Something was refused or limited; shown once in the log. */
@@ -194,6 +195,7 @@ public final class EventDispatcher {
                 case MESSAGE: sink.message(action); break;
                 case SOUND: sink.sound(action); break;
                 case PARTICLE: sink.particle(action); break;
+                case VELOCITY: sink.velocity(action); break;
                 case DAMAGE_ITEM: sink.damageItem(action.amount()); break;
                 case CONSUME_ITEM: sink.consumeItem(action.amount()); break;
                 default: break;

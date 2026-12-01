@@ -281,6 +281,7 @@ final class EventTests {
         @Override public void message(ModEvents.Action a) { log.add("message:" + a.text()); }
         @Override public void sound(ModEvents.Action a) { log.add("sound:" + a.id()); }
         @Override public void particle(ModEvents.Action a) { log.add("particle:" + a.id()); }
+        @Override public void velocity(ModEvents.Action a) { log.add("velocity:" + a.volume()); }
         @Override public void damageItem(int amount) { log.add("damage:" + amount); }
         @Override public void consumeItem(int amount) { log.add("consume:" + amount); }
         @Override public void warn(String message) { warnings.add(message); }

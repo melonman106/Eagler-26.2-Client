@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Wire VBV's importable-mods system into the generated Eagler 26.2 sources.
 
-Four hooks, each with its own exact marker so a re-run never applies one twice:
+Five hooks, each with its own exact marker so a re-run never applies one twice:
 
 * BuiltInRegistries.bootStrap(): register the imported mods' items after the game's own registries are filled and
   before they freeze (the same moment Fabric lets a mod register content). This runs on the page and in the
@@ -9,6 +9,7 @@ Four hooks, each with its own exact marker so a re-run never applies one twice:
 * Minecraft constructor: offer every registered mod as a required resource pack (textures, models, language files).
 * CreativeModeTab.buildContents(): append a mod's items to the creative tabs it asked for.
 * RecipeManager.apply(): merge recipes declared by imported mods into the map the game just loaded.
+* ItemModelResolver.appendItemLayers(): let a mod's models.json choose the model a stack is drawn with.
 
 Fail closed: every anchor must match exactly once, and nothing is written unless all of them do.
 """
@@ -65,6 +66,17 @@ EDITS = [
         "   protected void apply(final RecipeMap recipes, final ResourceManager manager, final ProfilerFiller profiler) {\n"
         "      // VBV_MODS_HOOK: imported-recipes\n"
         "      this.recipes = com.melonman106.vbvclient.mods.ModRecipes.augment(recipes, this.registries);\n",
+    ),
+    (
+        "net/minecraft/client/renderer/item/ItemModelResolver.java",
+        "item-model-overrides",
+        "// VBV_MODS_HOOK: item-model-overrides",
+        "      Identifier modelId = item.get(DataComponents.ITEM_MODEL);\n"
+        "      if (modelId != null) {\n",
+        "      Identifier modelId = item.get(DataComponents.ITEM_MODEL);\n"
+        "      // VBV_MODS_HOOK: item-model-overrides\n"
+        "      modelId = com.melonman106.vbvclient.mods.ModModelHooks.override(item, modelId);\n"
+        "      if (modelId != null) {\n",
     ),
 ]
 

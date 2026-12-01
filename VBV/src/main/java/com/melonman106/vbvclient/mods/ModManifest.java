@@ -23,7 +23,7 @@ public final class ModManifest {
     public static final int SCHEMA = 1;
     public static final Pattern ID = Pattern.compile("[a-z][a-z0-9_-]{1,63}");
     /** Kinds of content a mod can declare. Items, blocks, effects, potions, crops, HUDs, recipes and events are loaded. */
-    public static final List<String> KINDS = List.of("item", "block", "entity", "effect", "potion", "crop", "hud", "recipe", "event");
+    public static final List<String> KINDS = List.of("item", "block", "entity", "effect", "potion", "crop", "hud", "recipe", "event", "model", "projectile", "button");
 
     public enum Format { VBV, FABRIC }
 

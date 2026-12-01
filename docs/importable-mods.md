@@ -58,7 +58,9 @@ my_mod.zip
 ├── info.json            (or fabric.mod.json)   required
 ├── pack.png             icon, PNG, up to 512 KB  (any size; 64x64 is typical)
 ├── items.json           items, food and potion items
-├── content.json         optional: effects, potions, blocks, crops, HUD and recipes
+├── content.json         optional: effects, potions, blocks, crops, HUD, buttons and recipes
+├── models.json          optional: conditional item models (OptiFine-style item rules)
+├── projectiles.json     optional: turn an item into a throwable
 ├── events.json          optional: rules that react to things in the world (see below)
 ├── assets/<mod id>/
 │   ├── textures/item/<item>.png     one per item (textures/block/ also works)
@@ -66,6 +68,7 @@ my_mod.zip
 │   ├── textures/mob_effect/<id>.png effect icon
 │   ├── models/item/<item>.json      optional: your own model instead of the generated one
 │   ├── blockstates/, models/block/  block and crop models
+│   ├── sounds.json, sounds/<name>.ogg  optional: custom sounds
 │   └── lang/en_us.json             optional: extra translations
 └── entities.json, tags.json         accepted, ignored for now
 ```
@@ -141,6 +144,57 @@ size map where the biggest wins) and `depends` / `recommends` / `conflicts` / `b
 
 At most 256 items per mod.
 
+### models.json
+
+`models.json` is optional. It chooses a different model for an item when a condition holds, the way OptiFine's custom
+item textures do. The model itself is an ordinary item model under `assets/<mod>/models/`; a mod can also replace a
+vanilla model directly by shipping `assets/minecraft/models/item/<name>.json`, which needs no rule here.
+
+```json
+{ "item_models": [
+  { "item": "ruby_sword", "model": "item/ruby_sword_charged",
+    "when": { "name": "*Charged*", "damage": 0.5 } },
+  { "item": "minecraft:diamond_sword", "model": "item/ruby_sword",
+    "when": { "damage": [0.0, 0.25] } }
+] }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `item` | an item id, or `*` for every item. A bare id means this mod's own namespace. |
+| `model` | the model to draw, for example `item/ruby_sword_charged`; a bare id means this mod's own namespace. |
+| `when.name` | optional; a custom-name pattern. `*` matches any run and `?` one character, ignoring case. |
+| `when.damage` | optional; the remaining durability as a fraction from 0 to 1, or `[min, max]`. Defaults to any damage. |
+
+Rules are checked in the order the mods loaded, and the first matching rule wins. At most 64 rules per mod.
+
+### projectiles.json
+
+`projectiles.json` is optional. It turns an item from `items.json` into a throwable. The thrown thing is a **vanilla**
+projectile entity, so the integrated server already knows it and the mod needs no custom entity type.
+
+```json
+{ "projectiles": [
+  { "id": "ruby_dart", "item": "ruby_dart", "entity": "snowball",
+    "speed": 1.8, "damage": 4, "knockback": 0.4, "ignite": 0, "crit": false },
+  { "id": "ruby_arrow", "item": "ruby_arrow", "entity": "arrow", "damage": 6, "crit": true }
+] }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | required; the projectile's own id, unique in the mod |
+| `item` | required; the item from `items.json` that is thrown. It cannot be food or a potion. |
+| `entity` | `snowball` (default), `egg`, `experience_bottle`, `arrow` or `spectral_arrow` |
+| `speed` | 0.1–10, default 1.5; how fast it leaves the hand |
+| `damage` | 0–1000, default 0. For snowballs, eggs and bottles this is the damage on hit; for arrows it replaces the arrow's base damage when above 0. |
+| `knockback` | 0–5, default 0 |
+| `ignite` | seconds, default 0; sets the target on fire |
+| `crit` | arrows only; draws the critical-hit particles |
+
+A snowball, egg or experience bottle is drawn with the item's own texture while it flies. The item stacks and is used up
+like a snowball unless the player is in creative. At most 64 projectiles per mod.
+
 ### content.json
 
 `content.json` is optional. It holds the content that is not a plain item:
@@ -169,6 +223,12 @@ At most 256 items per mod.
     "id": "slime_body", "title": "SLIME BODY", "effect": "vbvslime:slime_body",
     "show_timer": true, "nearby_entity": "minecraft:slime", "always_show": false
   },
+  "buttons": [
+    { "id": "slime_help", "label": "Slime help", "anchor": "top_right", "x": 4, "y": 4,
+      "width": 80, "height": 18, "message": "Slime Body heals you every two seconds." },
+    { "id": "slime_home", "label": "Home", "anchor": "bottom_left", "x": 4, "y": 40,
+      "width": 50, "height": 18, "command": "spawn" }
+  ],
   "recipes": [
     { "type": "minecraft:crafting_shapeless",
       "ingredients": ["minecraft:slime_ball", "minecraft:wheat_seeds"],
@@ -189,6 +249,11 @@ At most 256 items per mod.
   breaking an immature one drops a seed.
 * **hud:** one panel per mod, shown while `effect` is active (or always with `"always_show": true`). `nearby_entity`
   optionally counts matching entities within 16 blocks. The panel is drawn above the hotbar.
+* **buttons:** up to 16 on-screen buttons per mod. Each has `id`, `label`, `anchor` (`top_left`, `top_right`,
+  `bottom_left`, `bottom_right` or `center`), `x`/`y` offsets, `width` and `height`, and exactly one of `command` or
+  `message`. The buttons are drawn on the HUD, but the normal HUD has no mouse cursor: press **M** (the "Mod buttons"
+  key, rebindable in Controls) to open a transparent overlay where they can be clicked. A `command` is sent as the
+  player, so the server's own permissions apply; a `message` is shown in the player's chat. At most 16 per mod.
 * **recipes:** ordinary Minecraft recipe JSON. Up to 256 per mod. They are merged after the game's own recipes, so they can
   use vanilla and imported ingredients.
 
@@ -217,7 +282,7 @@ thing; they never cancel or change it. A mod needs no code for this.
 
 * **`on`:** `item_use`, `item_use_on_block`, `item_hit_entity`, `item_finish_using` (eating, drinking), `item_hold_tick`;
   `block_break`, `block_place`, `block_use`, `block_step_on`, `block_random_tick`; `mob_spawn`, `mob_death`, `mob_hurt`,
-  `mob_attack`, `mob_tick`; `player_join`.
+  `mob_attack`, `mob_tick`; `projectile_launch` (a player shoots a projectile); `player_join`.
 * **`target`:** an item, block or mob id, or a `#tag`. A bare id (`ember_wand`) means this mod's own; use `minecraft:stone`
   for the game's. Leave it out for `player_join`.
 * **`cooldown`** (ticks, per player or mob) and **`interval`** (ticks, at least 10, for the `*_tick` events).
@@ -227,6 +292,9 @@ thing; they never cancel or change it. A mod needs no code for this.
 * **Actions that need no approval** (plain ids, numbers and text only): `effect` (`duration` in ticks, `amplifier`, and
   `"to": "other"` for the other party), `give` (an item and a `count`), `message` (plain text, `"actionbar": true`), `sound`
   (`volume`, `pitch`), `particle` (`count`, `spread`), `damage_item`, `consume_item`.
+* **`velocity`:** `{ "velocity": 0.5 }` multiplies the other party's motion by 0.1–10. It only has an effect on
+  `projectile_launch`, where the other party is the projectile that was just shot. A multiplier below 1 slows it down;
+  above 1 speeds it up.
 * **`command`:** any game command, with `{x}`, `{y}`, `{z}` replaced by the block position. It runs **only after the player
   switches on "Allow cmds"** for the mod on the Mods screen (the button asks twice and lists the commands). Allowing applies
   the next time the game starts. Commands run at permission level 2 or lower, with chat output off. Commands that could
@@ -240,6 +308,8 @@ thing; they never cancel or change it. A mod needs no code for this.
 * **Good to know:** `block_step_on` fires at most every 10 ticks per creature. `mob_spawn` fires for mobs that just
   appeared, not for mobs loaded back from a saved chunk. Block events are for players, except `block_step_on` (also mobs).
   Rules run in the game's own world (single player and the LAN host). On someone else's server they do nothing.
+* **Sounds:** a mod can ship its own `assets/<mod>/sounds.json` and `.ogg` files; the resource pack serves them like a
+  normal resource pack, so `{ "sound": "<mod>:<name>" }` and the game's own sound events can use them.
 
 ### Limits
 
@@ -381,7 +451,9 @@ at start-up**:
 
 ## Limits worth knowing
 
-* Items, blocks, crops, effects, potions, HUD panels, recipes and event rules. Entities, tags and loot tables are not loaded yet.
+* Items, blocks, crops, effects, potions, HUD panels, buttons, conditional item models, throwable projectiles, recipes
+  and event rules. Custom entity types, tags and loot tables are not loaded yet; `projectiles.json` uses vanilla
+  projectile entities instead.
 * No Java: entrypoints, mixins and jars are never run.
 * **Multiplayer:** there is no id sync. A server that does not know the items cannot use them; do not expect imported
   items to work on servers. The per-server rules only decide what the server is told, which HUD panels show, and whether
@@ -395,8 +467,9 @@ at start-up**:
 
 ```text
 VBV/src/main/java/com/melonman106/vbvclient/mods/   core (ModVersion, FabricFaker, ModManifest, ModItems, ModContent,
-                                                     ModPackage, ModAssets, ModStore, ModView use no game classes and
-                                                     are tested on a plain JVM; so are ModFolderSource and
+                                                     ModModels, ModProjectiles, ModPackage, ModAssets, ModStore,
+                                                     ModView use no game classes and are tested on a plain JVM;
+                                                     so are ModFolderSource and
                                                      ModFolderSync, the Mods folder sync, ModServers, the
                                                      per-server rules, ModsList, the list sent to a server, and
                                                      RequiredMods, the server-required-mods format and checks)
@@ -405,15 +478,18 @@ VBV/src/main/java/com/melonman106/vbvclient/mods/   core (ModVersion, FabricFake
                                                      ModsListPayload, RequiredModsPayload, RequiredModsHandler,
                                                      ServerModDownload,
                                                      ModBootstrap, ModContentBootstrap, ModBlock, ModCropBlock,
-                                                     ModMobEffect, ModPotionItem, ModHud, ModRecipes, ModItemGroups,
+                                                     ModMobEffect, ModPotionItem, ModProjectileItem, ModModelHooks,
+                                                     ModButtonsScreen, ModHud, ModRecipes, ModItemGroups,
                                                      ModPackSource, ModPackResources)
 VBV/src/main/java/com/melonman106/vbvclient/VBVImportedModsScreen.java
 VBV/src/main/java/com/melonman106/vbvclient/VBVRequiredModsScreen.java
-VBV/patch/patch_mods_hooks.py        four exact-once hooks: BuiltInRegistries.bootStrap(), the Minecraft pack
-                                     repository, CreativeModeTab.buildContents(), RecipeManager.apply()
-VBV/patch/patch_mods_events_hooks.py 18 exact-once calls placed after the game's own item use, block, mob and
-                                     player actions (events.json); ModEvents, EventDispatcher and CommandGuard are
-                                     the game-free core, ModEventRuntime and ModEventHooks the game side
+VBV/patch/patch_mods_hooks.py        five exact-once hooks: BuiltInRegistries.bootStrap(), the Minecraft pack
+                                     repository, CreativeModeTab.buildContents(), RecipeManager.apply() and
+                                     ItemModelResolver.appendItemLayers() (models.json)
+VBV/patch/patch_mods_events_hooks.py 20 exact-once calls placed after the game's own item use, block, mob, player
+                                     and projectile actions (events.json); ModEvents, EventDispatcher and
+                                     CommandGuard are the game-free core, ModEventRuntime and ModEventHooks the
+                                     game side
 VBV/patch/patch_registry_load_fallback.py  six exact-once edits in two files: a failed load of the server's
                                      synchronized registries is rebuilt from this client's own data pack (opened
                                      directly, even when no known pack was negotiated) without changing the server's

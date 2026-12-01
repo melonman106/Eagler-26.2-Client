@@ -18,7 +18,7 @@ if [ -z "$gson" ] || [ ! -f "$gson" ]; then
   exit 2
 fi
 
-PURE=(ModVersion FabricFaker CommandGuard ModEvents EventDispatcher ModManifest ModContent ModItems ModPackage ModAssets ModFiles ModStore ModView ModFolderSource ModFolderSync ModServers ModsList RequiredMods)
+PURE=(ModVersion FabricFaker CommandGuard ModEvents EventDispatcher ModManifest ModContent ModItems ModPackage ModAssets ModModels ModProjectiles ModFiles ModStore ModView ModFolderSource ModFolderSync ModServers ModsList RequiredMods)
 files=()
 for name in "${PURE[@]}"; do files+=("$src/$name.java"); done
 for extra in "$here"/com/melonman106/vbvclient/mods/*.java; do files+=("$extra"); done

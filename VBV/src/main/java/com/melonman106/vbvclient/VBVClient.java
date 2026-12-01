@@ -5,7 +5,11 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import com.melonman106.vbvclient.mods.ModButtonsScreen;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.minecraft.client.KeyMapping;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 
@@ -15,6 +19,9 @@ public final class VBVClient {
     public static final String VERSION = "2.0.0";
     private static final Map<String, VBVModInfo> MODS = new LinkedHashMap<>();
     private static boolean callbacksRegistered;
+    /** Opens the overlay in which imported mods' on-screen buttons can be clicked. */
+    private static final KeyMapping MOD_BUTTONS_KEY = KeyBindingHelper.registerKeyBinding(
+        new KeyMapping("key.vbv.mod_buttons", InputConstants.Type.KEYSYM, 77, KeyMapping.Category.MISC));
 
     private VBVClient() {}
 
@@ -90,6 +97,9 @@ public final class VBVClient {
 
         // The explored map records the local player's current chunk at end tick.
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (MOD_BUTTONS_KEY.consumeClick()) {
+                if (client.gui.screen() == null) client.setScreenAndShow(new ModButtonsScreen());
+            }
             VBVExtraFeatures.tick(client);
             VBVFriends.tick(client);
             VBVVoice.tick(client);

@@ -332,6 +332,14 @@ public final class ModEventRuntime {
         }
 
         @Override
+        public void velocity(ModEvents.Action action) {
+            if (other instanceof net.minecraft.world.entity.projectile.Projectile projectile) {
+                projectile.setDeltaMovement(projectile.getDeltaMovement().scale(action.volume()));
+                projectile.hurtMarked = true;
+            }
+        }
+
+        @Override
         public void warn(String message) {
             warnOnce(message);
         }

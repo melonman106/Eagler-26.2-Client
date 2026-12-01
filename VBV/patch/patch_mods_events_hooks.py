@@ -195,6 +195,31 @@ EDITS = [
         "      return CURRENT_EXECUTION_CONTEXT.get() != null;\n"
         "   }\n",
     ),
+    # --- projectiles ----------------------------------------------------------------------------------------
+    (
+        "net/minecraft/world/entity/projectile/Projectile.java",
+        "projectile-launch",
+        "// VBV_MODS_EVENTS_HOOK: projectile-launch",
+        "      this.yRotO = this.getYRot();\n"
+        "      this.xRotO = this.getXRot();\n"
+        "   }\n",
+        "      this.yRotO = this.getYRot();\n"
+        "      this.xRotO = this.getXRot();\n"
+        "      // VBV_MODS_EVENTS_HOOK: projectile-launch\n"
+        f"      {HOOKS}.projectileLaunch(this);\n"
+        "   }\n",
+    ),
+    (
+        "net/minecraft/world/entity/projectile/Projectile.java",
+        "projectile-hit",
+        "// VBV_MODS_EVENTS_HOOK: projectile-hit",
+        "   protected void onHit(final HitResult hitResult) {\n"
+        "      HitResult.Type type = hitResult.getType();\n",
+        "   protected void onHit(final HitResult hitResult) {\n"
+        "      // VBV_MODS_EVENTS_HOOK: projectile-hit\n"
+        f"      {HOOKS}.projectileHit(this, hitResult);\n"
+        "      HitResult.Type type = hitResult.getType();\n",
+    ),
 ]
 
 # Validate and stage every edit before writing any file.

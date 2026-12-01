@@ -47,6 +47,10 @@ public final class ModPackage {
     public final ModContent content;
     /** The mod's event bindings from events.json (empty when it has none). */
     public final List<ModEvents.Binding> events;
+    /** The conditional item models from models.json (empty when it has none). */
+    public final List<ModModels.Rule> models;
+    /** The throwable items from projectiles.json (empty when it has none). */
+    public final List<ModProjectiles.Def> projectiles;
     /** Every kept file by its cleaned path inside the zip (for example {@code assets/ruby/textures/item/ruby.png}). */
     public final Map<String, byte[]> files;
     public final byte[] icon;
@@ -62,11 +66,14 @@ public final class ModPackage {
     public final long crc;
 
     private ModPackage(ModManifest manifest, List<ModItems.ItemDef> items, ModContent content, List<ModEvents.Binding> events,
+                       List<ModModels.Rule> models, List<ModProjectiles.Def> projectiles,
                        Map<String, byte[]> files, byte[] icon, List<String> problems, List<String> warnings, List<String> kinds, List<String> ignoredLists, int totalBytes, byte[] source) {
         this.manifest = manifest;
         this.items = Collections.unmodifiableList(items);
         this.content = content;
         this.events = Collections.unmodifiableList(events);
+        this.models = Collections.unmodifiableList(models);
+        this.projectiles = Collections.unmodifiableList(projectiles);
         this.files = Collections.unmodifiableMap(files);
         this.icon = icon;
         this.problems = Collections.unmodifiableList(problems);
@@ -90,7 +97,8 @@ public final class ModPackage {
     }
 
     private static ModPackage failed(List<String> problems, List<String> warnings, int total, byte[] source) {
-        return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new LinkedHashMap<>(), null, problems, warnings, new ArrayList<>(), new ArrayList<>(), total, source);
+        return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
+            new LinkedHashMap<>(), null, problems, warnings, new ArrayList<>(), new ArrayList<>(), total, source);
     }
 
     /** CRC-32 of a byte array (0 for null). */
@@ -228,6 +236,38 @@ public final class ModPackage {
             checkContentTextures(manifest.id, content, files, problems);
         }
 
+        // Conditional item models.
+        List<ModModels.Rule> models = new ArrayList<>();
+        if (files.containsKey("models.json")) {
+            ModModels.Result parsed = ModModels.parse(manifest.id, text(files.get("models.json")));
+            models.addAll(parsed.rules());
+            problems.addAll(parsed.problems());
+            warnings.addAll(parsed.warnings());
+        }
+
+        // Throwable projectiles.
+        List<ModProjectiles.Def> projectiles = new ArrayList<>();
+        if (files.containsKey("projectiles.json")) {
+            ModProjectiles.Result parsed = ModProjectiles.parse(manifest.id, text(files.get("projectiles.json")));
+            projectiles.addAll(parsed.projectiles());
+            problems.addAll(parsed.problems());
+            warnings.addAll(parsed.warnings());
+            for (ModProjectiles.Def def : projectiles) {
+                ModItems.ItemDef item = null;
+                for (ModItems.ItemDef candidate : items) {
+                    if (candidate.id().equals(def.item())) {
+                        item = candidate;
+                        break;
+                    }
+                }
+                if (item == null) {
+                    problems.add("projectile \"" + def.id() + "\": item \"" + def.item() + "\" is not in items.json.");
+                } else if (item.food() != null || item.potion() != null) {
+                    problems.add("projectile \"" + def.id() + "\": item \"" + def.item() + "\" cannot be food or a potion.");
+                }
+            }
+        }
+
         // Event bindings.
         List<ModEvents.Binding> events = new ArrayList<>();
         if (files.containsKey("events.json")) {
@@ -254,6 +294,8 @@ public final class ModPackage {
             for (String kind : content.kinds()) if (!kinds.contains(kind)) kinds.add(kind);
         }
         if (!events.isEmpty()) kinds.add("event");
+        if (!models.isEmpty()) kinds.add("model");
+        if (!projectiles.isEmpty()) kinds.add("projectile");
         List<String> ignored = new ArrayList<>();
         for (String list : FUTURE_LISTS) {
             if (files.containsKey(list)) {
@@ -286,8 +328,8 @@ public final class ModPackage {
             }
         }
 
-        if (!problems.isEmpty()) return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new LinkedHashMap<>(), null, problems, warnings, new ArrayList<>(), ignored, total, zip);
-        return new ModPackage(manifest, items, content, events, files, icon, problems, warnings, kinds, ignored, total, zip);
+        if (!problems.isEmpty()) return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new LinkedHashMap<>(), null, problems, warnings, new ArrayList<>(), ignored, total, zip);
+        return new ModPackage(manifest, items, content, events, models, projectiles, files, icon, problems, warnings, kinds, ignored, total, zip);
     }
 
     // ---- textures ----
@@ -386,6 +428,14 @@ public final class ModPackage {
         return path;
     }
 
+    /** The projectile definition that turns the given item into a throwable, or null. */
+    public ModProjectiles.Def projectileFor(String itemPath) {
+        for (ModProjectiles.Def def : projectiles) {
+            if (def.item().equals(itemPath)) return def;
+        }
+        return null;
+    }
+
     private static String cleanOrNull(String name) {
         return cleanPath(name);
     }
@@ -401,6 +451,9 @@ public final class ModPackage {
             case "potion": return "content.json";
             case "crop": return "content.json";
             case "recipe": return "content.json";
+            case "button": return "content.json";
+            case "model": return "models.json";
+            case "projectile": return "projectiles.json";
             default: return "items.json";
         }
     }
@@ -412,7 +465,8 @@ public final class ModPackage {
     private static boolean keep(String path) {
         if (path.startsWith("assets/")) return true;
         return path.equals("info.json") || path.equals("fabric.mod.json") || path.equals("items.json") || path.equals("content.json")
-            || path.equals("events.json") || FUTURE_LISTS.contains(path) || (!path.contains("/") && path.endsWith(".png"));
+            || path.equals("events.json") || path.equals("models.json") || path.equals("projectiles.json")
+            || FUTURE_LISTS.contains(path) || (!path.contains("/") && path.endsWith(".png"));
     }
 
     /** "my_mod/" when every file sits inside one folder that holds the manifest, else "". */

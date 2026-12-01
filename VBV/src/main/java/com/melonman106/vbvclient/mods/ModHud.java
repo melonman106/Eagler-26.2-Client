@@ -4,7 +4,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
+import java.util.List;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -67,6 +69,65 @@ public final class ModHud {
             if (!nearbyLine.isEmpty()) {
                 graphics.text(font, nearbyLine, x + 25, y + 17, DIM, false);
             }
+        }
+        if (minecraft.gui.screen() == null) {
+            renderButtons(graphics, minecraft.font, graphics.guiWidth(), graphics.guiHeight());
+        }
+    }
+
+    /** Draws the loaded mods' on-screen buttons. Returns true when at least one was drawn. */
+    public static boolean renderButtons(GuiGraphicsExtractor graphics, Font font, int width, int height) {
+        int drawn = 0;
+        for (ModContent.ButtonDef def : ModContentBootstrap.buttons()) {
+            if (!ModServerContext.allowedHere(def.modId())) continue;
+            int x = buttonX(def, width);
+            int y = buttonY(def, height);
+            graphics.fill(x, y, x + def.width(), y + def.height(), PANEL);
+            graphics.fill(x, y, x + def.width(), y + 1, ACCENT);
+            graphics.fill(x, y + def.height() - 1, x + def.width(), y + def.height(), ACCENT);
+            graphics.fill(x, y, x + 1, y + def.height(), ACCENT);
+            graphics.fill(x + def.width() - 1, y, x + def.width(), y + def.height(), ACCENT);
+            String label = font.plainSubstrByWidth(def.label(), Math.max(1, def.width() - 6));
+            graphics.text(font, label, x + (def.width() - font.width(label)) / 2, y + (def.height() - 8) / 2, TEXT, false);
+            drawn++;
+        }
+        return drawn > 0;
+    }
+
+    /** Runs the first button under the cursor. Used by the transparent mod-buttons screen. */
+    public static boolean pressAt(double mouseX, double mouseY, int width, int height) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null || minecraft.player.connection == null) return false;
+        List<ModContent.ButtonDef> buttons = ModContentBootstrap.buttons();
+        for (int index = buttons.size() - 1; index >= 0; index--) {
+            ModContent.ButtonDef def = buttons.get(index);
+            if (!ModServerContext.allowedHere(def.modId())) continue;
+            int x = buttonX(def, width);
+            int y = buttonY(def, height);
+            if (mouseX < x || mouseX >= x + def.width() || mouseY < y || mouseY >= y + def.height()) continue;
+            if (def.command() != null) {
+                minecraft.player.connection.sendCommand(def.command());
+            } else {
+                minecraft.player.sendSystemMessage(Component.literal(def.message()));
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static int buttonX(ModContent.ButtonDef def, int width) {
+        switch (def.anchor()) {
+            case "top_right": case "bottom_right": return width - def.width() - def.x();
+            case "center": return (width - def.width()) / 2 + def.x();
+            default: return def.x();
+        }
+    }
+
+    private static int buttonY(ModContent.ButtonDef def, int height) {
+        switch (def.anchor()) {
+            case "bottom_left": case "bottom_right": return height - def.height() - def.y();
+            case "center": return (height - def.height()) / 2 + def.y();
+            default: return def.y();
         }
     }
 

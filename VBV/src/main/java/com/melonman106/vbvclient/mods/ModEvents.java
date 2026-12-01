@@ -45,6 +45,7 @@ public final class ModEvents {
         BLOCK_RANDOM_TICK("block_random_tick", Subject.BLOCK),
         MOB_SPAWN("mob_spawn", Subject.MOB), MOB_DEATH("mob_death", Subject.MOB), MOB_HURT("mob_hurt", Subject.MOB),
         MOB_ATTACK("mob_attack", Subject.MOB), MOB_TICK("mob_tick", Subject.MOB),
+        PROJECTILE_LAUNCH("projectile_launch", Subject.NONE),
         PLAYER_JOIN("player_join", Subject.NONE);
 
         public final String id;
@@ -77,13 +78,14 @@ public final class ModEvents {
         public static final Condition NONE = new Condition(1.0, null, List.of(), List.of(), null, null, null, null, null, -1);
     }
 
-    public enum Kind { COMMAND, EFFECT, GIVE, MESSAGE, SOUND, PARTICLE, DAMAGE_ITEM, CONSUME_ITEM }
+    public enum Kind { COMMAND, EFFECT, GIVE, MESSAGE, SOUND, PARTICLE, DAMAGE_ITEM, CONSUME_ITEM, VELOCITY }
 
     /**
      * One thing to do. Which fields mean what depends on {@code kind}: COMMAND {@code text}; EFFECT {@code id},
      * {@code duration}, {@code amplifier}, {@code to}; GIVE {@code id}, {@code amount}; MESSAGE {@code text},
      * {@code flag} (action bar); SOUND {@code id}, {@code volume}, {@code pitch}; PARTICLE {@code id}, {@code amount}
-     * (how many), {@code volume} (spread); DAMAGE_ITEM / CONSUME_ITEM {@code amount}.
+     * (how many), {@code volume} (spread); DAMAGE_ITEM / CONSUME_ITEM {@code amount}; VELOCITY {@code volume}
+     * (the multiplier applied to the other party's motion).
      */
     public record Action(Kind kind, String text, String id, int amount, int duration, int amplifier, float volume,
                          float pitch, boolean flag, String to) {}
@@ -334,7 +336,7 @@ public final class ModEvents {
     // ---- actions ----
 
     private static final List<String> ACTION_KEYS = List.of("command", "effect", "give", "message", "sound", "particle",
-        "damage_item", "consume_item");
+        "damage_item", "consume_item", "velocity");
 
     private static Action action(String modId, String where, JsonElement element, List<String> warnings) {
         if (!element.isJsonObject()) {
@@ -362,6 +364,7 @@ public final class ModEvents {
             case "message": params = Set.of("message", "actionbar"); break;
             case "sound": params = Set.of("sound", "volume", "pitch"); break;
             case "particle": params = Set.of("particle", "count", "spread"); break;
+            case "velocity": params = Set.of("velocity"); break;
             default: params = Set.of(key);
         }
         for (String name : object.keySet()) {
@@ -441,6 +444,14 @@ public final class ModEvents {
                     return null;
                 }
                 return new Action(Kind.PARTICLE, null, qualify(id, "minecraft"), count, 0, 0, spread.floatValue(), 0, false, null);
+            }
+            case "velocity": {
+                Double multiplier = number(object, "velocity", 0.1, 10);
+                if (multiplier == null) {
+                    warnings.add(where + ": needs a velocity multiplier from 0.1 to 10; the action was dropped.");
+                    return null;
+                }
+                return new Action(Kind.VELOCITY, null, null, 0, 0, 0, multiplier.floatValue(), 0, false, null);
             }
             case "damage_item": {
                 Integer amount = whole(object, "damage_item", 1, 1000);

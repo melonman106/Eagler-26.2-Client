@@ -14,7 +14,11 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableItemProjectile;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
@@ -36,6 +40,8 @@ public final class ModContentBootstrap {
     private static final Map<String, Block> BLOCKS = new LinkedHashMap<>();
     private static final Map<String, ModCropBlock> CROPS = new LinkedHashMap<>();
     private static final List<ModContent.HudDef> HUDS = new ArrayList<>();
+    private static final List<ModContent.ButtonDef> BUTTONS = new ArrayList<>();
+    private static final Map<String, ModProjectiles.Def> PROJECTILES = new LinkedHashMap<>();
 
     private ModContentBootstrap() {}
 
@@ -53,6 +59,10 @@ public final class ModContentBootstrap {
             for (ModContent.BlockDef def : pkg.content.blocks) registerBlock(pkg.manifest.id, def, pkg.events);
             for (ModContent.CropDef def : pkg.content.crops) registerCrop(pkg.manifest.id, def);
             if (pkg.content.hud != null) HUDS.add(pkg.content.hud);
+            BUTTONS.addAll(pkg.content.buttons);
+        }
+        for (ModPackage pkg : mods) {
+            for (ModProjectiles.Def def : pkg.projectiles) PROJECTILES.put(pkg.manifest.id + ":" + def.item(), def);
         }
     }
 
@@ -66,6 +76,23 @@ public final class ModContentBootstrap {
 
     public static synchronized List<ModContent.HudDef> huds() {
         return Collections.unmodifiableList(new ArrayList<>(HUDS));
+    }
+
+    public static synchronized List<ModContent.ButtonDef> buttons() {
+        return Collections.unmodifiableList(new ArrayList<>(BUTTONS));
+    }
+
+    /** The projectile definition the item this projectile was thrown with declares, or null for a normal projectile. */
+    public static synchronized ModProjectiles.Def projectile(Projectile projectile) {
+        ItemStack stack = ItemStack.EMPTY;
+        if (projectile instanceof ThrowableItemProjectile throwable) {
+            stack = throwable.getItem();
+        } else if (projectile instanceof AbstractArrow arrow) {
+            stack = arrow.getPickupItemStackOrigin();
+        }
+        if (stack.isEmpty()) return null;
+        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return id == null ? null : PROJECTILES.get(id.toString());
     }
 
     /** Registers the block item and seed item for each block/crop after the mod's normal items. */

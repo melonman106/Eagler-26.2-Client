@@ -158,7 +158,7 @@ public final class ModBootstrap {
             REPORTS.put(pkg.manifest.id, report);
             for (ModItems.ItemDef def : pkg.items) {
                 try {
-                    registerItem(pkg.manifest.id, def);
+                    registerItem(pkg, def);
                     report.registered++;
                 } catch (Throwable t) {
                     report.failures.add(def.id() + ": " + t);
@@ -187,7 +187,9 @@ public final class ModBootstrap {
         }
     }
 
-    private static void registerItem(String modId, ModItems.ItemDef def) {
+    private static void registerItem(ModPackage pkg, ModItems.ItemDef def) {
+        String modId = pkg.manifest.id;
+        ModProjectiles.Def projectile = pkg.projectileFor(def.id());
         ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(modId, def.id()));
         Item.Properties properties = new Item.Properties();
         if (def.durability() > 0) properties.durability(def.durability());
@@ -235,7 +237,9 @@ public final class ModBootstrap {
             properties.component(DataComponents.WEAPON, new Weapon(1));
         }
 
-        Item item = new Item(properties.setId(key));
+        Item item = projectile != null
+            ? new ModProjectileItem(properties.setId(key), projectile)
+            : new Item(properties.setId(key));
         Registry.register(BuiltInRegistries.ITEM, key, item);
         ModItemGroups.add(def.creativeTabs(), item);
     }

@@ -12,11 +12,15 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 
 /**
  * The calls the patched game makes when something happens. Each one first asks {@link ModEventRuntime#handles} so a
@@ -152,6 +156,35 @@ public final class ModEventHooks {
     public static void mobTick(Mob mob) {
         if (!(mob.level() instanceof ServerLevel level) || !ModEventRuntime.handles(ModEvents.Event.MOB_TICK)) return;
         ModEventRuntime.raise(ModEvents.Event.MOB_TICK, mob.getType(), mobId(mob), level, mob, null, null, null, null);
+    }
+
+    /** A projectile was shot. The projectile is the "other" party, so a velocity action can change it. */
+    public static void projectileLaunch(Projectile projectile) {
+        if (!(projectile.level() instanceof ServerLevel level) || !ModEventRuntime.handles(ModEvents.Event.PROJECTILE_LAUNCH)) return;
+        if (!(projectile.getOwner() instanceof ServerPlayer player)) return;
+        ModEventRuntime.raise(ModEvents.Event.PROJECTILE_LAUNCH, null, null, level, player, projectile, null,
+            player.getMainHandItem(), InteractionHand.MAIN_HAND);
+    }
+
+    /**
+     * A projectile from a mod's projectiles.json hit a living thing. A snowball, egg or bottle does no damage of its
+     * own, so this hook applies the mod's damage, knockback and fire; an arrow's own hit path deals its damage.
+     */
+    public static void projectileHit(Projectile projectile, HitResult result) {
+        if (!(result instanceof EntityHitResult entityHit) || !(projectile.level() instanceof ServerLevel level)) return;
+        Entity target = entityHit.getEntity();
+        if (!(target instanceof LivingEntity living) || living == projectile.getOwner()) return;
+        ModProjectiles.Def def = ModContentBootstrap.projectile(projectile);
+        if (def == null) return;
+        DamageSource source = level.damageSources().thrown(projectile, projectile.getOwner());
+        if (def.ignite() > 0) living.igniteForSeconds(def.ignite());
+        if (def.damage() > 0.0F && !(projectile instanceof AbstractArrow)) {
+            living.hurtServer(level, source, def.damage());
+        }
+        if (def.knockback() > 0.0) {
+            living.knockback(def.knockback(), projectile.getX() - living.getX(), projectile.getZ() - living.getZ(), source,
+                Math.max(0.0F, def.damage()));
+        }
     }
 
     /** A player has joined the server (a new connection, not a respawn). */

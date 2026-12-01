@@ -30,13 +30,15 @@ public final class ModContent {
     public static final int MAX_CROPS = 64;
     public static final int MAX_RECIPES = 256;
     public static final int MAX_POTION_EFFECTS = 8;
+    public static final int MAX_BUTTONS = 16;
+    public static final List<String> BUTTON_ANCHORS = List.of("top_left", "top_right", "bottom_left", "bottom_right", "center");
     public static final List<String> CATEGORIES = List.of("beneficial", "harmful", "neutral");
     public static final List<String> SOUNDS = List.of("stone", "amethyst", "glass", "crop", "grass", "wood", "metal",
         "wool", "gravel", "sand", "snow", "ladder", "slime", "honey", "netherite", "deepslate", "copper", "bone");
 
     private static final Pattern ID = Pattern.compile("[a-z0-9_]{1,64}");
     private static final Pattern LOCATION = Pattern.compile("(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+");
-    private static final Set<String> KNOWN = Set.of("effects", "potions", "blocks", "crops", "hud", "recipes");
+    private static final Set<String> KNOWN = Set.of("effects", "potions", "blocks", "crops", "hud", "recipes", "buttons");
 
     /** A custom status effect. The client heals {@code healAmount} every {@code healInterval} ticks. */
     public record EffectDef(String id, String name, int color, String category, int healInterval, float healAmount) {}
@@ -61,20 +63,29 @@ public final class ModContent {
     public record HudDef(String modId, String id, String title, String effect, boolean showTimer,
                          String nearbyEntity, boolean alwaysShow) {}
 
+    /**
+     * One on-screen button. Exactly one of {@code command} and {@code message} is set. A command is sent as the player
+     * (a normal chat command, with the server's own permissions), so it needs no approval switch.
+     */
+    public record ButtonDef(String modId, String id, String label, int x, int y, int width, int height,
+                            String anchor, String command, String message) {}
+
     public final List<EffectDef> effects;
     public final List<PotionDef> potions;
     public final List<BlockDef> blocks;
     public final List<CropDef> crops;
     public final HudDef hud;
+    public final List<ButtonDef> buttons;
     public final JsonArray recipes;
 
     private ModContent(List<EffectDef> effects, List<PotionDef> potions, List<BlockDef> blocks, List<CropDef> crops,
-                       HudDef hud, JsonArray recipes) {
+                       HudDef hud, List<ButtonDef> buttons, JsonArray recipes) {
         this.effects = Collections.unmodifiableList(effects);
         this.potions = Collections.unmodifiableList(potions);
         this.blocks = Collections.unmodifiableList(blocks);
         this.crops = Collections.unmodifiableList(crops);
         this.hud = hud;
+        this.buttons = Collections.unmodifiableList(buttons);
         this.recipes = recipes == null ? new JsonArray() : recipes;
     }
 
@@ -82,7 +93,12 @@ public final class ModContent {
 
     public boolean hasContent() {
         return !effects.isEmpty() || !potions.isEmpty() || !blocks.isEmpty() || !crops.isEmpty() || hud != null
-            || recipes.size() > 0;
+            || !buttons.isEmpty() || recipes.size() > 0;
+    }
+
+    /** The on-screen buttons declared in this file (empty when it has none). */
+    public List<ButtonDef> buttons() {
+        return buttons;
     }
 
     /** Content kinds this file really provides, in the same words {@code info.json} uses. */
@@ -93,6 +109,7 @@ public final class ModContent {
         if (!blocks.isEmpty()) out.add("block");
         if (!crops.isEmpty()) out.add("crop");
         if (hud != null) out.add("hud");
+        if (!buttons.isEmpty()) out.add("button");
         if (recipes.size() > 0) out.add("recipe");
         return out;
     }
@@ -121,6 +138,7 @@ public final class ModContent {
         List<BlockDef> blocks = blocks(modId, root.get("blocks"), problems, warnings);
         List<CropDef> crops = crops(modId, root.get("crops"), problems, warnings);
         HudDef hud = hud(modId, root.get("hud"), problems, warnings);
+        List<ButtonDef> buttons = parseButtons(modId, root.get("buttons"), problems, warnings);
 
         JsonArray recipes = new JsonArray();
         JsonElement recipeElement = root.get("recipes");
@@ -146,12 +164,13 @@ public final class ModContent {
             }
         }
 
-        ModContent content = new ModContent(effects, potions, blocks, crops, hud, recipes);
+        ModContent content = new ModContent(effects, potions, blocks, crops, hud, buttons, recipes);
         return new Result(content, problems, warnings);
     }
 
     private static ModContent empty() {
-        return new ModContent(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null, new JsonArray());
+        return new ModContent(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null,
+            new ArrayList<>(), new JsonArray());
     }
 
     // ---- effects ----
@@ -395,6 +414,83 @@ public final class ModContent {
         String nearby = location(object, "nearby_entity", where, "minecraft", problems);
         boolean always = flag(object, "always_show", false, where, problems);
         return new HudDef(modId, id, title, effect, showTimer, nearby, always);
+    }
+
+    // ---- buttons ----
+
+    private static List<ButtonDef> parseButtons(String modId, JsonElement element, List<String> problems, List<String> warnings) {
+        List<ButtonDef> out = new ArrayList<>();
+        if (element == null || element.isJsonNull()) return out;
+        if (!element.isJsonArray()) {
+            problems.add("content.json: \"buttons\" must be a list.");
+            return out;
+        }
+        JsonArray list = element.getAsJsonArray();
+        if (list.size() > MAX_BUTTONS) {
+            problems.add("content.json lists " + list.size() + " buttons; the limit is " + MAX_BUTTONS + ".");
+            return out;
+        }
+        Set<String> seen = new HashSet<>();
+        for (int index = 0; index < list.size(); index++) {
+            String where = "content.json button " + (index + 1);
+            if (!list.get(index).isJsonObject()) {
+                problems.add(where + " must be an object ({ ... }).");
+                continue;
+            }
+            JsonObject object = list.get(index).getAsJsonObject();
+            String id = text(object, "id", where, problems);
+            if (id == null) continue;
+            where = "button \"" + id + "\"";
+            if (!ID.matcher(id).matches()) {
+                problems.add(where + ": the id must be 1-64 characters of lowercase letters, digits and _.");
+                continue;
+            }
+            if (!seen.add(id)) {
+                problems.add(where + ": this id is listed twice.");
+                continue;
+            }
+            int before = problems.size();
+            for (String key : object.keySet()) {
+                if (!Set.of("id", "label", "x", "y", "width", "height", "anchor", "command", "message").contains(key)) {
+                    warnings.add(where + ": unknown field \"" + key + "\" is ignored.");
+                }
+            }
+            String label = text(object, "label", where, problems);
+            if (label == null || label.isBlank()) label = ModItems.prettify(id);
+            if (label.length() > 48) {
+                warnings.add(where + ": the label was shortened to 48 characters.");
+                label = label.substring(0, 48);
+            }
+            int x = integer(object, "x", where, 4, -4096, 4096, problems);
+            int y = integer(object, "y", where, 4, -4096, 4096, problems);
+            int width = integer(object, "width", where, 60, 8, 400, problems);
+            int height = integer(object, "height", where, 18, 8, 100, problems);
+            String anchor = text(object, "anchor", where, problems);
+            if (anchor == null) anchor = "top_left";
+            else if (!BUTTON_ANCHORS.contains(anchor)) problems.add(where + ": anchor must be one of " + String.join(", ", BUTTON_ANCHORS) + ".");
+            String command = text(object, "command", where, problems);
+            String message = text(object, "message", where, problems);
+            if ((command == null) == (message == null)) {
+                problems.add(where + ": needs exactly one of \"command\" or \"message\".");
+                continue;
+            }
+            if (command != null) {
+                command = command.trim();
+                if (command.startsWith("/")) command = command.substring(1).trim();
+                if (command.isEmpty() || command.length() > 512) {
+                    problems.add(where + ": a command must be 1-512 characters.");
+                    continue;
+                }
+            }
+            if (message != null && (message.isBlank() || message.length() > 256)) {
+                problems.add(where + ": a message must be 1-256 characters.");
+                continue;
+            }
+            if (problems.size() == before) {
+                out.add(new ButtonDef(modId, id, label, x, y, width, height, anchor, command, message));
+            }
+        }
+        return out;
     }
 
     // ---- helpers ----
