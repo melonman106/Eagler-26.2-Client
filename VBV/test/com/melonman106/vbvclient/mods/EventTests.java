@@ -132,6 +132,15 @@ final class EventTests {
         check(ModEvents.commandTexts(result.bindings()).equals(List.of("effect give @s minecraft:speed 10 1", "say hi",
             "summon minecraft:chicken {x} {y} {z}")), "distinct sorted command texts: " + ModEvents.commandTexts(result.bindings()));
         check(ModEvents.parse("m", "{}").bindings().isEmpty() && ModEvents.parse("m", "{\"events\":[]}").problems().isEmpty(), "empty is fine");
+
+        ModEvents.Result crit = ModEvents.parse("m", one("projectile_hit", null, "", "[{\"damage\":0.5,\"fraction\":true}]"));
+        check(crit.problems().isEmpty() && crit.warnings().isEmpty() && crit.bindings().size() == 1,
+            "projectile_hit with a damage action parses: " + crit.warnings());
+        ModEvents.Binding projectile = crit.bindings().get(0);
+        check(projectile.event() == ModEvents.Event.PROJECTILE_HIT && projectile.target() == null, "projectile_hit has no target");
+        check(projectile.actions().size() == 1 && projectile.actions().get(0).kind() == ModEvents.Kind.DAMAGE
+            && projectile.actions().get(0).volume() == 0.5F && projectile.actions().get(0).flag(),
+            "a damage action reads its amount and fraction");
     }
 
     static void parsingProblems() {
@@ -195,6 +204,12 @@ final class EventTests {
         check(any(noEffect.warnings(), "has no target"), "a target on player_join is ignored with a warning");
         check("a b".equals(noEffect.bindings().get(0).actions().get(0).text()), "line breaks in a message become spaces");
         check(any(ModEvents.parse("m", "{\"stuff\":1}").warnings(), "unknown field \"stuff\""), "unknown top-level field warns");
+        check(any(ModEvents.parse("m", one("projectile_hit", "minecraft:zombie", "", "[{\"damage\":1}]")).warnings(), "has no target"),
+            "a target on projectile_hit is ignored, like player_join");
+        check(any(ModEvents.parse("m", one("projectile_hit", null, "", "[{\"damage\":0}]")).warnings(), "0.01 to 1000"),
+            "a damage amount of 0 is refused");
+        check(any(ModEvents.parse("m", one("projectile_hit", null, "", "[{\"damage\":0.5,\"fraction\":\"yes\"}]")).warnings(),
+            "\"fraction\" must be true or false"), "a fraction that is not a flag is refused");
     }
 
     // ---- conditions ----
@@ -221,6 +236,31 @@ final class EventTests {
         @Override public boolean holdingIs(String idOrTag) { return holding.contains(idOrTag); }
         @Override public double healthFraction() { return health; }
         @Override public boolean subjectInTag(String tag) { return subjectTags.contains(tag); }
+        int light = 15;
+        boolean blockBelow;
+        boolean offhand;
+        boolean inWater;
+        boolean onGround = true;
+        final List<String> otherTypes = new ArrayList<>();
+        final List<String> effects = new ArrayList<>();
+        final java.util.Map<String, Double> values = new java.util.HashMap<>();
+        String channelValue = "";
+
+        @Override public int light() { return light; }
+        @Override public boolean blockBelowIs(String idOrTag) { return blockBelow; }
+        @Override public boolean offhandIs(String idOrTag) { return false; }
+        @Override public boolean offhandEmpty() { return !offhand; }
+        @Override public boolean inWater() { return inWater; }
+        @Override public boolean onGround() { return onGround; }
+        @Override public boolean otherEntityIs(String idOrTag) { return otherTypes.contains(idOrTag); }
+        @Override public boolean hasEffect(String id) { return effects.contains(id); }
+        @Override public double value(String key) { return values.getOrDefault(key, 0.0); }
+        @Override public String valueText(String key) {
+            Double value = values.get(key);
+            if (value == null) return "";
+            return value == Math.rint(value) ? Long.toString(value.longValue()) : value.toString();
+        }
+        @Override public String channelValue() { return channelValue; }
     }
 
     private static ModEvents.Condition cond(String json) {
@@ -281,9 +321,21 @@ final class EventTests {
         @Override public void message(ModEvents.Action a) { log.add("message:" + a.text()); }
         @Override public void sound(ModEvents.Action a) { log.add("sound:" + a.id()); }
         @Override public void particle(ModEvents.Action a) { log.add("particle:" + a.id()); }
+        @Override public void damage(ModEvents.Action a) { log.add("damage_action:" + a.volume() + ":" + a.flag()); }
         @Override public void velocity(ModEvents.Action a) { log.add("velocity:" + a.volume()); }
         @Override public void damageItem(int amount) { log.add("damage:" + amount); }
         @Override public void consumeItem(int amount) { log.add("consume:" + amount); }
+        @Override public void heal(ModEvents.Action a) { log.add("heal:" + a.volume() + ":" + a.to()); }
+        @Override public void feed(ModEvents.Action a) { log.add("feed:" + a.amount()); }
+        @Override public void clearEffects(ModEvents.Action a) { log.add("clear:" + (a.flag() ? "all" : a.id())); }
+        @Override public void ignite(ModEvents.Action a) { log.add("ignite:" + a.amount()); }
+        @Override public void xp(int amount) { log.add("xp:" + amount); }
+        @Override public void title(ModEvents.Action a) { log.add("title:" + a.text() + ":" + a.id()); }
+        @Override public void cooldown(int ticks) { log.add("cooldown:" + ticks); }
+        @Override public void setValue(String modId, String key, double amount, boolean add) {
+            log.add((add ? "add:" : "set:") + key + "=" + amount);
+        }
+        @Override public void interop(String channel, String value) { log.add("interop:" + channel + ":" + value); }
         @Override public void warn(String message) { warnings.add(message); }
     }
 
@@ -327,6 +379,12 @@ final class EventTests {
         d = new EventDispatcher(List.of(rules("m", true, 2, one("player_join", null, "", "[{\"message\":\"welcome\"}]"))));
         d.fire(ModEvents.Event.PLAYER_JOIN, null, "p1", 0, 0, 0, 0, env, sink);
         check(sink.log.equals(List.of("message:welcome")), "an event with no target fires");
+
+        // A damage action reaches the sink with its amount and fraction flag.
+        sink.log.clear();
+        d = new EventDispatcher(List.of(rules("m", true, 2, one("projectile_hit", null, "", "[{\"damage\":0.5,\"fraction\":true}]"))));
+        d.fire(ModEvents.Event.PROJECTILE_HIT, null, "p1", 0, 0, 0, 0, env, sink);
+        check(sink.log.equals(List.of("damage_action:0.5:true")), "a damage action runs: " + sink.log);
 
         // Commands switched off: only the other actions run.
         sink.log.clear();

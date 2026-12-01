@@ -26,10 +26,12 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -59,9 +61,11 @@ public final class ModEventRuntime {
         built = true;
         List<EventDispatcher.ModRules> rules = new ArrayList<>();
         for (ModPackage pkg : ModBootstrap.loaded()) {
-            if (pkg.events.isEmpty()) continue;
+            // events.json plus the listen/send rules from interop.json.
+            List<ModEvents.Binding> bindings = pkg.allEvents();
+            if (bindings.isEmpty()) continue;
             rules.add(new EventDispatcher.ModRules(pkg.manifest.id, ModBootstrap.commandsAllowed(pkg.manifest.id),
-                pkg.manifest.effectiveCommandLevel(), pkg.events));
+                pkg.manifest.effectiveCommandLevel(), bindings));
         }
         if (rules.isEmpty()) return;
         dispatcher = new EventDispatcher(rules);
@@ -108,12 +112,27 @@ public final class ModEventRuntime {
      */
     static void raise(ModEvents.Event event, Object subject, String subjectId, ServerLevel level, Entity actor, Entity other,
                       BlockPos pos, ItemStack stack, InteractionHand hand) {
+        raise(event, subject, subjectId, level, actor, other, pos, stack, hand, 0.0F);
+    }
+
+    /**
+     * Raises one event whose hook also knows the damage the game had just applied (the projectile hit events), so a
+     * {@code damage} action with {@code fraction} can be a fraction of that hit instead of the attacker's attack damage.
+     */
+    static void raise(ModEvents.Event event, Object subject, String subjectId, ServerLevel level, Entity actor, Entity other,
+                      BlockPos pos, ItemStack stack, InteractionHand hand, float hitDamage) {
+        raise(event, subject, subjectId, level, actor, other, pos, stack, hand, hitDamage, "");
+    }
+
+    /** The same, for an interop channel that carried a value ({@code {value}} in a message or title). */
+    static void raise(ModEvents.Event event, Object subject, String subjectId, ServerLevel level, Entity actor, Entity other,
+                      BlockPos pos, ItemStack stack, InteractionHand hand, float hitDamage, String channelValue) {
         if (dispatcher == null || (actor == null && pos == null)) return;
         // Busy events (random ticks, a mob's tick) stop here for everything no rule names, before anything is allocated.
         if (!dispatcher.mayFire(event, subjectId)) return;
         try {
             flushUntag();
-            Ctx ctx = new Ctx(level, actor, other, pos, stack, hand, subject);
+            Ctx ctx = new Ctx(level, actor, other, pos, stack, hand, subject, hitDamage, channelValue);
             BlockPos at = pos != null ? pos : actor.blockPosition();
             String actorKey = actor != null ? actor.getUUID().toString() : "block:" + pos.asLong();
             dispatcher.fire(event, subjectId, actorKey, level.getServer().getTickCount(),
@@ -131,14 +150,19 @@ public final class ModEventRuntime {
         private final ItemStack stack;
         private final InteractionHand hand;
         private final Object subject;
+        private final float hitDamage;
+        private final String channelValue;
 
-        Ctx(ServerLevel level, Entity actor, Entity other, BlockPos pos, ItemStack stack, InteractionHand hand, Object subject) {
+        Ctx(ServerLevel level, Entity actor, Entity other, BlockPos pos, ItemStack stack, InteractionHand hand, Object subject,
+            float hitDamage, String channelValue) {
             this.level = level;
             this.actor = actor;
             this.other = other;
             this.pos = pos;
             this.hand = hand;
             this.subject = subject;
+            this.hitDamage = hitDamage;
+            this.channelValue = channelValue == null ? "" : channelValue;
             this.stack = stack != null ? stack : (actor instanceof LivingEntity living ? living.getMainHandItem() : ItemStack.EMPTY);
         }
 
@@ -192,11 +216,20 @@ public final class ModEventRuntime {
         @Override
         public boolean holdingIs(String idOrTag) {
             if (!(actor instanceof LivingEntity living)) return false;
-            ItemStack held = living.getMainHandItem();
+            return heldIs(living.getMainHandItem(), idOrTag);
+        }
+
+        /** An item id or tag against one stack, with the mod system's own item tags as a fallback. */
+        private static boolean heldIs(ItemStack held, String idOrTag) {
             if (held.isEmpty()) return false;
             try {
-                if (idOrTag.startsWith("#")) return held.is(TagKey.create(Registries.ITEM, Identifier.parse(idOrTag.substring(1))));
-                return idOf(held.getItem(), BuiltInRegistries.ITEM.getKey(held.getItem())).equals(idOrTag);
+                String id = idOf(held.getItem(), BuiltInRegistries.ITEM.getKey(held.getItem()));
+                if (idOrTag.startsWith("#")) {
+                    String tag = idOrTag.substring(1);
+                    if (held.is(TagKey.create(Registries.ITEM, Identifier.parse(tag)))) return true;
+                    return inModTag("items", tag, id);
+                }
+                return id.equals(idOrTag);
             } catch (RuntimeException ex) {
                 return false;
             }
@@ -210,20 +243,119 @@ public final class ModEventRuntime {
         }
 
         @Override
-        public boolean subjectInTag(String tag) {
+        public int light() {
+            return level.getMaxLocalRawBrightness(where());
+        }
+
+        @Override
+        public boolean blockBelowIs(String idOrTag) {
             try {
-                Identifier id = Identifier.parse(tag);
-                if (subject instanceof Item item) return BuiltInRegistries.ITEM.wrapAsHolder(item).is(TagKey.create(Registries.ITEM, id));
+                net.minecraft.world.level.block.state.BlockState below = level.getBlockState(where().below());
+                if (idOrTag.startsWith("#")) {
+                    String tag = idOrTag.substring(1);
+                    if (below.is(TagKey.create(Registries.BLOCK, Identifier.parse(tag)))) return true;
+                    net.minecraft.world.level.block.Block block = below.getBlock();
+                    return inModTag("blocks", tag, idOf(block, BuiltInRegistries.BLOCK.getKey(block)));
+                }
+                net.minecraft.world.level.block.Block block = BuiltInRegistries.BLOCK.getValue(Identifier.parse(idOrTag));
+                return block != null && below.is(block);
+            } catch (RuntimeException ex) {
+                return false;
+            }
+        }
+
+        @Override
+        public boolean offhandIs(String idOrTag) {
+            if (!(actor instanceof LivingEntity living)) return false;
+            return heldIs(living.getOffhandItem(), idOrTag);
+        }
+
+        @Override
+        public boolean offhandEmpty() {
+            return !(actor instanceof LivingEntity living) || living.getOffhandItem().isEmpty();
+        }
+
+        @Override
+        public boolean inWater() {
+            return actor != null && actor.isInWater();
+        }
+
+        @Override
+        public boolean onGround() {
+            return actor != null && actor.onGround();
+        }
+
+        @Override
+        public boolean otherEntityIs(String idOrTag) {
+            if (other == null) return false;
+            try {
+                Identifier key = BuiltInRegistries.ENTITY_TYPE.getKey(other.getType());
+                if (idOrTag.startsWith("#")) {
+                    String tag = idOrTag.substring(1);
+                    if (BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(other.getType())
+                        .is(TagKey.create(Registries.ENTITY_TYPE, Identifier.parse(tag)))) return true;
+                    return inModTag("entities", tag, key == null ? null : idOf(other.getType(), key));
+                }
+                return key != null && key.toString().equals(idOrTag);
+            } catch (RuntimeException ex) {
+                return false;
+            }
+        }
+
+        @Override
+        public boolean hasEffect(String id) {
+            if (!(actor instanceof LivingEntity living)) return false;
+            Optional<? extends Holder<MobEffect>> effect = lookup(BuiltInRegistries.MOB_EFFECT, id);
+            return effect.isPresent() && living.hasEffect(effect.get());
+        }
+
+        @Override
+        public double value(String key) {
+            return ModInteropRuntime.number(key, 0.0);
+        }
+
+        @Override
+        public String valueText(String key) {
+            return ModInteropRuntime.text(key);
+        }
+
+        @Override
+        public String channelValue() {
+            return channelValue;
+        }
+
+        @Override
+        public boolean subjectInTag(String tag) {
+            String clean = ModTags.strip(tag);
+            try {
+                Identifier id = Identifier.parse(clean);
+                if (subject instanceof Item item) {
+                    if (BuiltInRegistries.ITEM.wrapAsHolder(item).is(TagKey.create(Registries.ITEM, id))) return true;
+                    return inModTag("items", clean, idOf(item, BuiltInRegistries.ITEM.getKey(item)));
+                }
                 if (subject instanceof net.minecraft.world.level.block.Block block) {
-                    return BuiltInRegistries.BLOCK.wrapAsHolder(block).is(TagKey.create(Registries.BLOCK, id));
+                    if (BuiltInRegistries.BLOCK.wrapAsHolder(block).is(TagKey.create(Registries.BLOCK, id))) return true;
+                    return inModTag("blocks", clean, idOf(block, BuiltInRegistries.BLOCK.getKey(block)));
                 }
                 if (subject instanceof net.minecraft.world.entity.EntityType<?> type) {
-                    return BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(type).is(TagKey.create(Registries.ENTITY_TYPE, id));
+                    if (BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(type).is(TagKey.create(Registries.ENTITY_TYPE, id))) return true;
+                    return inModTag("entities", clean, idOf(type, BuiltInRegistries.ENTITY_TYPE.getKey(type)));
                 }
             } catch (RuntimeException ex) {
                 // fall through: an unreadable tag matches nothing
             }
             return false;
+        }
+
+        /** A tag from a mod's tags.json or from a #vbvinterop group, after the game's own tags had no match. */
+        private static boolean inModTag(String kind, String tag, String id) {
+            if (id == null || tag == null || tag.isEmpty()) return false;
+            try {
+                ModTags.Index index = ModBootstrap.tags();
+                return index != null && index.member(kind, tag, id);
+            } catch (Throwable t) {
+                return false;
+            }
         }
 
         // ---- Sink ----
@@ -293,7 +425,17 @@ public final class ModEventRuntime {
 
         private double[] centre() {
             if (pos != null) return new double[] {pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5};
-            return new double[] {actor.getX(), actor.getY() + actor.getBbHeight() * 0.5, actor.getZ()};
+            return centre(actor);
+        }
+
+        private static double[] centre(Entity entity) {
+            return new double[] {entity.getX(), entity.getY() + entity.getBbHeight() * 0.5, entity.getZ()};
+        }
+
+        /** The place an action that shows something should use: the other party if asked and there is one. */
+        private double[] centre(ModEvents.Action action) {
+            if ("other".equals(action.to()) && other != null) return centre(other);
+            return centre();
         }
 
         @Override
@@ -303,7 +445,7 @@ public final class ModEventRuntime {
                 warnOnce("a sound action names \"" + action.id() + "\", which is not a sound.");
                 return;
             }
-            double[] c = centre();
+            double[] c = centre(action);
             level.playSound(null, c[0], c[1], c[2], sound.get().value(), SoundSource.PLAYERS, action.volume(), action.pitch());
         }
 
@@ -314,7 +456,7 @@ public final class ModEventRuntime {
                 warnOnce("a particle action names \"" + action.id() + "\", which is not a particle without extra settings.");
                 return;
             }
-            double[] c = centre();
+            double[] c = centre(action);
             double spread = action.volume();
             level.sendParticles(simple, c[0], c[1], c[2], action.amount(), spread, spread, spread, 0.02);
         }
@@ -332,10 +474,111 @@ public final class ModEventRuntime {
         }
 
         @Override
+        public void damage(ModEvents.Action action) {
+            if (!(other instanceof LivingEntity target) || target == actor || target.isDeadOrDying()) return;
+            float amount = action.volume();
+            if (action.flag()) {
+                // Prefer the damage of the hit that raised the event; melee hooks do not know it, so their attack damage
+                // is the closest thing to the hit the game just applied.
+                float base = hitDamage > 0.0F ? hitDamage
+                    : actor instanceof LivingEntity living ? (float) living.getAttributeValue(Attributes.ATTACK_DAMAGE) : 0.0F;
+                amount *= base;
+            }
+            if (amount <= 0.0F) return;
+            DamageSource source;
+            if (actor instanceof ServerPlayer player) source = level.damageSources().playerAttack(player);
+            else if (actor instanceof LivingEntity living) source = level.damageSources().mobAttack(living);
+            else source = level.damageSources().generic();
+            // A second hurt() in the same tick would be swallowed by the target's invulnerability timer, so the patched
+            // helper applies the extra damage through the normal armor/absorption path instead.
+            target.vbvApplyBonusDamage(source, amount);
+        }
+
+        @Override
         public void velocity(ModEvents.Action action) {
             if (other instanceof net.minecraft.world.entity.projectile.Projectile projectile) {
                 projectile.setDeltaMovement(projectile.getDeltaMovement().scale(action.volume()));
                 projectile.hurtMarked = true;
+            }
+        }
+
+        @Override
+        public void heal(ModEvents.Action action) {
+            LivingEntity target = living(action.to());
+            if (target != null && !target.isDeadOrDying()) target.heal(action.volume());
+        }
+
+        @Override
+        public void feed(ModEvents.Action action) {
+            ServerPlayer player = player();
+            if (player != null) player.getFoodData().eat(action.amount(), 0.5F);
+        }
+
+        @Override
+        public void clearEffects(ModEvents.Action action) {
+            LivingEntity target = living(action.to());
+            if (target == null) return;
+            if (action.flag()) {
+                for (MobEffectInstance instance : new ArrayList<>(target.getActiveEffects())) {
+                    target.removeEffect(instance.getEffect());
+                }
+                return;
+            }
+            Optional<? extends Holder<MobEffect>> effect = lookup(BuiltInRegistries.MOB_EFFECT, action.id());
+            if (effect.isEmpty()) {
+                warnOnce("a clear_effects action names \"" + action.id() + "\", which is not an effect.");
+                return;
+            }
+            target.removeEffect(effect.get());
+        }
+
+        @Override
+        public void ignite(ModEvents.Action action) {
+            LivingEntity target = living(action.to());
+            if (target != null) target.igniteForSeconds(action.amount());
+        }
+
+        @Override
+        public void xp(int amount) {
+            ServerPlayer player = player();
+            if (player != null) player.giveExperiencePoints(amount);
+        }
+
+        @Override
+        public void title(ModEvents.Action action) {
+            ServerPlayer player = player();
+            if (player == null || player.connection == null) return;
+            player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(10, 70, 20));
+            if (action.text() != null) {
+                player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(Component.literal(action.text())));
+            }
+            if (action.id() != null) {
+                player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(Component.literal(action.id())));
+            }
+        }
+
+        @Override
+        public void cooldown(int ticks) {
+            if (!(actor instanceof ServerPlayer player) || stack.isEmpty()) return;
+            player.getCooldowns().addCooldown(stack, ticks);
+        }
+
+        @Override
+        public void setValue(String modId, String key, double amount, boolean add) {
+            if (!ModInteropRuntime.write(modId, key, amount, add)) {
+                warnOnce("Mod " + modId + " tried to change a value it does not own (" + key + ").");
+            }
+        }
+
+        @Override
+        public void interop(String channel, String value) {
+            if (channel == null) return;
+            try {
+                // The channel is the subject, so a listener's target (the channel name) matches it exactly.
+                raise(ModEvents.Event.INTEROP_MESSAGE, channel, channel, level, actor, other, pos, stack, hand, 0.0F,
+                    value == null ? "" : value);
+            } catch (Throwable t) {
+                warnOnce("an interop channel could not be raised (" + channel + "): " + t);
             }
         }
 

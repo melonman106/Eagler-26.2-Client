@@ -62,6 +62,11 @@ my_mod.zip
 ├── models.json          optional: conditional item models (OptiFine-style item rules)
 ├── projectiles.json     optional: turn an item into a throwable
 ├── events.json          optional: rules that react to things in the world (see below)
+├── tags.json            optional: named groups of items, blocks or entities
+├── interop.json         optional: what this mod offers to, and hears from, other mods
+├── loot.json            optional: extra loot pools (read now, applied later)
+├── spawns.json          optional: biome spawn changes (read now, applied later)
+├── render.json          optional: block tints and sky colours (read now, applied later)
 ├── assets/<mod id>/
 │   ├── textures/item/<item>.png     one per item (textures/block/ also works)
 │   ├── textures/block/<block>.png   block and crop textures
@@ -70,7 +75,7 @@ my_mod.zip
 │   ├── blockstates/, models/block/  block and crop models
 │   ├── sounds.json, sounds/<name>.ogg  optional: custom sounds
 │   └── lang/en_us.json             optional: extra translations
-└── entities.json, tags.json         accepted, ignored for now
+└── entities.json                    accepted, ignored for now
 ```
 
 A folder wrapping everything inside the zip is unwrapped. `.class` and `.jar` files are ignored with a warning.
@@ -120,7 +125,11 @@ size map where the biggest wins) and `depends` / `recommends` / `conflicts` / `b
     "rarity": "rare", "repair_with": "minecraft:diamond",
     "creative_tab": ["combat", "tools_and_utilities"] },
   { "id": "ruby_apple", "name": "Ruby Apple", "rarity": "epic", "glint": true,
-    "food": { "nutrition": 6, "saturation": 9.6, "always_edible": true } }
+    "food": { "nutrition": 6, "saturation": 9.6, "always_edible": true } },
+  { "id": "ruby_pickaxe", "name": "Ruby Pickaxe", "durability": 1800, "attack_damage": 3,
+    "tool": { "type": "pickaxe", "tier": "diamond", "speed": 8 } },
+  { "id": "ruby_chestplate", "name": "Ruby Chestplate", "durability": 592,
+    "repair_with": "ruby_tools:ruby", "armor": { "slot": "chestplate", "defense": 8, "toughness": 2 } }
 ] }
 ```
 
@@ -139,10 +148,56 @@ size map where the biggest wins) and `depends` / `recommends` / `conflicts` / `b
 | `fire_resistant`, `glint` | booleans |
 | `food` | `nutrition`, `saturation`, `always_edible` |
 | `potion` | a potion id from `content.json`; the item is a drinkable potion and must have `"stack_size": 1` |
+| `tool` | makes the item a real pickaxe, axe, shovel, hoe, shears or sword; see [Tools](#tools) |
+| `armor` | makes the item a wearable helmet, chestplate, leggings or boots; see [Armor](#armor) |
 | `creative_tab` | one tab id or a list: `building_blocks`, `colored_blocks`, `natural_blocks`, `functional_blocks`, `redstone_blocks`, `tools_and_utilities`, `combat`, `food_and_drinks`, `ingredients`, `spawn_eggs`, `op_blocks`, or `none` to hide it. Defaults by kind (food, weapon, tool, ingredient). |
 | `tags` | read and reported, **not applied** in this version |
 
 At most 256 items per mod.
+
+#### Tools
+
+`tool` makes the item a real tool: the game asks it for mining speed, whether a block drops, and how much durability a
+block costs.
+
+```json
+"tool": { "type": "pickaxe", "tier": "diamond", "speed": 8,
+          "correct_for": ["#minecraft:mineable/pickaxe"], "damage_per_block": 1 }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `type` | required: `pickaxe`, `axe`, `shovel`, `hoe`, `shears` or `sword` |
+| `tier` | optional, default `iron`: `wood`, `gold`, `stone`, `iron`, `diamond` or `netherite`; decides which `needs_*_tool` blocks still drop |
+| `speed` | 0.1–100; how fast it breaks the blocks in `correct_for`. Defaults by type and tier (a diamond pickaxe is 8). |
+| `correct_for` | up to 32 block ids or `#tags`; defaults to the vanilla `mineable/<type>` tag |
+| `damage_per_block` | 1–100, default 1; durability used per block |
+
+The item must have `durability` and cannot also have `armor`. A sword is a weapon too: `attack_damage` still applies,
+and a charged attack sweeps like a vanilla sword. Shears are fast on wool and leaves and drop them correctly.
+
+#### Armor
+
+`armor` makes a wearable piece. `defense` is armor points, `toughness` is armor toughness, and `knockback_resistance`
+is a fraction from 0 to 1.
+
+```json
+"armor": { "slot": "chestplate", "defense": 8, "toughness": 2, "knockback_resistance": 0.1,
+           "texture": "ruby", "equip_sound": "diamond" }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `slot` | required: `helmet`, `chestplate`, `leggings` or `boots` |
+| `defense` | 0–30 armor points; defaults to iron (helmet 2, chestplate 6, leggings 5, boots 2) |
+| `toughness` | 0–20, default 0 |
+| `knockback_resistance` | 0–1, default 0 |
+| `texture` | the equipment asset name the armor model reads, default `<mod>_<slot>`; ship `assets/<mod>/equipment/<texture>.json` and the textures it names, or the piece has no model of its own |
+| `equip_sound` | `leather`, `chain`, `iron`, `gold`, `diamond`, `netherite` or `turtle`; default `iron` |
+
+The item must have `durability` and cannot also have `tool`. Armor points and toughness are ordinary attributes, so the
+armor bar, damage reduction and enchanting work as they do for iron or diamond gear. Without the mod's own equipment
+asset the piece is still wearable and protects, but it is drawn with a missing texture.
 
 ### models.json
 
@@ -284,17 +339,35 @@ thing; they never cancel or change it. A mod needs no code for this.
 
 * **`on`:** `item_use`, `item_use_on_block`, `item_hit_entity`, `item_finish_using` (eating, drinking), `item_hold_tick`;
   `block_break`, `block_place`, `block_use`, `block_step_on`, `block_random_tick`; `mob_spawn`, `mob_death`, `mob_hurt`,
-  `mob_attack`, `mob_tick`; `projectile_launch` (a player shoots a projectile); `player_join`.
-  `projectile_launch` has no `target`: it fires for whatever projectile the player shoots.
+  `mob_attack`, `mob_tick`; `projectile_launch` (a player shoots a projectile); `projectile_hit` (a player's arrow or
+  thrown trident hit a living thing); `player_join`. `projectile_hit` has no `target`: it fires for whatever the
+  projectile hits, mobs and players alike. `projectile_launch` has no `target` either: it fires for whatever
+  projectile the player shoots. `interop_message` is an interop channel (see [interop.json](#interopjson)): its
+  `target` is the channel name, raised by another mod or by a server.
 * **`target`:** an item, block or mob id, or a `#tag`. A bare id (`ember_wand`) means this mod's own; use `minecraft:stone`
   for the game's. Leave it out for `player_join` and `projectile_launch`.
 * **`cooldown`** (ticks, per player or mob) and **`interval`** (ticks, at least 10, for the `*_tick` events).
 * **`if`** (every entry must hold): `chance` (0 to 1), `sneaking`, `dimension`, `biome` (ids or `#tags`), `time` (`day` or
   `night`), `weather` (`clear`, `rain`, `thunder`), `y_min`, `y_max`, `holding` (item id or `#tag`), `health_below` (a
-  fraction). Bare dimension, biome, sound and particle ids mean `minecraft:`.
+  fraction), `light_max` (0–15), `block_below` (a block id or `#tag`), `offhand` (true/false: whether the off hand
+  holds something), `in_water`, `on_ground`, `entity_type` (the other party's id or `#tag`), `has_effect` (an effect id),
+  and `value` (`{"key": "ruby_tools:gem_power", "at_least": 3}`, with one of `at_least`, `at_most`, `equals` (text or
+  true/false) or `is_true`). Bare dimension, biome, sound and particle ids mean `minecraft:`.
 * **Actions that need no approval** (plain ids, numbers and text only): `effect` (`duration` in ticks, `amplifier`, and
   `"to": "other"` for the other party), `give` (an item and a `count`), `message` (plain text, `"actionbar": true`), `sound`
-  (`volume`, `pitch`), `particle` (`count`, `spread`), `damage_item`, `consume_item`.
+  (`volume`, `pitch`), `particle` (`count`, `spread`), `damage` (below), `damage_item`, `consume_item`. Both `sound` and
+  `particle` also take `"to": "other"` to play or show at the other party (the one hit) instead of at the actor.
+* **More actions, also without a `command`:** `heal` (health points, 2 = one heart, `"to": "other"` allowed), `feed`
+  (hunger points, 1–20), `clear_effects` (true for every effect, or one effect id), `ignite` (seconds, 1–1000),
+  `xp` (1–10000 points), `title` (a `title` and an optional `subtitle`), `cooldown` (1–72000 ticks, for the item in the
+  player's hand), `set_value` (`"set_value": "self:phase", "to": 2`) and `add_value` (`"by": 1`) on the mod's own
+  interop values, and `interop` (`"interop": "gem_used"` plus an optional `value`) to raise a channel.
+* **`damage`:** `{ "damage": 0.5, "fraction": true }` deals extra damage to the other party. Without `fraction` it is a
+  flat amount (0.01 to 1000). With `fraction` it is a fraction of the hit that raised the event; the melee
+  `item_hit_entity` hook cannot see that hit, so it uses the attacker's attack damage instead. The extra damage is a
+  second damage calculation, so armor and enchantments reduce it as well. A full-strength melee crit ends up at 1.5x
+  the normal hit (a partial charge still uses the full attack damage for the bonus); a ranged crit is slightly weaker
+  against armored targets, because the arrow hook only knows the damage after armor.
 * **`velocity`:** `{ "velocity": 0.5 }` multiplies the other party's motion by 0.1–10. It only has an effect on
   `projectile_launch`, where the other party is the projectile that was just shot. A multiplier below 1 slows it down;
   above 1 speeds it up.
@@ -313,6 +386,113 @@ thing; they never cancel or change it. A mod needs no code for this.
   Rules run in the game's own world (single player and the LAN host). On someone else's server they do nothing.
 * **Sounds:** a mod can ship its own `assets/<mod>/sounds.json` and `.ogg` files; the resource pack serves them like a
   normal resource pack, so `{ "sound": "<mod>:<name>" }` and the game's own sound events can use them.
+
+### tags.json
+
+`tags.json` is optional. It gives a mod's own items, blocks or entities a group name, so a rule can say
+`#ruby_tools:gems` instead of listing every id, and other mods can use the same name.
+
+```json
+{ "items":    { "gems": ["ruby", "ruby_shard", "minecraft:diamond"] },
+  "blocks":   { "ores": ["ruby_ore", "deepslate_ruby_ore"] },
+  "entities": { "undead": ["minecraft:zombie", "minecraft:skeleton"] } }
+```
+
+* Three groups: `items`, `blocks` and `entities`. Up to 128 tags per mod and 256 members each.
+* A member without a namespace is this mod's (`ruby` means `ruby_tools:ruby`); `minecraft:diamond` is the game's.
+* A tag may not start with `minecraft:`; the game's own tags are not redefined.
+* Tags work anywhere a mod names a subject: an event `target`, `if.holding`, `if.block_below` and `entity_type`, and
+  a tag can also come from another mod's `interop.json` (`#vbvinterop:gems`). The loot and spawns parsers read tags too,
+  but those files are checked without being applied in this version.
+* Tags stay inside the mod system. They are **not** written into the game's data pack, so a recipe cannot use
+  `#ruby_tools:gems`; ship a normal `data/<mod>/tags/item/...` file for that.
+
+### interop.json
+
+`interop.json` is optional. It is how two imported mods interact without either running code, and how a mod offers values
+and channels to the rest of the game.
+
+```json
+{ "provide": { "tags":   { "gems": ["ruby", "ruby_shard"] },
+               "values": { "gem_power": 4, "greeting": "hello", "hard_mode": true } },
+  "listen":  [ { "channel": "gem_used", "do": [ { "message": "{value} hums with power." } ] } ],
+  "send":    [ { "on": "item_use", "target": "ruby", "channel": "gem_used", "value": "ruby" } ] }
+```
+
+**`provide.tags`** adds members to `#vbvinterop:<name>`. Every mod that provides `gems` puts its own items into the same
+tag, so a third mod can write `"target": "#vbvinterop:gems"` and mean all of them. A bare member is this mod's own item.
+At most 32 tags and 256 members each.
+
+**`provide.values`** publishes a number, text or true/false under `<mod>:<key>` (at most 64). Other mods read it in an
+`if.value` condition; they change it with `set_value` / `add_value`, but only under their own name. `self:gem_power` is
+shorthand for the writing mod's own key. Values survive a reload in `state.json` (the client writes them a few seconds
+apart, not on every action).
+
+**`listen`** and **`send`** are channels: a `send` attaches a channel to an ordinary event rule, and every mod's `listen`
+for that channel runs its `do` actions, with the same `if`, `cooldown`, per-tick budget and commands switch as any event.
+`{value}` in a `message`, `title` or command is replaced by the value the sender attached; a server can send one too (see
+[Servers that drive a mod](#servers-that-drive-a-mod-mod_data)). Channels collide only by name, so `gem_used` is fine
+until two mods disagree; `ruby_tools:gem_used` is less likely to collide.
+
+A mod that depends on another should say so in `info.json` `requires`, which already stops it loading when the other mod
+is missing. `interop.json` itself never fails a load because a partner is absent.
+
+### loot.json
+
+`loot.json` adds a loot pool to a vanilla table (a dungeon chest, a mob's drops, a block's drops) or to the mod's own
+table. The client reads and checks it now and lists it on the details page, but the pools **are not added to the game
+yet** (a later version hooks the loot tables).
+
+```json
+{ "loot": [
+  { "table": "minecraft:chests/simple_dungeon",
+    "pool": { "rolls": 1, "entries": [ { "type": "minecraft:item", "name": "ruby_tools:ruby", "weight": 5 } ] } }
+] }
+```
+
+* `table`: a table id. `minecraft:chests/simple_dungeon` is a vanilla table; a bare id is the mod's own.
+* `pool`: an ordinary loot-pool object. Entry types `minecraft:item`, `minecraft:tag` and `minecraft:empty` are allowed;
+  functions are limited to `set_count`, `set_damage`, `enchant_randomly`, `enchant_with_levels`, `apply_bonus`,
+  `explosion_decay`, `furnace_smelt` and `limit_count`, and conditions to `random_chance`, `killed_by_player`,
+  `inverted`, `any_of`, `all_of`, `survives_explosion` and `match_tool`. Anything else is refused, so a loot pool can
+  never carry a clickable component or a command. At most 128 pools and 32 entries each.
+
+### spawns.json
+
+`spawns.json` adds a mob to a biome's natural spawns, takes a vanilla mob out, or changes its weight. The client checks
+the rules now and lists them on the details page, but **they are not applied to the game yet** (a later version hooks the
+mob spawner).
+
+```json
+{ "spawns": [
+  { "mob": "minecraft:zombie", "mode": "remove", "biomes": ["minecraft:desert"] },
+  { "mob": "minecraft:pig", "mode": "set_weight", "weight": 30, "biomes": ["#minecraft:is_forest"] },
+  { "mob": "ember_hound", "weight": 8, "group": [1, 3], "biomes": ["minecraft:desert"],
+    "if": { "light_max": 7, "block_below": ["minecraft:sand"] } }
+] }
+```
+
+* `mob`: an entity id; a bare id is this mod's own. `mode`: `add` (default), `remove` or `set_weight`.
+* `weight`: 1–1000 for `add` and `set_weight`. `group`: `[min, max]` group size, 1–16 each.
+* `biomes`: ids or `#tags` (the game's biome tags).
+* `if`: `light_max` (0–15), `y_min`/`y_max`, `block_below` (a block id, `#tag` or list) and `time` (`day`/`night`),
+  checked where the mob would be placed. At most 256 rules.
+
+### render.json
+
+`render.json` asks for two small drawing changes: a tint on a block's model and a dimension's sky and fog colours. The
+client checks it now and shows it on the details page, but **the values are not drawn yet** (a later version hooks the
+block colour and the sky renderer).
+
+```json
+{ "tints": { "ruby_ore": "#E0115F" },
+  "sky": { "minecraft:overworld": { "sky": "#6A5ACD", "fog": "#C8B6FF" } } }
+```
+
+* `tints`: block id to `#RRGGBB`; colours the block model's tint index 0, the way a resource pack's `blockstates` tint
+  does. At most 128.
+* `sky`: dimension id to `sky` and/or `fog` colours; a missing colour keeps the game's own. At most 16 dimensions.
+* Nothing here can change chunk meshing, lighting or shaders.
 
 ### Limits
 
@@ -430,6 +610,55 @@ compare ids and versions; the `emulated` entries are the client's fakes, not rea
 should give the player a moment to download and reload. The client sends its list twice (configuration and play login),
 but a normal play-phase plugin only sees the second copy.
 
+### Servers that drive a mod (mod_data)
+
+The server can also talk **to** a mod: on `vbvclient:mod_data` (format 1) it sends one JSON object, and the client
+applies it only if that mod is loaded, allowed on that server by the player's rule, and opted in with `info.json`
+`"server": [...]`. Nothing in a message can run a command, place a block or hand out an item.
+
+```json
+{"format":1,"mod":"rpg_hud","type":"hud","title":"QUEST","lines":["Talk to the smith","Bring 3 rubies"]}
+{"format":1,"mod":"rpg_hud","type":"message","text":"The gate opens.","actionbar":true}
+{"format":1,"mod":"rpg_hud","type":"channel","channel":"boss_phase","value":"2"}
+{"format":1,"mod":"worldmap","type":"palette","colors":["#7a7a7a","#8b5a2b","#5a8f3a"]}
+{"format":1,"mod":"worldmap","type":"chunks","chunks":[{"x":0,"z":0,"c":"...256 characters...","d":"minecraft:overworld"}]}
+{"format":1,"mod":"rpg_hud","type":"clear"}
+```
+
+| `type` | The mod must list | What it does |
+| --- | --- | --- |
+| `hud` | `hud` | Shows a panel with a title (1–48 characters) and up to 8 lines of 128 characters. It stays until replaced, clears itself 30 seconds after the last update, or is cleared. |
+| `message` | `message` | Shows one chat line (`text`, 1–256 characters), or an action-bar line with `"actionbar": true`. |
+| `channel` | `channel` | Raises one of the mod's `interop.json` channels, with an optional `value`; the listeners run their client-safe actions, `{value}` included. |
+| `palette` | `map` | Sets the colour palette for this mod's map chunks (1–64 `#RRGGBB` colours). |
+| `chunks` | `map` | Up to 256 chunks for the explored world map: `x`/`z` in chunk coordinates, `d` a dimension (default overworld), and `c` exactly 256 characters from the map alphabet, one per cell, indexing the palette. The world map is one use of this bridge, not a special case. |
+| `clear` | `map` or `hud` | Clears the mod's HUD panel and its map palette; chunks already drawn stay in the map. |
+
+The map alphabet is `A`–`Z` (0–25), `a`–`z` (26–51), `0`–`9` (52–61), then `-` (62) and `_` (63), so a 64-colour
+palette uses every character. A tile is a 16×16 block chunk, painted as 256 cells.
+
+* The client accepts up to 100,000 characters per message; a message that is not exactly this shape is dropped with one
+  log line. Most servers write payload strings with a 32,767-character limit, so keep a chunk batch to about 100
+  chunks (roughly 28 KB) and send more batches instead.
+* To protect the saved map, a server can add at most 1,024 chunks a second and 8,192 chunks in one session; anything
+  beyond that is skipped with one log line. Chunks are saved a few seconds apart, not once per message.
+* A mod that did not opt in receives nothing, and a mod with no `"server"` entries accepts no kind at all.
+* The server side is a plugin or server mod that sends a custom payload on `vbvclient:mod_data`. The JSON above is the
+  whole protocol; read `vbvclient:mods` (see above) to learn which mods the client has, and send only to those.
+* This repository's `ServerSideMod` already has the sending half: `VBVModData.hud(player, "quest_board", "QUEST", lines)`,
+  `.message`, `.channel`, `.palette`, `.chunks` and `.clear` build the JSON, check it, and send it if the player's client
+  can receive it. `ModDataMessage` has the builders alone for a plugin that owns its own networking; `ModDataPayload` is
+  the packet. `send` returns false when the input is invalid or the connection refuses the packet; a client that does not
+  know the channel discards it on arrival.
+* The client clears whatever a server pushed when it joins the next world, so a panel or a palette cannot leak from one
+  server into the next.
+* Chunks are display data only: they show what the server sent and never reveal terrain the server did not send.
+
+For a map that shows an area larger than the player has walked, send the palette once and then chunk batches as the
+player moves (at most 8,192 chunks a session, so a spawn region or a build plot, not a whole world); the client stores
+them in the same map it fills by walking. A server can equally use `channel` to drive a mod's own logic (a boss phase, a
+quest step, a score) and let the mod decide what to show.
+
 ## How loading works
 
 Items, blocks, effects, potions and crops must exist in the game's registry before it freezes, so mods are decided **once,
@@ -454,14 +683,17 @@ at start-up**:
 
 ## Limits worth knowing
 
-* Items, blocks, crops, effects, potions, HUD panels, buttons, conditional item models, throwable projectiles, recipes
-  and event rules. Custom entity types, tags and loot tables are not loaded yet; `projectiles.json` uses vanilla
-  projectile entities instead.
+* Items (including tools and armor), blocks, crops, effects, potions, HUD panels, buttons, conditional item models,
+  throwable projectiles, recipes, event rules, tags, cross-mod interop and the server-to-mod bridge. Loot pools, spawn
+  rules and render tints are read and shown on the details page but are not applied to the game yet. Custom entity
+  types and world generation are not loaded; `projectiles.json` uses vanilla projectile entities instead.
 * No Java: entrypoints, mixins and jars are never run.
 * **Multiplayer:** there is no id sync. A server that does not know the items cannot use them; do not expect imported
-  items to work on servers. The per-server rules only decide what the server is told, which HUD panels show, and whether
-  a server-required pack is offered for download. The mods list and the required-mods flow have not been tried against
-  real servers or proxies (EaglerXServer, Via*) yet.
+  items to work on servers. `events.json` and `interop.json` runs happen on the integrated server, so on a remote server
+  they do not fire at all; a remote server can instead drive a mod through the `mod_data` bridge above (HUD, chat,
+  channels, map). The per-server rules only decide what the server is told, which HUD panels show, which mods a server
+  may drive, and whether a server-required pack is offered for download. The mods list and the required-mods flow have
+  not been tried against real servers or proxies (EaglerXServer, Via*) yet.
 * Removing a mod whose items are in your worlds or inventories may make those items disappear or fail to load. Keep a
   backup of worlds you care about.
 * Browser storage can be cleared by the browser or the school's policy; keep the `.zip` files.
@@ -469,16 +701,20 @@ at start-up**:
 ## Where things live
 
 ```text
-VBV/src/main/java/com/melonman106/vbvclient/mods/   core (ModVersion, FabricFaker, ModManifest, ModItems, ModContent,
-                                                     ModModels, ModProjectiles, ModPackage, ModAssets, ModStore,
-                                                     ModView use no game classes and are tested on a plain JVM;
-                                                     so are ModFolderSource and
-                                                     ModFolderSync, the Mods folder sync, ModServers, the
-                                                     per-server rules, ModsList, the list sent to a server, and
-                                                     RequiredMods, the server-required-mods format and checks)
+VBV/src/main/java/com/melonman106/vbvclient/mods/   core (ModVersion, FabricFaker, ModManifest, ModItems, ModTools,
+                                                     ModArmor, ModTags, ModInterop, ModMapData, ModServerMessages,
+                                                     ModLoot, ModSpawns, ModRender, ModContent, ModModels,
+                                                     ModProjectiles, ModPackage, ModAssets, ModStore, ModView use no
+                                                     game classes and are tested on a plain JVM; so are
+                                                     ModFolderSource and ModFolderSync, the Mods folder sync,
+                                                     ModServers, the per-server rules, ModsList, the list sent to
+                                                     a server, and RequiredMods, the server-required-mods format
+                                                     and checks)
                                                      + game side (ModPlatform,
                                                      JsModFolderSource, ModServerContext, ModsListSender,
                                                      ModsListPayload, RequiredModsPayload, RequiredModsHandler,
+                                                     ModServerPayload, ModServerHandler, ModServerHud,
+                                                     ModClientRuntime, ModInteropRuntime, ModToolItem,
                                                      ServerModDownload,
                                                      ModBootstrap, ModContentBootstrap, ModBlock, ModCropBlock,
                                                      ModMobEffect, ModPotionItem, ModProjectileItem, ModModelHooks,
@@ -489,10 +725,13 @@ VBV/src/main/java/com/melonman106/vbvclient/VBVRequiredModsScreen.java
 VBV/patch/patch_mods_hooks.py        five exact-once hooks: BuiltInRegistries.bootStrap(), the Minecraft pack
                                      repository, CreativeModeTab.buildContents(), RecipeManager.apply() and
                                      ItemModelResolver.appendItemLayers() (models.json)
-VBV/patch/patch_mods_events_hooks.py 20 exact-once calls placed after the game's own item use, block, mob, player
+VBV/patch/patch_mods_events_hooks.py 21 exact-once calls placed after the game's own item use, block, mob, player
                                      and projectile actions (events.json); ModEvents, EventDispatcher and
                                      CommandGuard are the game-free core, ModEventRuntime and ModEventHooks the
                                      game side
+VBV/patch/patch_mods_net_hooks.py    nine exact-once hooks: the mods list (configuration and play login), the
+                                     required-mods screen, and vbvclient:mod_data (payload type, handler branch,
+                                     and clearing a previous server's HUD/map when the next world starts)
 VBV/patch/patch_registry_load_fallback.py  six exact-once edits in two files: a failed load of the server's
                                      synchronized registries is rebuilt from this client's own data pack (opened
                                      directly, even when no known pack was negotiated) without changing the server's
@@ -502,5 +741,5 @@ VBV/patch/storage_manager.js         also reads the Mods folder before start-up 
                                      patch_wasm_runtime.py makes the generated start-up script wait for it (8 s at most)
 VBV/test/run-mods-core-tests.sh      plain-JVM checks (needs a Gson jar; also builds and imports the examples)
 VBV/test/mods_folder_browser_test.js Chromium check of the folder reader (needs Playwright; not part of the workflows)
-VBV/examples/                        three example mods (ruby_tools, fabric_style_demo, ember_demo) and the script that zips them
+VBV/examples/                        four example mods (ruby_tools, fabric_style_demo, ember_demo, quest_board) and the script that zips them
 ```

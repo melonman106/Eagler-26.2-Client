@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "quest_board",
+  "name": "Quest Board",
+  "version": "1.0.0",
+  "description": "A quest panel a server drives: the server sends its hud lines and raises quest_update, the mod decides what to show. No items and no code, only the server bridge and one interop channel.",
+  "authors": ["VBV examples"],
+  "provides": ["interop", "server"],
+  "server": ["hud", "message", "channel", "map"],
+  "survival": true,
+  "multiplayer": true,
+  "requires": {
+    "vbvclient": ">=2.0.0"
+  }
+}

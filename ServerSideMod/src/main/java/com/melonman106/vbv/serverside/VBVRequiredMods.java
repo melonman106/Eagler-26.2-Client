@@ -1,5 +1,6 @@
 package com.melonman106.vbv.serverside;
 
+import com.melonman106.vbv.serverside.net.ModDataPayload;
 import com.melonman106.vbv.serverside.net.ModsListPayload;
 import com.melonman106.vbv.serverside.net.RequiredModsPayload;
 import com.melonman106.vbv.serverside.protocol.Config;
@@ -85,6 +86,7 @@ public final class VBVRequiredMods implements DedicatedServerModInitializer {
         PayloadTypeRegistry.serverboundConfiguration().register(ModsListPayload.TYPE, ModsListPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ModsListPayload.TYPE, ModsListPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(RequiredModsPayload.TYPE, RequiredModsPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ModDataPayload.TYPE, ModDataPayload.CODEC);
 
         ServerConfigurationNetworking.registerGlobalReceiver(ModsListPayload.TYPE, (payload, context) ->
             context.server().executeIfPossible(() -> configurationList(context.packetListener(), payload.json())));

@@ -2,6 +2,7 @@ package com.melonman106.vbv.serverside;
 
 import com.melonman106.vbv.serverside.protocol.Config;
 import com.melonman106.vbv.serverside.protocol.Json;
+import com.melonman106.vbv.serverside.protocol.ModDataMessage;
 import com.melonman106.vbv.serverside.protocol.ModsCheck;
 import com.melonman106.vbv.serverside.protocol.ModsList;
 import com.melonman106.vbv.serverside.protocol.RequiredModsMessage;
@@ -28,6 +29,7 @@ final class ProtocolSelfTest {
         versions();
         checks();
         config();
+        modData();
         System.out.println(checks + " checks, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
@@ -226,6 +228,67 @@ final class ProtocolSelfTest {
             .replace(">=1.0.0", ">=0.100.0")), "mods[0]").requirement();
         check(ModsCheck.satisfied(List.of(api), list), "the emulated Fabric API entry satisfies a Fabric API requirement");
         check(ModsCheck.summary(List.of(missing)).contains("critical_strike"), "the summary names the ids");
+    }
+
+    // ---- server to mod messages ----
+
+    private static void modData() {
+        Map<String, Object> hud = Json.asObject(Json.parse(
+            ModDataMessage.hud("ruby_tools", "QUEST", List.of("Bring 3 rubies"))));
+        check(hud != null && Json.integer(hud.get("format"), 0) == 1, "a mod_data message carries format 1");
+        check("ruby_tools".equals(hud.get("mod")) && "hud".equals(hud.get("type")), "a hud message names its mod and type");
+        check("QUEST".equals(hud.get("title")) && Json.asArray(hud.get("lines")).equals(List.of("Bring 3 rubies")),
+            "a hud message carries its title and lines");
+        check(throwsBad(() -> ModDataMessage.hud("ruby_tools", "  ", List.of("x"))), "an empty title is refused");
+        check(throwsBad(() -> ModDataMessage.hud("ruby_tools", "Q",
+            List.of("1", "2", "3", "4", "5", "6", "7", "8", "9"))), "a ninth hud line is refused");
+        check(throwsBad(() -> ModDataMessage.hud("Bad Id", "Q", List.of("x"))), "a bad mod id is refused");
+
+        Map<String, Object> message = Json.asObject(Json.parse(ModDataMessage.message("ruby_tools", "The gate opens.", true)));
+        check(Boolean.TRUE.equals(message.get("actionbar")) && "The gate opens.".equals(message.get("text")),
+            "an action-bar message carries its flag");
+        check(throwsBad(() -> ModDataMessage.message("ruby_tools", "   ", false)), "an empty message is refused");
+
+        Map<String, Object> channel = Json.asObject(Json.parse(ModDataMessage.channel("ruby_tools", "Boss_Phase", "2")));
+        check("boss_phase".equals(channel.get("channel")) && "2".equals(channel.get("value")),
+            "a channel is lowercased and carries its value");
+        check(throwsBad(() -> ModDataMessage.channel("ruby_tools", "not a channel", null)), "a bad channel is refused");
+
+        Map<String, Object> palette = Json.asObject(Json.parse(ModDataMessage.palette("worldmap", List.of("#7A7A7A", "#8b5a2b"))));
+        check(Json.asArray(palette.get("colors")).equals(List.of("#7a7a7a", "#8b5a2b")), "palette colours are lowercased");
+        check(throwsBad(() -> ModDataMessage.palette("worldmap", List.of("red"))), "a palette colour must be #RRGGBB");
+
+        int[] indices = new int[ModDataMessage.CELLS];
+        for (int i = 0; i < indices.length; i++) indices[i] = i % 64;
+        String cells = ModDataMessage.cells(indices);
+        check(cells.length() == ModDataMessage.CELLS && cells.charAt(0) == 'A' && cells.charAt(255) == '_',
+            "cells cover index 0-63 across the whole chunk");
+        check(throwsBad(() -> ModDataMessage.cells(new int[10])), "a short cell array is refused");
+
+        Map<String, Object> chunks = Json.asObject(Json.parse(ModDataMessage.chunks("worldmap", List.of(
+            new ModDataMessage.Chunk(0, 0, cells, "overworld"), new ModDataMessage.Chunk(-3, 7, cells, "the_nether")))));
+        List<Object> list = Json.asArray(chunks.get("chunks"));
+        check(list != null && list.size() == 2, "a chunk batch keeps both chunks");
+        Map<String, Object> first = Json.asObject(list.get(0));
+        check("minecraft:overworld".equals(first.get("d")) && cells.equals(first.get("c")), "a chunk names its dimension");
+        Map<String, Object> second = Json.asObject(list.get(1));
+        check("minecraft:the_nether".equals(second.get("d")) && Json.integer(second.get("x"), 0) == -3, "a chunk keeps its coordinates");
+        check(throwsBad(() -> ModDataMessage.chunks("worldmap", List.of(
+            new ModDataMessage.Chunk(0, 0, "short", null)))), "a short chunk is refused");
+        check(throwsBad(() -> ModDataMessage.chunks("worldmap", List.of(
+            new ModDataMessage.Chunk(0, 0, cells, "Not A Dimension")))), "a bad dimension is refused");
+
+        Map<String, Object> clear = Json.asObject(Json.parse(ModDataMessage.clear("ruby_tools")));
+        check("clear".equals(clear.get("type")) && clear.size() == 3, "a clear message has only format, mod and type");
+    }
+
+    private static boolean throwsBad(Runnable action) {
+        try {
+            action.run();
+            return false;
+        } catch (IllegalArgumentException expected) {
+            return true;
+        }
     }
 
     // ---- config ----

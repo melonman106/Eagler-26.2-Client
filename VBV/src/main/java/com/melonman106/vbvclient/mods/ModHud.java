@@ -25,6 +25,8 @@ public final class ModHud {
     private ModHud() {}
 
     public static void render(GuiGraphicsExtractor graphics) {
+        ModInteropRuntime.flushIfDirty();
+        ModServerHandler.flushMapIfDue();
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft == null || minecraft.player == null || minecraft.font == null) return;
         int stacked = 0;
@@ -70,8 +72,34 @@ public final class ModHud {
                 graphics.text(font, nearbyLine, x + 25, y + 17, DIM, false);
             }
         }
+        renderServerPanels(graphics, minecraft.font, graphics.guiWidth());
         if (minecraft.gui.screen() == null) {
             renderButtons(graphics, minecraft.font, graphics.guiWidth(), graphics.guiHeight());
+        }
+    }
+
+    /** Draws the HUD panels a server pushed through vbvclient:mod_data, above the mod's own panels. */
+    private static void renderServerPanels(GuiGraphicsExtractor graphics, Font font, int width) {
+        List<ModServerHud.Panel> panels = ModServerHud.active();
+        if (panels.isEmpty()) return;
+        int y = 4;
+        for (ModServerHud.Panel panel : panels) {
+            // Turning a mod off on this server hides what the server pushed for it too, not only its own HUD.
+            if (!ModServerContext.allowedHere(panel.modId())) continue;
+            int textWidth = font.width(panel.title());
+            for (String line : panel.lines()) textWidth = Math.max(textWidth, font.width(line));
+            int panelWidth = Math.min(Math.max(80, width - 8), Math.max(96, textWidth + 10));
+            int panelHeight = 17 + panel.lines().size() * 10;
+            graphics.fill(4, y, 4 + panelWidth, y + panelHeight, PANEL);
+            graphics.fill(4, y, 4 + panelWidth, y + 1, ACCENT);
+            graphics.text(font, font.plainSubstrByWidth(panel.title(), panelWidth - 8), 8, y + 4, TEXT, true);
+            int lineY = y + 15;
+            for (String line : panel.lines()) {
+                graphics.text(font, font.plainSubstrByWidth(line, panelWidth - 8), 8, lineY, DIM, false);
+                lineY += 10;
+            }
+            y += panelHeight + 4;
+            if (y > graphics.guiHeight() / 2) break;
         }
     }
 

@@ -268,6 +268,33 @@ public final class VBVWorldMap {
         if (exploredSet(world, false).contains(key)) worldMapDirty = true;
     }
 
+    /**
+     * Adds a chunk that came from somewhere other than walking there: an imported mod's server bridge can send the
+     * whole world, and the player then sees it on the map without exploring it. The chunk is recorded as explored and
+     * drawn like any other, and saved with the world the next time the map batches a save.
+     *
+     * @param colours 256 colours (0xFFRRGGBB, row by row) for the chunk's 16x16 columns
+     */
+    public static void ingestChunk(String world, int chunkX, int chunkZ, int[] colours) {
+        if (world == null || colours == null || colours.length != TERRAIN_SAMPLES) return;
+        loadWorld(world);
+        long key = pack(chunkX, chunkZ);
+        TERRAIN.computeIfAbsent(world, ignored -> new HashMap<>()).put(key, colours);
+        exploredSet(world, true).add(key);
+        SERIALIZED.remove(world);
+        dataVersion++;
+        worldMapDirty = true;
+    }
+
+    /** Saves the chunks a server just added once per batch, instead of rewriting the world for every chunk. */
+    public static void flushIngested() {
+        if (worldMapDirty && !lastWorld.isEmpty()) {
+            saveWorld(lastWorld);
+            worldMapDirty = storageWriteFailed;
+            worldMapSaveTicks = 0;
+        }
+    }
+
     public static int terrainSide() { return TERRAIN_SIDE; }
     public static int terrainSampleCount() { return TERRAIN_SAMPLES; }
 

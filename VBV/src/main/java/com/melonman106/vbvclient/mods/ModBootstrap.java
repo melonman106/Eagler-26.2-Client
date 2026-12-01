@@ -15,6 +15,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -27,8 +28,8 @@ import net.minecraft.world.item.component.Consumables;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.component.Weapon;
 
-/**
- * Registers the content of imported mods. It is called from {@code BuiltInRegistries.bootStrap()} after the game's own
+    /**
+     * Registers the content of imported mods. It is called from {@code BuiltInRegistries.bootStrap()} after the game's own
  * registries are filled and before they freeze, which is the same moment Fabric lets a mod register content.
  *
  * <p>The page decides which mods load (and publishes that), the integrated-server worker loads exactly the same
@@ -52,6 +53,8 @@ public final class ModBootstrap {
     private static final Map<String, Report> REPORTS = new LinkedHashMap<>();
     private static final List<String> MESSAGES = new ArrayList<>();
     private static final Set<String> COMMANDS_ALLOWED = new HashSet<>();
+    /** Every loaded mod's tags (and the tags they publish to other mods), built once at start-up. */
+    private static ModTags.Index tags = ModTags.emptyIndex();
     private static boolean guardTripped;
     private static String sessionSafeReason;
 
@@ -77,6 +80,11 @@ public final class ModBootstrap {
     /** Notes for the Mods screen (safe mode, items left out, storage trouble). */
     public static synchronized List<String> messages() {
         return Collections.unmodifiableList(new ArrayList<>(MESSAGES));
+    }
+
+    /** The tags of every loaded mod, used wherever the mod system matches an item, block or entity by {@code #tag}. */
+    public static synchronized ModTags.Index tags() {
+        return tags;
     }
 
     /** True when the player had allowed this loaded mod's commands when the game started (the switch is read once, at start-up). */
@@ -151,6 +159,9 @@ public final class ModBootstrap {
         }
 
         COMMANDS_ALLOWED.addAll(applied.commandsAllowed());
+        // Tags and interop values are read before anything is registered, so a rule or an item can use them at once.
+        tags = ModTags.build(applied.mods());
+        ModInteropRuntime.load(applied.mods());
         // Effects, potions, blocks and crops first: an item's potion component and a crop's drops need them.
         ModContentBootstrap.registerAll(applied.mods());
         for (ModPackage pkg : applied.mods()) {
@@ -237,10 +248,57 @@ public final class ModBootstrap {
             properties.component(DataComponents.WEAPON, new Weapon(1));
         }
 
-        Item item = projectile != null
-            ? new ModProjectileItem(properties.setId(key), projectile)
-            : new Item(properties.setId(key));
+        if (def.armor() != null) armor(properties, def, key, modId);
+
+        Item item;
+        if (def.tool() != null) item = new ModToolItem(properties.setId(key), def.tool());
+        else if (projectile != null) item = new ModProjectileItem(properties.setId(key), projectile);
+        else item = new Item(properties.setId(key));
         Registry.register(BuiltInRegistries.ITEM, key, item);
         ModItemGroups.add(def.creativeTabs(), item);
+    }
+
+    /** Gives an armor piece its slot, armor points, toughness and equip sound. */
+    private static void armor(Item.Properties properties, ModItems.ItemDef def, ResourceKey<Item> key, String modId) {
+        ModArmor.Def armor = def.armor();
+        EquipmentSlot slot;
+        switch (armor.slot()) {
+            case "helmet": slot = EquipmentSlot.HEAD; break;
+            case "leggings": slot = EquipmentSlot.LEGS; break;
+            case "boots": slot = EquipmentSlot.FEET; break;
+            default: slot = EquipmentSlot.CHEST; break;
+        }
+        net.minecraft.world.item.component.ItemAttributeModifiers.Builder attributes =
+            net.minecraft.world.item.component.ItemAttributeModifiers.builder()
+                .add(Attributes.ARMOR, new AttributeModifier(Identifier.fromNamespaceAndPath(modId, def.id() + "_armor"),
+                    armor.defense(), AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.bySlot(slot));
+        if (armor.toughness() > 0) {
+            attributes.add(Attributes.ARMOR_TOUGHNESS, new AttributeModifier(Identifier.fromNamespaceAndPath(modId, def.id() + "_toughness"),
+                armor.toughness(), AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.bySlot(slot));
+        }
+        if (armor.knockbackResistance() > 0) {
+            attributes.add(Attributes.KNOCKBACK_RESISTANCE,
+                new AttributeModifier(Identifier.fromNamespaceAndPath(modId, def.id() + "_knockback"),
+                    armor.knockbackResistance(), AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.bySlot(slot));
+        }
+        properties.attributes(attributes.build());
+        properties.component(DataComponents.EQUIPPABLE, net.minecraft.world.item.equipment.Equippable.builder(slot)
+            .setEquipSound(equipSound(armor.equipSound()))
+            .setAsset(ResourceKey.create(net.minecraft.world.item.equipment.EquipmentAssets.ROOT_ID,
+                Identifier.fromNamespaceAndPath(modId, armor.texture())))
+            .build());
+    }
+
+    private static Holder<net.minecraft.sounds.SoundEvent> equipSound(String name) {
+        if (name == null) return net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_IRON;
+        switch (name) {
+            case "leather": return net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_LEATHER;
+            case "chain": return net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_CHAIN;
+            case "gold": return net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_GOLD;
+            case "diamond": return net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_DIAMOND;
+            case "netherite": return net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_NETHERITE;
+            case "turtle": return net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_TURTLE;
+            default: return net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_IRON;
+        }
     }
 }

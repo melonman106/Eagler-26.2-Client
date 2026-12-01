@@ -35,7 +35,8 @@ public final class ModItems {
     private static final Pattern ITEM_ID = Pattern.compile("[a-z0-9_]{1,64}");
     private static final Pattern LOCATION = Pattern.compile("(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+");
     private static final Set<String> KNOWN = Set.of("id", "name", "texture", "model", "stack_size", "durability", "attack_damage",
-        "attack_speed", "rarity", "repair_with", "enchantability", "fire_resistant", "glint", "food", "potion", "creative_tab", "tags");
+        "attack_speed", "rarity", "repair_with", "enchantability", "fire_resistant", "glint", "food", "potion", "creative_tab",
+        "tags", "tool", "armor");
 
     /** Food values, as in Fabric's food settings. */
     public record Food(int nutrition, float saturation, boolean alwaysEdible) {}
@@ -46,8 +47,12 @@ public final class ModItems {
      */
     public record ItemDef(String id, String name, String texture, String model, int stackSize, int durability,
                           Double attackDamage, Double attackSpeed, String rarity, String repairWith, int enchantability,
-                          boolean fireResistant, boolean glint, Food food, String potion, List<String> creativeTabs, List<String> tags) {
+                          boolean fireResistant, boolean glint, Food food, String potion, List<String> creativeTabs,
+                          List<String> tags, ModTools.Def tool, ModArmor.Def armor) {
         public String descriptionKey(String modId) { return "item." + modId + "." + id; }
+
+        /** True for a tool or armor piece, which the game registers with their own behaviour. */
+        public boolean hasBehaviour() { return tool != null || armor != null; }
     }
 
     /** The result of reading items.json. {@code items} holds every item that was valid; the mod is rejected when {@code problems} is not empty. */
@@ -159,6 +164,38 @@ public final class ModItems {
                 }
             }
 
+            ModTools.Def tool = null;
+            if (object.has("tool")) {
+                if (!object.get("tool").isJsonObject()) {
+                    problems.add(where + ": tool must be an object such as {\"type\": \"pickaxe\", \"tier\": \"iron\"}.");
+                } else {
+                    tool = ModTools.parse(modId, object.getAsJsonObject("tool"), where, problems, warnings);
+                    if (tool != null && durability == 0) {
+                        problems.add(where + ": a tool needs \"durability\" (how many blocks it lasts).");
+                    }
+                    if (tool != null && (food != null || potion != null)) {
+                        problems.add(where + ": an item cannot be a tool and also food or a potion.");
+                    }
+                }
+            }
+            ModArmor.Def armor = null;
+            if (object.has("armor")) {
+                if (!object.get("armor").isJsonObject()) {
+                    problems.add(where + ": armor must be an object such as {\"slot\": \"chestplate\", \"defense\": 8}.");
+                } else {
+                    armor = ModArmor.parse(modId, object.getAsJsonObject("armor"), where, problems, warnings);
+                    if (armor != null && durability == 0) {
+                        problems.add(where + ": an armor piece needs \"durability\" (how much damage it takes).");
+                    }
+                    if (armor != null && (food != null || potion != null)) {
+                        problems.add(where + ": an item cannot be armor and also food or a potion.");
+                    }
+                }
+            }
+            if (tool != null && armor != null) {
+                problems.add(where + ": an item cannot be both a tool and armor.");
+            }
+
             List<String> tabs = tabs(object.get("creative_tab"), where, attackDamage != null, durability > 0, food != null, problems);
             List<String> tags = new ArrayList<>();
             if (object.has("tags")) {
@@ -179,7 +216,7 @@ public final class ModItems {
 
             if (problems.size() == before) {
                 items.add(new ItemDef(id, name, texture, model, stack, durability, attackDamage, attackSpeed, rarity, repairWith,
-                    enchantability, fire, glint, food, potion, tabs, tags));
+                    enchantability, fire, glint, food, potion, tabs, tags, tool, armor));
             }
         }
         return new Result(items, problems, warnings);

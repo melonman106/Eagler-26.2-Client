@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "description": "An ember wand and a handful of event rules: sparks, sounds, a free coal now and then, a welcome message. Shows events.json with no code.",
   "authors": ["VBV examples"],
-  "provides": ["item", "event"],
+  "provides": ["item", "event", "interop"],
   "survival": true,
   "multiplayer": false,
   "command_level": 2,

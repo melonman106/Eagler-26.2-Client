@@ -18,7 +18,7 @@ if [ -z "$gson" ] || [ ! -f "$gson" ]; then
   exit 2
 fi
 
-PURE=(ModVersion FabricFaker CommandGuard ModEvents EventDispatcher ModManifest ModContent ModItems ModPackage ModAssets ModModels ModProjectiles ModFiles ModStore ModView ModFolderSource ModFolderSync ModServers ModsList RequiredMods)
+PURE=(ModVersion FabricFaker CommandGuard ModEvents EventDispatcher ModManifest ModContent ModItems ModPackage ModAssets ModModels ModProjectiles ModFiles ModStore ModView ModFolderSource ModFolderSync ModServers ModsList RequiredMods ModTools ModArmor ModTags ModLoot ModSpawns ModRender ModInterop ModMapData ModServerMessages)
 files=()
 for name in "${PURE[@]}"; do files+=("$src/$name.java"); done
 for extra in "$here"/com/melonman106/vbvclient/mods/*.java; do files+=("$extra"); done
@@ -28,7 +28,7 @@ if command -v python3 >/dev/null 2>&1; then
   examples="$out/examples"
   python3 "$here/../examples/build_example_mods.py" "$examples" >/dev/null
 fi
-# The Slime Mod check is optional: it only runs while the repository still has an artifacts/ folder with the built mod.
+# The built-example checks are optional: they only run while artifacts/ has the built mods.
 slime=()
 if [ -d "$here/../../artifacts/slime_mod" ]; then
   slime=("-Dvbv.slime=$here/../../artifacts")

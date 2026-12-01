@@ -67,6 +67,29 @@ EDITS = [
         "      // VBV_MODS_EVENTS_HOOK: player-tick\n"
         f"      {HOOKS}.playerTick(this);\n",
     ),
+    (
+        "net/minecraft/world/entity/LivingEntity.java",
+        "bonus-damage",
+        "// VBV_MODS_EVENTS_HOOK: bonus-damage",
+        "   public CombatTracker getCombatTracker() {\n",
+        "   // VBV_MODS_EVENTS_HOOK: bonus-damage\n"
+        "   /** Adds damage from an event rule after the hit that raised it, without the same-tick invulnerability check. */\n"
+        "   public void vbvApplyBonusDamage(final DamageSource source, final float amount) {\n"
+        "      float dmg = this.getDamageAfterArmorAbsorb(source, amount);\n"
+        "      dmg = this.getDamageAfterMagicAbsorb(source, dmg);\n"
+        "      float original = dmg;\n"
+        "      dmg = Math.max(dmg - this.getAbsorptionAmount(), 0.0F);\n"
+        "      this.setAbsorptionAmount(this.getAbsorptionAmount() - (original - dmg));\n"
+        "      if (dmg != 0.0F) {\n"
+        "         this.getCombatTracker().recordDamage(source, dmg);\n"
+        "         this.setHealth(this.getHealth() - dmg);\n"
+        "         this.setAbsorptionAmount(this.getAbsorptionAmount() - dmg);\n"
+        "         this.gameEvent(GameEvent.ENTITY_DAMAGE);\n"
+        "      }\n"
+        "   }\n"
+        "\n"
+        "   public CombatTracker getCombatTracker() {\n",
+    ),
     # --- blocks ----------------------------------------------------------------------------------------------
     (
         "net/minecraft/server/level/ServerPlayerGameMode.java",
@@ -141,7 +164,7 @@ EDITS = [
         "            this.gameEvent(GameEvent.ENTITY_DAMAGE);\n",
         "            this.gameEvent(GameEvent.ENTITY_DAMAGE);\n"
         "            // VBV_MODS_EVENTS_HOOK: mob-hurt\n"
-        f"            {HOOKS}.mobHurt(this, source);\n",
+        f"            {HOOKS}.mobHurt(this, source, dmg);\n",
     ),
     (
         "net/minecraft/world/entity/LivingEntity.java",

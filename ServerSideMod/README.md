@@ -19,6 +19,27 @@ A client that is not VBV never sends the list and never shows the screen; with `
 it joins, once `modsListTimeoutSeconds` passes without a list (give it a message that says the client is required).
 Nothing is ever downloaded or installed by the server.
 
+## Driving an imported client mod (`vbvclient:mod_data`)
+
+The same jar can send the server-to-mod messages documented in `docs/importable-mods.md`: a HUD panel, a chat or
+action-bar line, an interop channel, a map palette, map chunks, or a clear. The client applies one only when that mod is
+loaded, allowed on this server by the player's rule, and opted in with `info.json` `"server"`; nothing can run a
+command, place a block or hand out an item.
+
+```java
+import com.melonman106.vbv.serverside.VBVModData;
+
+VBVModData.hud(player, "quest_board", "QUEST", List.of("Bring 3 rubies", "Talk to the smith"));
+VBVModData.channel(player, "quest_board", "boss_phase", "2");
+VBVModData.clear(player, "quest_board");
+```
+
+`VBVModData` has `hud`, `message`, `channel`, `palette`, `chunks` and `clear`; each returns false when the input is invalid
+or the packet cannot be sent. A client that does not know the channel discards it on arrival. `VBVModData.send(player,
+json)` sends a message a plugin built ahead of time, `ModDataMessage` has the same checked JSON builders without
+networking, and `ModDataPayload` is the packet for a plugin that owns its own sending. The builders are checked by
+`test/run-protocol-tests.sh`.
+
 ## Requirements
 
 - A **Fabric 26.2 server** (Minecraft 26.2 is non-obfuscated, so there are no Yarn mappings to pick).

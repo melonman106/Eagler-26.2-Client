@@ -107,6 +107,60 @@ public final class ModStore {
         return saveState(state);
     }
 
+    // ---- interop values ----
+
+    /**
+     * The numbers imported mods published and changed while playing, from {@code state.json} under
+     * {@code "interop": {"n": {...}}}. A damaged entry is simply left out.
+     */
+    public Map<String, Double> interopNumbers() {
+        Map<String, Double> out = new java.util.LinkedHashMap<>();
+        JsonElement all = state().get("interop");
+        if (all == null || !all.isJsonObject()) return out;
+        JsonElement numbers = all.getAsJsonObject().get("n");
+        if (numbers == null || !numbers.isJsonObject()) return out;
+        for (Map.Entry<String, JsonElement> entry : numbers.getAsJsonObject().entrySet()) {
+            if (entry.getValue().isJsonPrimitive() && entry.getValue().getAsJsonPrimitive().isNumber()) {
+                out.put(entry.getKey(), entry.getValue().getAsDouble());
+            }
+        }
+        return out;
+    }
+
+    /** The text values imported mods published, from {@code state.json} under {@code "interop": {"t": {...}}}. */
+    public Map<String, String> interopText() {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        JsonElement all = state().get("interop");
+        if (all == null || !all.isJsonObject()) return out;
+        JsonElement texts = all.getAsJsonObject().get("t");
+        if (texts == null || !texts.isJsonObject()) return out;
+        for (Map.Entry<String, JsonElement> entry : texts.getAsJsonObject().entrySet()) {
+            if (entry.getValue().isJsonPrimitive() && entry.getValue().getAsJsonPrimitive().isString()) {
+                out.put(entry.getKey(), entry.getValue().getAsString());
+            }
+        }
+        return out;
+    }
+
+    /** Stores the numbers mods changed. Text values are left as they were. Never throws into a tick. */
+    public boolean saveInterop(Map<String, Double> numbers) {
+        try {
+            JsonObject state = state();
+            JsonElement all = state.get("interop");
+            JsonObject interop = all != null && all.isJsonObject() ? all.getAsJsonObject() : new JsonObject();
+            JsonObject stored = new JsonObject();
+            for (Map.Entry<String, Double> entry : numbers.entrySet()) {
+                if (entry.getValue() == null || entry.getValue().isNaN()) continue;
+                stored.addProperty(entry.getKey(), entry.getValue());
+            }
+            interop.add("n", stored);
+            state.add("interop", interop);
+            return saveState(state);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     // ---- boot guard ----
 
     /**

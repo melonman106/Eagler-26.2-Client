@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 """Wire the importable mods' networking into the generated Eagler 26.2 sources.
 
-Six small additions:
+Nine small additions:
 
 * ServerboundCustomPayloadPacket: the client may send the custom payload "vbvclient:mods" (ModsListPayload). Without
   this entry the packet could not be written at all.
 * ClientHandshakePacketListenerImpl, both places that send the client brand while joining (the normal login and the
   EaglerX login): one call to ModsListSender.send right after the brand. This copy is sent in the configuration
   phase, early enough for a server that reads configuration payloads; it skips LAN worlds, Realms and ?safe sessions.
-* ClientboundCustomPayloadPacket (gameplay): the client may receive "vbvclient:required_mods" (RequiredModsPayload).
-  Unknown payload ids are already discarded, so this only adds the type the client understands.
-* ClientCommonPacketListenerImpl: one branch that hands a RequiredModsPayload to RequiredModsHandler instead of
-  treating it as an unknown payload.
+* ClientboundCustomPayloadPacket (gameplay), twice: the client may receive "vbvclient:required_mods"
+  (RequiredModsPayload) and "vbvclient:mod_data" (ModServerPayload, the server-to-mod bridge). Unknown payload ids are
+  already discarded, so these only add the types the client understands.
+* ClientCommonPacketListenerImpl, twice: one branch that hands a RequiredModsPayload to RequiredModsHandler instead of
+  treating it as an unknown payload, and one that hands a ModServerPayload to ModServerHandler.
 * ClientPacketListener.handleLogin: one call to ModsListSender.send when the play phase starts. This is the copy a
-  normal play-phase server / plugin can read; the configuration copy above is not seen by one.
+  normal play-phase server / plugin can read; the configuration copy above is not seen by one. The same place clears
+  what a previous server pushed on vbvclient:mod_data (ModServerHandler.reset), so a HUD panel or map palette cannot
+  leak from one world into the next.
 
 The client brand and everything else in the handshake stay exactly as they were. Each edit has its own exact marker,
 so a re-run never applies one twice. Fail closed: every anchor must match exactly once, and nothing is written unless
@@ -66,6 +69,15 @@ EDITS = [
         f"               new CustomPacketPayload.TypeAndCodec<>({MODS}.RequiredModsPayload.TYPE, {MODS}.RequiredModsPayload.STREAM_CODEC)\n",
     ),
     (
+        "net/minecraft/network/protocol/common/ClientboundCustomPayloadPacket.java",
+        "mod-data-codec",
+        "// VBV_MODS_NET_HOOK: mod-data-codec",
+        f"               new CustomPacketPayload.TypeAndCodec<>({MODS}.RequiredModsPayload.TYPE, {MODS}.RequiredModsPayload.STREAM_CODEC)\n",
+        f"               new CustomPacketPayload.TypeAndCodec<>({MODS}.RequiredModsPayload.TYPE, {MODS}.RequiredModsPayload.STREAM_CODEC),\n"
+        "               // VBV_MODS_NET_HOOK: mod-data-codec\n"
+        f"               new CustomPacketPayload.TypeAndCodec<>({MODS}.ModServerPayload.TYPE, {MODS}.ModServerPayload.STREAM_CODEC)\n",
+    ),
+    (
         "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java",
         "required-mods-handler",
         "// VBV_MODS_NET_HOOK: required-mods-handler",
@@ -84,6 +96,18 @@ EDITS = [
         "         }\n",
     ),
     (
+        "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java",
+        "mod-data-handler",
+        "// VBV_MODS_NET_HOOK: mod-data-handler",
+        f"            {MODS}.RequiredModsHandler.receive(requiredMods);\n"
+        "         } else {\n",
+        f"            {MODS}.RequiredModsHandler.receive(requiredMods);\n"
+        f"         }} else if (payload instanceof {MODS}.ModServerPayload modData) {{\n"
+        "            // VBV_MODS_NET_HOOK: mod-data-handler\n"
+        f"            {MODS}.ModServerHandler.receive(modData);\n"
+        "         } else {\n",
+    ),
+    (
         "net/minecraft/client/multiplayer/ClientPacketListener.java",
         "play-login",
         "// VBV_MODS_NET_HOOK: play-login",
@@ -93,6 +117,17 @@ EDITS = [
         "      PacketUtils.ensureRunningOnSameThread(packet, this, this.minecraft.packetProcessor());\n"
         "      // VBV_MODS_NET_HOOK: play-login\n"
         f"      {MODS}.ModsListSender.send(this.connection, this.serverData);\n",
+    ),
+    (
+        "net/minecraft/client/multiplayer/ClientPacketListener.java",
+        "reset-server-push",
+        "// VBV_MODS_NET_HOOK: reset-server-push",
+        "      // VBV_MODS_NET_HOOK: play-login\n"
+        f"      {MODS}.ModsListSender.send(this.connection, this.serverData);\n",
+        "      // VBV_MODS_NET_HOOK: play-login\n"
+        f"      {MODS}.ModsListSender.send(this.connection, this.serverData);\n"
+        "      // VBV_MODS_NET_HOOK: reset-server-push\n"
+        f"      {MODS}.ModServerHandler.reset();\n",
     ),
 ]
 

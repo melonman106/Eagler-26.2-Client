@@ -1,0 +1,7 @@
+{
+  "items": {
+    "gems": ["ruby", "ruby_apple"],
+    "gear": ["ruby_sword", "ruby_pickaxe", "ruby_chestplate"],
+    "tools": ["ruby_sword", "ruby_pickaxe"]
+  }
+}

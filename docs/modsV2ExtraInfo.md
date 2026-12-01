@@ -364,7 +364,7 @@ builds; the rest becomes separate pull requests, smallest and safest first.
   are raised for players only. `block_use` is also raised when the block took the item the player held.
   `item_use_on_block` is raised when the item itself handled the click.
 * There are no inline `events` on items and blocks yet; `events.json` is the only way to attach rules.
-* The game hooks are 18 one- or two-line additions in `VBV/patch/patch_mods_events_hooks.py`, each placed after the game's
+* The game hooks are 19 one- or two-line additions in `VBV/patch/patch_mods_events_hooks.py`, each placed after the game's
   own action. With no loaded mod listening, each costs one array lookup.
 
 ## As built in part 2 (Mods folder)
@@ -426,3 +426,46 @@ tests are part of the plain-JVM suite); `ServerModDownload` is the TeaVM `fetch`
 content can be required: a data mod cannot add items to a server's registry, so the useful case is textures, models,
 sounds and HUD art for vanilla items. Like the mods list, it needs a server plugin that sends the message; a vanilla
 server ignores the channel. This client cannot make an unrelated server accept modded content.
+
+## As built in part 4 (tools, armor, tags, interop, server bridge)
+
+* **Tools** (`ModTools`, `items.json` `"tool"`): `type` (pickaxe, axe, shovel, hoe, shears, sword), `tier`, `speed`,
+  `correct_for` (ids or `#tags`, default the vanilla `mineable/<type>` tag) and `damage_per_block`. `ModToolItem`
+  implements the game's `getDestroySpeed`, `isCorrectToolForDrops` and `mineBlock`; the tier becomes the harvest level
+  the `needs_*_tool` tags compare against. `ModBootstrap` registers one for every item that has the object.
+* **Armor** (`ModArmor`, `items.json` `"armor"`): slot, armor points (iron defaults per slot), toughness, knockback
+  resistance, equipment-asset name and equip sound. `ModBootstrap` attaches the attributes and the `Equippable`
+  component; the piece's body model comes from the mod's own equipment asset, so a mod that ships none still protects
+  but has no model of its own.
+* **Tags** (`ModTags`): `tags.json` groups items, blocks and entities; the index is built once at start-up
+  (`ModBootstrap.tags()`) and used for event targets, `if.holding`/`block_below`/`entity_type` and interop
+  `#vbvinterop:` groups. The loot and spawns parsers read tags too, but those files are not applied in this version.
+  Tags stay inside the mod system; they are not written into the game's data pack.
+* **Interop** (`ModInterop`, `ModInteropRuntime`, `ModInterop.Values`): `provide.tags` adds to `#vbvinterop:<name>`,
+  `provide.values` publishes `<mod>:<key>` (numbers, text, flags), `listen`/`send` are sugar that compiles into ordinary
+  event bindings on the new `interop_message` event (indices shifted by 1000), so conditions, cooldowns and the budget
+  apply. A mod may only write its own values (`self:` is shorthand); values persist in `state.json` `"interop"`.
+* **Events**: the new event `interop_message`; conditions `light_max`, `block_below`, `offhand`, `in_water`, `on_ground`,
+  `entity_type`, `has_effect` and `value` (`at_least`, `at_most`, `equals`, `is_true`); actions `heal`, `feed`,
+  `clear_effects`, `ignite`, `xp`, `title`, `cooldown`, `set_value`, `add_value` and `interop`. `{value}` is filled in
+  messages, titles and commands with the value a channel carried.
+* **Server bridge** (`ModServerMessages`, `ModMapData`, `ModServerPayload`, `ModServerHandler`, `ModServerHud`,
+  `ModClientRuntime`): one channel, `vbvclient:mod_data` (format 1), with the kinds `hud`, `message`, `channel`,
+  `palette`, `chunks` and `clear`. A mod opts in with `info.json` `"server": ["hud", "map", "channel"]` (`map` covers the
+  palette, the chunk batches and clearing the map). A message can never run a command, place a block or hand out an
+  item. Server channels run through a client-side dispatcher, so a listener's `if`, cooldown and `{value}` still apply;
+  only client-safe actions run, everything else is logged once. Map chunks are fed into the existing explored map
+  (`VBVWorldMap.ingestChunk`), so the world map is one consumer of the bridge, not a separate feature.
+* **Networking**: `VBV/patch/patch_mods_net_hooks.py` now writes nine exact-once hooks: the mods list (configuration
+  and play login), required mods, the `vbvclient:mod_data` payload type and handler branch, and clearing a previous
+  server's HUD/map when the next world starts. The server half is in `ServerSideMod`: `ModDataPayload` (the packet),
+  `ModDataMessage` (checked JSON builders) and `VBVModData` (send helpers).
+* **Read now, applied later:** `loot.json`, `spawns.json` and `render.json` are parsed, validated and reported on the
+  details page (with a warning line), but nothing hooks the loot tables, the mob spawner or the renderer yet. Mobs,
+  world generation and scripts are still not started.
+* **Examples:** `ruby_tools` now has a pickaxe, a chestplate, item tags and interop values, and talks to `ember_demo`
+  over two channels; the new `quest_board` shows the server bridge with no items and no code.
+* **Tests:** the new `ModFeatureTests` (plain JVM) covers every parser, the `{value}` fill and the new actions;
+  `ExampleTests` imports all four example zips, and the game-side classes compile against the 26.2 classes (except the
+  three members `patch_mods_events_hooks.py` adds to the game at build time). No browser or game was available here, so
+  in-game behaviour is not verified; the GitHub workflow that compiles the HTML is the real test.

@@ -146,6 +146,37 @@ public final class ModView {
         if (!pkg.projectiles.isEmpty()) {
             out.add(new Line("Throwable items: " + pkg.projectiles.size() + ".", Tone.NORMAL));
         }
+        int tools = 0;
+        int armor = 0;
+        for (ModItems.ItemDef item : pkg.items) {
+            if (item.tool() != null) tools++;
+            if (item.armor() != null) armor++;
+        }
+        if (tools > 0) out.add(new Line("Tools: " + tools + " (they mine and wear out like the game's own).", Tone.NORMAL));
+        if (armor > 0) out.add(new Line("Armor pieces: " + armor + " (slot, armor points and toughness).", Tone.NORMAL));
+        if (pkg.tags != null && !pkg.tags.isEmpty()) {
+            out.add(new Line("Tags: " + pkg.tags.count() + " groups such as #" + pkg.manifest.id + ":gems.", Tone.NORMAL));
+        }
+        if (pkg.interop != null) {
+            if (!pkg.interop.values().isEmpty()) {
+                out.add(new Line("Shared values: " + pkg.interop.values().size() + " (other mods can read and change them).", Tone.NORMAL));
+            }
+            if (!pkg.interop.contributions().isEmpty()) {
+                out.add(new Line("Adds " + pkg.interop.contributions().size() + " item(s) to #vbvinterop groups.", Tone.NORMAL));
+            }
+            if (!pkg.interop.bindings().isEmpty()) {
+                out.add(new Line("Cross-mod channels: " + pkg.interop.bindings().size() + " listener/sender rule(s).", Tone.NORMAL));
+            }
+        }
+        if (!pkg.manifest.serverKinds.isEmpty()) {
+            out.add(new Line("Accepts server messages: " + String.join(", ", pkg.manifest.serverKinds)
+                + " (a server plugin can drive this mod on vbvclient:mod_data).", Tone.NORMAL));
+        }
+        if (!pkg.loot.isEmpty()) out.add(new Line("Loot pools: " + pkg.loot.size() + " (read; not added to the game yet).", Tone.WARN));
+        if (!pkg.spawns.isEmpty()) out.add(new Line("Spawn rules: " + pkg.spawns.size() + " (read; not applied yet).", Tone.WARN));
+        if (pkg.render != null && !pkg.render.isEmpty()) {
+            out.add(new Line("Sky, fog and tint colours: read; not applied yet.", Tone.WARN));
+        }
         if (pkg.content != null && !pkg.content.buttons.isEmpty()) {
             out.add(new Line("On-screen buttons: " + pkg.content.buttons.size()
                 + " (open the overlay with the Mod buttons key).", Tone.NORMAL));

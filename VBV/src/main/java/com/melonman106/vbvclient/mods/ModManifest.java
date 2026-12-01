@@ -22,8 +22,11 @@ import java.util.regex.Pattern;
 public final class ModManifest {
     public static final int SCHEMA = 1;
     public static final Pattern ID = Pattern.compile("[a-z][a-z0-9_-]{1,63}");
-    /** Kinds of content a mod can declare. Items, blocks, effects, potions, crops, HUDs, recipes and events are loaded. */
-    public static final List<String> KINDS = List.of("item", "block", "entity", "effect", "potion", "crop", "hud", "recipe", "event", "model", "projectile", "button");
+    /** Kinds of content a mod can declare. */
+    public static final List<String> KINDS = List.of("item", "block", "entity", "effect", "potion", "crop", "hud", "recipe",
+        "event", "model", "projectile", "button", "tool", "armor", "tag", "loot", "spawn", "render", "interop", "server");
+    /** The kinds of message a server may send to this mod on {@code vbvclient:mod_data}. */
+    public static final List<String> SERVER_KINDS = List.of("hud", "message", "channel", "map");
 
     public enum Format { VBV, FABRIC }
 
@@ -46,11 +49,18 @@ public final class ModManifest {
     public final boolean hasJavaCode;
     /** The permission level the mod asks for its commands (0-2, never more), or -1 when info.json does not say. */
     public final int commandLevel;
+    /**
+     * The server messages this mod accepts on {@code vbvclient:mod_data} ({@code hud}, {@code message}, {@code channel},
+     * {@code map}). Empty means it accepts none, so a server cannot push anything into it. {@code map} covers the palette,
+     * the chunk batches and the clear message.
+     */
+    public final List<String> serverKinds;
 
     private ModManifest(Format format, String id, String name, String version, String description, List<String> authors,
                         boolean survival, boolean multiplayer, String environment, List<FabricFaker.Dependency> dependencies,
-                        List<String> declaredKinds, String icon, boolean hasJavaCode, int commandLevel) {
+                        List<String> declaredKinds, String icon, boolean hasJavaCode, int commandLevel, List<String> serverKinds) {
         this.commandLevel = commandLevel;
+        this.serverKinds = Collections.unmodifiableList(serverKinds);
         this.format = format;
         this.id = id;
         this.name = name;
@@ -168,6 +178,23 @@ public final class ModManifest {
         dependencies(root.get("conflicts"), FabricFaker.Kind.CONFLICTS, "conflicts", file, dependencies, problems);
         dependencies(root.get("breaks"), FabricFaker.Kind.BREAKS, "breaks", file, dependencies, problems);
 
+        List<String> serverKinds = new ArrayList<>();
+        if (root.has("server")) {
+            JsonElement server = root.get("server");
+            if (!server.isJsonArray()) {
+                problems.add(file + ": \"server\" must be a list such as [\"hud\", \"channel\"] (what a server may send to this mod).");
+            } else {
+                for (JsonElement entry : server.getAsJsonArray()) {
+                    String kind = entry.isJsonPrimitive() ? entry.getAsString().toLowerCase(Locale.ROOT) : "";
+                    if (!SERVER_KINDS.contains(kind)) {
+                        problems.add(file + ": unknown server message kind " + entry + ". Use: " + String.join(", ", SERVER_KINDS) + ".");
+                    } else if (!serverKinds.contains(kind)) {
+                        serverKinds.add(kind);
+                    }
+                }
+            }
+        }
+
         String icon = icon(root.get("icon"));
         if (icon == null && format == Format.VBV) icon = "pack.png";
 
@@ -181,7 +208,7 @@ public final class ModManifest {
 
         if (!problems.isEmpty()) return new Result(null, problems, warnings);
         ModManifest manifest = new ModManifest(format, id, name, version, description, authors, survival, multiplayer,
-            environment, dependencies, kinds, icon, hasJavaCode, commandLevel);
+            environment, dependencies, kinds, icon, hasJavaCode, commandLevel, serverKinds);
         return new Result(manifest, problems, warnings);
     }
 

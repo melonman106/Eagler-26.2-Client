@@ -33,8 +33,8 @@ public final class ModEvents {
 
     private static final Pattern LOCATION = Pattern.compile("(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+");
 
-    /** What an event's {@code target} names. */
-    public enum Subject { ITEM, BLOCK, MOB, NONE }
+    /** What an event's {@code target} names. A channel is the target of {@code interop_message}. */
+    public enum Subject { ITEM, BLOCK, MOB, NONE, CHANNEL }
 
     public enum Event {
         ITEM_USE("item_use", Subject.ITEM), ITEM_USE_ON_BLOCK("item_use_on_block", Subject.ITEM),
@@ -45,8 +45,10 @@ public final class ModEvents {
         BLOCK_RANDOM_TICK("block_random_tick", Subject.BLOCK),
         MOB_SPAWN("mob_spawn", Subject.MOB), MOB_DEATH("mob_death", Subject.MOB), MOB_HURT("mob_hurt", Subject.MOB),
         MOB_ATTACK("mob_attack", Subject.MOB), MOB_TICK("mob_tick", Subject.MOB),
-        PROJECTILE_LAUNCH("projectile_launch", Subject.NONE),
-        PLAYER_JOIN("player_join", Subject.NONE);
+        PROJECTILE_LAUNCH("projectile_launch", Subject.NONE), PROJECTILE_HIT("projectile_hit", Subject.NONE),
+        PLAYER_JOIN("player_join", Subject.NONE),
+        /** Raised by another imported mod's interop channel, or by a server on {@code vbvclient:mod_data}. */
+        INTEROP_MESSAGE("interop_message", Subject.CHANNEL);
 
         public final String id;
         public final Subject subject;
@@ -72,20 +74,38 @@ public final class ModEvents {
         }
     }
 
-    /** All conditions in an {@code if} block must hold. A field left out is not checked. */
-    public record Condition(double chance, Boolean sneaking, List<String> dimensions, List<String> biomes, String time,
-                            String weather, Integer yMin, Integer yMax, String holding, double healthBelow) {
-        public static final Condition NONE = new Condition(1.0, null, List.of(), List.of(), null, null, null, null, null, -1);
+    /** A comparison against an interop value published by any mod ({@code ruby_tools:gem_power}). */
+    public record ValueTest(String key, Double atLeast, Double atMost, String equalsText, Boolean isTrue) {}
+
+    /**
+     * The conditions that need more than a number or an id. All of them are optional; a null (or empty list) is not
+     * checked. {@code extra.entityType} and {@code extra.blockBelow} hold ids or {@code #tag}s.
+     */
+    public record Extra(Integer lightMax, String blockBelow, Boolean offhand, Boolean inWater, Boolean onGround,
+                        List<String> entityType, String hasEffect, ValueTest value) {
+        public static final Extra NONE = new Extra(null, null, null, null, null, List.of(), null, null);
     }
 
-    public enum Kind { COMMAND, EFFECT, GIVE, MESSAGE, SOUND, PARTICLE, DAMAGE_ITEM, CONSUME_ITEM, VELOCITY }
+    /** All conditions in an {@code if} block must hold. A field left out is not checked. */
+    public record Condition(double chance, Boolean sneaking, List<String> dimensions, List<String> biomes, String time,
+                            String weather, Integer yMin, Integer yMax, String holding, double healthBelow, Extra extra) {
+        public static final Condition NONE = new Condition(1.0, null, List.of(), List.of(), null, null, null, null, null, -1,
+            Extra.NONE);
+    }
+
+    public enum Kind { COMMAND, EFFECT, GIVE, MESSAGE, SOUND, PARTICLE, DAMAGE_ITEM, CONSUME_ITEM, DAMAGE, VELOCITY,
+        HEAL, FEED, CLEAR_EFFECTS, IGNITE, XP, TITLE, COOLDOWN, SET_VALUE, ADD_VALUE, INTEROP }
 
     /**
      * One thing to do. Which fields mean what depends on {@code kind}: COMMAND {@code text}; EFFECT {@code id},
      * {@code duration}, {@code amplifier}, {@code to}; GIVE {@code id}, {@code amount}; MESSAGE {@code text},
      * {@code flag} (action bar); SOUND {@code id}, {@code volume}, {@code pitch}; PARTICLE {@code id}, {@code amount}
-     * (how many), {@code volume} (spread); DAMAGE_ITEM / CONSUME_ITEM {@code amount}; VELOCITY {@code volume}
-     * (the multiplier applied to the other party's motion).
+     * (how many), {@code volume} (spread); DAMAGE_ITEM / CONSUME_ITEM {@code amount}; DAMAGE {@code volume} (the damage)
+     * and {@code flag} (when true, a fraction of the triggering hit instead of a flat amount); HEAL {@code volume} (hearts)
+     * and {@code to}; FEED {@code amount}; CLEAR_EFFECTS {@code id} (or null for every effect) and {@code flag};
+     * IGNITE {@code amount} (seconds) and {@code to}; XP {@code amount}; TITLE {@code text} and {@code id} (subtitle);
+     * COOLDOWN {@code amount} (ticks); SET_VALUE / ADD_VALUE {@code id} (the key) and {@code volume};
+     * INTEROP {@code id} (the channel) and {@code text} (an optional value).
      */
     public record Action(Kind kind, String text, String id, int amount, int duration, int amplifier, float volume,
                          float pitch, boolean flag, String to) {}
@@ -97,6 +117,11 @@ public final class ModEvents {
     public record Binding(String modId, int index, Event event, String target, int cooldown, int interval,
                           Condition condition, List<Action> actions) {
         public boolean targetIsTag() { return target != null && target.startsWith("#"); }
+
+        /** The same rule with another index, used when interop rules are merged into the mod's event list. */
+        public Binding withIndex(int newIndex) {
+            return new Binding(modId, newIndex, event, target, cooldown, interval, condition, actions);
+        }
 
         public int commandCount() {
             int count = 0;
@@ -195,6 +220,13 @@ public final class ModEvents {
         String target = null;
         if (event.subject == Subject.NONE) {
             if (object.has("target")) warnings.add(where + ": this event has no target, so \"target\" is ignored.");
+        } else if (event.subject == Subject.CHANNEL) {
+            String channel = string(object, "target");
+            if (channel == null || !channel.trim().toLowerCase(java.util.Locale.ROOT).matches("[a-z0-9_./:-]{1,64}")) {
+                warnings.add(where + ": \"target\" must be the channel to listen to (1-64 characters: lowercase letters, digits, _ . - / :); the entry was dropped.");
+                return null;
+            }
+            target = channel.trim().toLowerCase(java.util.Locale.ROOT);
         } else {
             target = qualify(location(string(object, "target"), true), modId);
             if (target == null) {
@@ -257,7 +289,8 @@ public final class ModEvents {
             return null;
         }
         JsonObject object = element.getAsJsonObject();
-        Set<String> known = Set.of("chance", "sneaking", "dimension", "biome", "time", "weather", "y_min", "y_max", "holding", "health_below");
+        Set<String> known = Set.of("chance", "sneaking", "dimension", "biome", "time", "weather", "y_min", "y_max", "holding",
+            "health_below", "light_max", "block_below", "offhand", "in_water", "on_ground", "entity_type", "has_effect", "value");
         for (String key : object.keySet()) {
             if (!known.contains(key)) {
                 warnings.add(where + ": unknown condition \"" + key + "\"; the entry was dropped so it cannot fire more often than intended.");
@@ -307,7 +340,97 @@ public final class ModEvents {
             if (value == null) return bad(where, "health_below", "a fraction from 0 to 1", warnings);
             healthBelow = value;
         }
-        return new Condition(chance, sneaking, dimensions, biomes, time, weather, yMin, yMax, holding, healthBelow);
+        Integer lightMax = null;
+        if (object.has("light_max") && (lightMax = whole(object, "light_max", 0, 15)) == null) {
+            return bad(where, "light_max", "a whole number from 0 to 15", warnings);
+        }
+        String blockBelow = null;
+        if (object.has("block_below")) {
+            blockBelow = qualify(location(string(object, "block_below"), true), modId);
+            if (blockBelow == null) return bad(where, "block_below", "a block id or #tag", warnings);
+        }
+        Boolean offhand = null;
+        if (object.has("offhand")) {
+            JsonElement value = object.get("offhand");
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) return bad(where, "offhand", "true or false", warnings);
+            offhand = value.getAsBoolean();
+        }
+        Boolean inWater = null;
+        if (object.has("in_water")) {
+            JsonElement value = object.get("in_water");
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) return bad(where, "in_water", "true or false", warnings);
+            inWater = value.getAsBoolean();
+        }
+        Boolean onGround = null;
+        if (object.has("on_ground")) {
+            JsonElement value = object.get("on_ground");
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) return bad(where, "on_ground", "true or false", warnings);
+            onGround = value.getAsBoolean();
+        }
+        List<String> entityType = locations(object, "entity_type", true, "minecraft");
+        if (entityType == null) return bad(where, "entity_type", "an entity id, a #tag, or a list of them", warnings);
+        String hasEffect = null;
+        if (object.has("has_effect")) {
+            hasEffect = qualify(location(string(object, "has_effect"), false), modId);
+            if (hasEffect == null) return bad(where, "has_effect", "an effect id", warnings);
+        }
+        ValueTest valueTest = null;
+        if (object.has("value")) {
+            JsonElement valueElement = object.get("value");
+            if (!valueElement.isJsonObject()) return bad(where, "value", "an object such as {\"key\": \"ruby_tools:gem_power\", \"at_least\": 3}", warnings);
+            JsonObject test = valueElement.getAsJsonObject();
+            for (String key : test.keySet()) {
+                if (!Set.of("key", "at_least", "at_most", "equals", "is_true").contains(key)) {
+                    return bad(where, "value", "an object with key and one of at_least, at_most, equals, is_true", warnings);
+                }
+            }
+            String key = string(test, "key");
+            if (key == null) return bad(where, "value", "an object with a \"key\" such as ruby_tools:gem_power", warnings);
+            Double atLeast = test.has("at_least") ? number(test, "at_least", -1.0E6, 1.0E6) : null;
+            Double atMost = test.has("at_most") ? number(test, "at_most", -1.0E6, 1.0E6) : null;
+            if ((test.has("at_least") && atLeast == null) || (test.has("at_most") && atMost == null)) {
+                return bad(where, "value", "numbers from -1000000 to 1000000", warnings);
+            }
+            String equalsText = null;
+            Boolean isTrue = null;
+            if (test.has("equals")) {
+                JsonElement equals = test.get("equals");
+                if (equals.isJsonPrimitive() && equals.getAsJsonPrimitive().isString()) equalsText = equals.getAsString();
+                else if (equals.isJsonPrimitive() && equals.getAsJsonPrimitive().isBoolean()) isTrue = equals.getAsBoolean();
+                else return bad(where, "value", "text or true/false for \"equals\"", warnings);
+            }
+            if (test.has("is_true")) {
+                JsonElement flag = test.get("is_true");
+                if (!flag.isJsonPrimitive() || !flag.getAsJsonPrimitive().isBoolean()) return bad(where, "value", "true or false for \"is_true\"", warnings);
+                isTrue = flag.getAsBoolean();
+            }
+            if (atLeast == null && atMost == null && equalsText == null && isTrue == null) {
+                return bad(where, "value", "an object with one of at_least, at_most, equals, is_true", warnings);
+            }
+            String full = key.contains(":") ? key.trim().toLowerCase(java.util.Locale.ROOT) : modId + ":" + key.trim().toLowerCase(java.util.Locale.ROOT);
+            valueTest = new ValueTest(full, atLeast, atMost, equalsText, isTrue);
+        }
+        return new Condition(chance, sneaking, dimensions, biomes, time, weather, yMin, yMax, holding, healthBelow,
+            new Extra(lightMax, blockBelow, offhand, inWater, onGround, entityType, hasEffect, valueTest));
+    }
+
+    /** A value key a mod may write: {@code self:name} becomes {@code <mod>:name}; another mod's key is refused. */
+    private static String valueKey(String key, String modId, String where, List<String> warnings) {
+        if (key == null) {
+            warnings.add(where + ": the value key is required; the action was dropped.");
+            return null;
+        }
+        String id = key.trim().toLowerCase(java.util.Locale.ROOT);
+        if (id.startsWith(ModInterop.SELF + ":")) id = modId + ":" + id.substring(ModInterop.SELF.length() + 1);
+        if (!id.matches("[a-z0-9_.-]+:[a-z0-9_]{1,48}")) {
+            warnings.add(where + ": the value key must be self:name or " + modId + ":name; the action was dropped.");
+            return null;
+        }
+        if (!ModInterop.owns(modId, id)) {
+            warnings.add(where + ": a mod may only change its own values, not " + id + "; the action was dropped.");
+            return null;
+        }
+        return id;
     }
 
     private static Condition bad(String where, String key, String expected, List<String> warnings) {
@@ -336,7 +459,8 @@ public final class ModEvents {
     // ---- actions ----
 
     private static final List<String> ACTION_KEYS = List.of("command", "effect", "give", "message", "sound", "particle",
-        "damage_item", "consume_item", "velocity");
+        "damage", "damage_item", "consume_item", "velocity", "heal", "feed", "clear_effects", "ignite", "xp", "title",
+        "cooldown", "set_value", "add_value", "interop");
 
     private static Action action(String modId, String where, JsonElement element, List<String> warnings) {
         if (!element.isJsonObject()) {
@@ -362,9 +486,20 @@ public final class ModEvents {
             case "effect": params = Set.of("effect", "duration", "amplifier", "to"); break;
             case "give": params = Set.of("give", "count"); break;
             case "message": params = Set.of("message", "actionbar"); break;
-            case "sound": params = Set.of("sound", "volume", "pitch"); break;
-            case "particle": params = Set.of("particle", "count", "spread"); break;
+            case "sound": params = Set.of("sound", "volume", "pitch", "to"); break;
+            case "particle": params = Set.of("particle", "count", "spread", "to"); break;
+            case "damage": params = Set.of("damage", "fraction"); break;
             case "velocity": params = Set.of("velocity"); break;
+            case "heal": params = Set.of("heal", "to"); break;
+            case "feed": params = Set.of("feed"); break;
+            case "clear_effects": params = Set.of("clear_effects"); break;
+            case "ignite": params = Set.of("ignite", "to"); break;
+            case "xp": params = Set.of("xp"); break;
+            case "title": params = Set.of("title", "subtitle"); break;
+            case "cooldown": params = Set.of("cooldown"); break;
+            case "set_value": params = Set.of("set_value", "to"); break;
+            case "add_value": params = Set.of("add_value", "by"); break;
+            case "interop": params = Set.of("interop", "value"); break;
             default: params = Set.of(key);
         }
         for (String name : object.keySet()) {
@@ -429,21 +564,23 @@ public final class ModEvents {
                 String id = location(string(object, "sound"), false);
                 Double volume = object.has("volume") ? number(object, "volume", 0, 4) : Double.valueOf(1);
                 Double pitch = object.has("pitch") ? number(object, "pitch", 0.5, 2) : Double.valueOf(1);
-                if (id == null || volume == null || pitch == null) {
-                    warnings.add(where + ": needs a sound id, a volume of 0-4 and a pitch of 0.5-2; the action was dropped.");
+                String to = object.has("to") ? string(object, "to") : "actor";
+                if (id == null || volume == null || pitch == null || (!"actor".equals(to) && !"other".equals(to))) {
+                    warnings.add(where + ": needs a sound id, a volume of 0-4, a pitch of 0.5-2 and \"to\" of \"actor\" or \"other\"; the action was dropped.");
                     return null;
                 }
-                return new Action(Kind.SOUND, null, qualify(id, "minecraft"), 0, 0, 0, volume.floatValue(), pitch.floatValue(), false, null);
+                return new Action(Kind.SOUND, null, qualify(id, "minecraft"), 0, 0, 0, volume.floatValue(), pitch.floatValue(), false, to);
             }
             case "particle": {
                 String id = location(string(object, "particle"), false);
                 Integer count = object.has("count") ? whole(object, "count", 1, 100) : Integer.valueOf(10);
                 Double spread = object.has("spread") ? number(object, "spread", 0, 5) : Double.valueOf(0.3);
-                if (id == null || count == null || spread == null) {
-                    warnings.add(where + ": needs a particle id, a count of 1-100 and a spread of 0-5; the action was dropped.");
+                String to = object.has("to") ? string(object, "to") : "actor";
+                if (id == null || count == null || spread == null || (!"actor".equals(to) && !"other".equals(to))) {
+                    warnings.add(where + ": needs a particle id, a count of 1-100, a spread of 0-5 and \"to\" of \"actor\" or \"other\"; the action was dropped.");
                     return null;
                 }
-                return new Action(Kind.PARTICLE, null, qualify(id, "minecraft"), count, 0, 0, spread.floatValue(), 0, false, null);
+                return new Action(Kind.PARTICLE, null, qualify(id, "minecraft"), count, 0, 0, spread.floatValue(), 0, false, to);
             }
             case "velocity": {
                 Double multiplier = number(object, "velocity", 0.1, 10);
@@ -460,6 +597,119 @@ public final class ModEvents {
                     return null;
                 }
                 return new Action(Kind.DAMAGE_ITEM, null, null, amount, 0, 0, 0, 0, false, null);
+            }
+            case "damage": {
+                Double amount = number(object, "damage", 0.01, 1000);
+                boolean fraction = false;
+                if (object.has("fraction")) {
+                    JsonElement value = object.get("fraction");
+                    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) {
+                        warnings.add(where + ": \"fraction\" must be true or false; the action was dropped.");
+                        return null;
+                    }
+                    fraction = value.getAsBoolean();
+                }
+                if (amount == null) {
+                    warnings.add(where + ": needs a damage amount from 0.01 to 1000; the action was dropped.");
+                    return null;
+                }
+                return new Action(Kind.DAMAGE, null, null, 0, 0, 0, amount.floatValue(), 0, fraction, null);
+            }
+            case "heal": {
+                Double hearts = number(object, "heal", 0.5, 1000);
+                String to = object.has("to") ? string(object, "to") : "actor";
+                if (hearts == null || (!"actor".equals(to) && !"other".equals(to))) {
+                    warnings.add(where + ": needs a heal amount from 0.5 to 1000 and \"to\" of \"actor\" or \"other\"; the action was dropped.");
+                    return null;
+                }
+                return new Action(Kind.HEAL, null, null, 0, 0, 0, hearts.floatValue(), 0, false, to);
+            }
+            case "feed": {
+                Integer points = whole(object, "feed", 1, 20);
+                if (points == null) {
+                    warnings.add(where + ": needs a food amount from 1 to 20; the action was dropped.");
+                    return null;
+                }
+                return new Action(Kind.FEED, null, null, points, 0, 0, 0, 0, false, null);
+            }
+            case "clear_effects": {
+                JsonElement value = object.get("clear_effects");
+                if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) {
+                    if (!value.getAsBoolean()) {
+                        warnings.add(where + ": set \"clear_effects\" to true (or an effect id); the action was dropped.");
+                        return null;
+                    }
+                    return new Action(Kind.CLEAR_EFFECTS, null, null, 0, 0, 0, 0, 0, true, null);
+                }
+                String id = location(value == null ? null : value.getAsString(), false);
+                if (id == null) {
+                    warnings.add(where + ": needs true (every effect) or an effect id; the action was dropped.");
+                    return null;
+                }
+                return new Action(Kind.CLEAR_EFFECTS, null, qualify(id, modId), 0, 0, 0, 0, 0, false, null);
+            }
+            case "ignite": {
+                Integer seconds = whole(object, "ignite", 1, 1000);
+                String to = object.has("to") ? string(object, "to") : "actor";
+                if (seconds == null || (!"actor".equals(to) && !"other".equals(to))) {
+                    warnings.add(where + ": needs seconds from 1 to 1000 and \"to\" of \"actor\" or \"other\"; the action was dropped.");
+                    return null;
+                }
+                return new Action(Kind.IGNITE, null, null, seconds, 0, 0, 0, 0, false, to);
+            }
+            case "xp": {
+                Integer amount = whole(object, "xp", 1, 10000);
+                if (amount == null) {
+                    warnings.add(where + ": needs experience from 1 to 10000; the action was dropped.");
+                    return null;
+                }
+                return new Action(Kind.XP, null, null, amount, 0, 0, 0, 0, false, null);
+            }
+            case "title": {
+                String title = string(object, "title");
+                String subtitle = object.has("subtitle") ? string(object, "subtitle") : null;
+                if (title == null || title.isBlank() || title.length() > MAX_MESSAGE
+                    || (subtitle != null && subtitle.length() > MAX_MESSAGE)) {
+                    warnings.add(where + ": needs a title (and an optional subtitle) of at most " + MAX_MESSAGE + " characters; the action was dropped.");
+                    return null;
+                }
+                return new Action(Kind.TITLE, title, subtitle, 0, 0, 0, 0, 0, false, null);
+            }
+            case "cooldown": {
+                Integer ticks = whole(object, "cooldown", 1, 20 * 3600);
+                if (ticks == null) {
+                    warnings.add(where + ": needs a cooldown of 1-" + (20 * 3600) + " ticks; the action was dropped.");
+                    return null;
+                }
+                return new Action(Kind.COOLDOWN, null, null, ticks, 0, 0, 0, 0, false, null);
+            }
+            case "set_value": {
+                String valueKey = valueKey(string(object, "set_value"), modId, where, warnings);
+                Double value = object.has("to") ? number(object, "to", -1.0E6, 1.0E6) : null;
+                if (valueKey == null || value == null) {
+                    if (value == null) warnings.add(where + ": needs \"to\" (the number to store, -1000000 to 1000000); the action was dropped.");
+                    return null;
+                }
+                return new Action(Kind.SET_VALUE, null, valueKey, 0, 0, 0, value.floatValue(), 0, false, null);
+            }
+            case "add_value": {
+                String valueKey = valueKey(string(object, "add_value"), modId, where, warnings);
+                Double by = object.has("by") ? number(object, "by", -1.0E6, 1.0E6) : null;
+                if (valueKey == null || by == null) {
+                    if (by == null) warnings.add(where + ": needs \"by\" (the amount to add, -1000000 to 1000000); the action was dropped.");
+                    return null;
+                }
+                return new Action(Kind.ADD_VALUE, null, valueKey, 0, 0, 0, by.floatValue(), 0, false, null);
+            }
+            case "interop": {
+                String channel = string(object, "interop");
+                if (channel == null || !channel.trim().toLowerCase(java.util.Locale.ROOT).matches("[a-z0-9_./:-]{1,64}")) {
+                    warnings.add(where + ": needs a channel name of 1-64 characters (lowercase letters, digits, _ . - / :); the action was dropped.");
+                    return null;
+                }
+                String value = object.has("value") ? string(object, "value") : null;
+                if (value != null && value.length() > 128) value = value.substring(0, 128);
+                return new Action(Kind.INTEROP, value, channel.trim().toLowerCase(java.util.Locale.ROOT), 0, 0, 0, 0, 0, false, null);
             }
             default: {
                 Integer amount = whole(object, "consume_item", 1, 64);

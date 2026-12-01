@@ -27,17 +27,18 @@ final class ExampleTests {
         try {
             TestKit.MemoryFiles files = new TestKit.MemoryFiles();
             ModStore store = new ModStore(files, id -> id.equals("vbvclient") ? "2.0.0" : null);
-            for (String name : List.of("ruby_tools", "fabric_style_demo", "ember_demo")) {
+            for (String name : List.of("ruby_tools", "fabric_style_demo", "ember_demo", "quest_board")) {
                 Path zip = Paths.get(folder, name + ".zip");
                 check(Files.isRegularFile(zip), "example zip exists: " + zip);
                 ModStore.InstallResult result = store.install(Files.readAllBytes(zip));
                 check(result.ok(), name + " imports: " + result.problems());
             }
             ModStore.Plan plan = store.plan();
-            check(plan.isActive("ruby_tools") && plan.isActive("fabric_style_demo") && plan.isActive("ember_demo"), "all three examples would load: " + plan.blocked());
+            check(plan.isActive("ruby_tools") && plan.isActive("fabric_style_demo") && plan.isActive("ember_demo")
+                && plan.isActive("quest_board"), "all four examples would load: " + plan.blocked());
 
             ModPackage ruby = plan.active().stream().filter(p -> p.manifest.id.equals("ruby_tools")).findFirst().orElseThrow();
-            check(ruby.items.size() == 3, "ruby_tools has three items");
+            check(ruby.items.size() == 5, "ruby_tools has five items: " + ruby.items.size());
             check(ruby.icon != null && ModPackage.pngSize(ruby.icon)[0] == 64, "ruby_tools has its 64x64 pack.png");
             check(ruby.warnings.isEmpty(), "ruby_tools is clean: " + ruby.warnings);
             Map<String, byte[]> assets = ModAssets.build(ruby);
@@ -49,6 +50,13 @@ final class ExampleTests {
             check(apple.food() != null && apple.food().nutrition() == 6 && apple.glint(), "ruby_apple is food with a glint");
             ModItems.ItemDef sword = ruby.items.stream().filter(i -> i.id().equals("ruby_sword")).findFirst().orElseThrow();
             check(sword.creativeTabs().equals(List.of("combat", "tools_and_utilities")) && sword.durability() == 1800, "ruby_sword tabs and durability");
+            ModItems.ItemDef pickaxe = ruby.items.stream().filter(i -> i.id().equals("ruby_pickaxe")).findFirst().orElseThrow();
+            check(pickaxe.tool() != null && pickaxe.tool().harvestLevel() == 3 && pickaxe.tool().type().equals("pickaxe"), "ruby_pickaxe is a diamond pickaxe");
+            ModItems.ItemDef chestplate = ruby.items.stream().filter(i -> i.id().equals("ruby_chestplate")).findFirst().orElseThrow();
+            check(chestplate.armor() != null && chestplate.armor().defense() == 8 && chestplate.armor().slot().equals("chestplate"), "ruby_chestplate has its armor points");
+            check(ruby.tags != null && ruby.tags.count() == 3, "ruby_tools publishes three item tags");
+            check(ruby.interop != null && ruby.interop.values().size() == 2, "ruby_tools publishes two values");
+            check(ruby.allEvents().size() == 2, "ruby_tools has a listener and a sender: " + ruby.allEvents().size());
 
             ModPackage demo = plan.active().stream().filter(p -> p.manifest.id.equals("fabric_style_demo")).findFirst().orElseThrow();
             check(demo.manifest.format == ModManifest.Format.FABRIC, "the demo is read as a fabric.mod.json mod");
@@ -65,6 +73,7 @@ final class ExampleTests {
             check(ember.ok() && ember.warnings.isEmpty(), "ember_demo is clean: " + ember.problems + ember.warnings);
             check(ember.kinds.contains("item") && ember.kinds.contains("event"), "ember_demo provides items and events: " + ember.kinds);
             check(ember.events.size() == 6, "ember_demo has six event rules: " + ember.events.size());
+            check(ember.kinds.contains("interop") && ember.allEvents().size() == 8, "ember_demo adds two interop rules");
             check(ModEvents.commandCount(ember.events) == 1 && ember.manifest.effectiveCommandLevel() == 2, "one command, at level 2");
             check(ember.events.stream().anyMatch(b -> b.event() == ModEvents.Event.ITEM_USE && "ember_demo:ember_wand".equals(b.target())), "the wand rule targets the mod's own item");
             check(!ModEvents.wantsRandomTicks(ember.events, "ember_demo:anything"), "no block_random_tick rule, so no random ticks");
@@ -80,6 +89,13 @@ final class ExampleTests {
             List<ModView.Line> emberLines = ModView.details(store.installed().stream().filter(m -> m.id().equals("ember_demo")).findFirst().orElseThrow(), plan, Map.of(), true, Boolean.TRUE);
             check(emberLines.stream().anyMatch(l -> l.text().contains("6 rules react to")), "details list the rules");
             check(emberLines.stream().anyMatch(l -> l.text().equals("Commands are allowed.")), "details say the commands are allowed");
+
+            ModPackage quest = plan.active().stream().filter(p -> p.manifest.id.equals("quest_board")).findFirst().orElseThrow();
+            check(quest.ok() && quest.warnings.isEmpty(), "quest_board is clean: " + quest.problems + quest.warnings);
+            check(quest.manifest.serverKinds.equals(List.of("hud", "message", "channel", "map")), "quest_board accepts the four server kinds");
+            check(quest.kinds.contains("server") && quest.kinds.contains("interop"), "quest_board reports server and interop");
+            check(quest.allEvents().size() == 2, "quest_board has a listener and a sender");
+            check(ModServerMessages.accepts(quest, "chunks") && ModServerMessages.accepts(quest, "hud"), "it accepts map chunks and hud panels");
         } catch (IOException ex) {
             check(false, "could not read the example zips: " + ex);
         }

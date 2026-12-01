@@ -121,6 +121,44 @@ WAND = [
 ]
 
 
+PICKAXE = [
+    "................",
+    "....kkkkkk......",
+    "...krrrrrrk.....",
+    "..krrRkkRrrk....",
+    "..kRk....kRk....",
+    "...k......kbk...",
+    "..........kbk...",
+    ".........kbk....",
+    "........kbk.....",
+    ".......kbk......",
+    "......kbk.......",
+    ".....kbk........",
+    "....kbk.........",
+    "...kbk..........",
+    "..kbk...........",
+    ".kkk............",
+]
+CHESTPLATE = [
+    "................",
+    "..kkk......kkk..",
+    ".krrrk....krrrk.",
+    ".krrrkkkkkkrrrk.",
+    ".krrrrrrrrrrrrk.",
+    ".krrrrrrrrrrrrk.",
+    ".krrRrrrrrrRrrk.",
+    ".krrRrrrrrrRrrk.",
+    ".krrrrrrrrrrrrk.",
+    "..krrrrrrrrrrk..",
+    "..krrrrrrrrrrk..",
+    "...krrrrrrrrk...",
+    "...krrrrrrrrk...",
+    "....kkkkkkkk....",
+    "................",
+    "................",
+]
+
+
 def png(pixels):
     height = len(pixels)
     width = len(pixels[0])
@@ -148,12 +186,30 @@ def art(rows, scale=1):
     return png(pixels)
 
 
+def armor_texture():
+    """A 64x32 humanoid equipment texture: ruby cloth with a slightly darker weave."""
+    rows = []
+    for y in range(32):
+        row = []
+        for x in range(64):
+            row.append((150, 22, 40, 255) if (x + 2 * y) % 9 == 0 else (196, 34, 56, 255))
+        rows.append(row)
+    return png(rows)
+
+
 EXTRA_FILES = {
     "ruby_tools": {
         "pack.png": art(RUBY, 4),
         "assets/ruby_tools/textures/item/ruby.png": art(RUBY),
         "assets/ruby_tools/textures/item/ruby_sword.png": art(SWORD),
+        "assets/ruby_tools/textures/item/ruby_pickaxe.png": art(PICKAXE),
+        "assets/ruby_tools/textures/item/ruby_chestplate.png": art(CHESTPLATE),
         "assets/ruby_tools/textures/item/ruby_apple.png": art(APPLE),
+        "assets/ruby_tools/equipment/ruby.json": b'{"layers":{"humanoid":[{"texture":"ruby_tools:ruby"}]}}',
+        "assets/ruby_tools/textures/entity/equipment/humanoid/ruby.png": armor_texture(),
+    },
+    "quest_board": {
+        "pack.png": art(INGOT, 4),
     },
     "ember_demo": {
         "pack.png": art(WAND, 4),

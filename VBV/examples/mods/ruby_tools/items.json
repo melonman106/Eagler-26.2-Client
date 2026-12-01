@@ -17,6 +17,23 @@
       "creative_tab": ["combat", "tools_and_utilities"]
     },
     {
+      "id": "ruby_pickaxe",
+      "name": "Ruby Pickaxe",
+      "attack_damage": 3,
+      "durability": 1800,
+      "repair_with": "minecraft:diamond",
+      "tool": { "type": "pickaxe", "tier": "diamond", "speed": 8 },
+      "creative_tab": "tools_and_utilities"
+    },
+    {
+      "id": "ruby_chestplate",
+      "name": "Ruby Chestplate",
+      "durability": 592,
+      "repair_with": "ruby_tools:ruby",
+      "armor": { "slot": "chestplate", "defense": 8, "toughness": 2, "texture": "ruby" },
+      "creative_tab": "combat"
+    },
+    {
       "id": "ruby_apple",
       "name": "Ruby Apple",
       "rarity": "epic",

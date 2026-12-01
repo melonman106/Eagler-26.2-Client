@@ -51,6 +51,16 @@ public final class ModPackage {
     public final List<ModModels.Rule> models;
     /** The throwable items from projectiles.json (empty when it has none). */
     public final List<ModProjectiles.Def> projectiles;
+    /** The item, block and entity tags from tags.json, or null when the mod has none. */
+    public final ModTags.Declared tags;
+    /** Cross-mod tags, values and channels from interop.json, or null when the mod has none. */
+    public final ModInterop.Def interop;
+    /** Extra loot pools from loot.json (empty when it has none). */
+    public final List<ModLoot.Pool> loot;
+    /** Natural spawn rules from spawns.json (empty when it has none). */
+    public final List<ModSpawns.Rule> spawns;
+    /** Sky, fog and tint colours from render.json, or null when the mod has none. */
+    public final ModRender.Def render;
     /** Every kept file by its cleaned path inside the zip (for example {@code assets/ruby/textures/item/ruby.png}). */
     public final Map<String, byte[]> files;
     public final byte[] icon;
@@ -66,7 +76,8 @@ public final class ModPackage {
     public final long crc;
 
     private ModPackage(ModManifest manifest, List<ModItems.ItemDef> items, ModContent content, List<ModEvents.Binding> events,
-                       List<ModModels.Rule> models, List<ModProjectiles.Def> projectiles,
+                       List<ModModels.Rule> models, List<ModProjectiles.Def> projectiles, ModTags.Declared tags,
+                       ModInterop.Def interop, List<ModLoot.Pool> loot, List<ModSpawns.Rule> spawns, ModRender.Def render,
                        Map<String, byte[]> files, byte[] icon, List<String> problems, List<String> warnings, List<String> kinds, List<String> ignoredLists, int totalBytes, byte[] source) {
         this.manifest = manifest;
         this.items = Collections.unmodifiableList(items);
@@ -74,6 +85,11 @@ public final class ModPackage {
         this.events = Collections.unmodifiableList(events);
         this.models = Collections.unmodifiableList(models);
         this.projectiles = Collections.unmodifiableList(projectiles);
+        this.tags = tags;
+        this.interop = interop;
+        this.loot = Collections.unmodifiableList(loot);
+        this.spawns = Collections.unmodifiableList(spawns);
+        this.render = render;
         this.files = Collections.unmodifiableMap(files);
         this.icon = icon;
         this.problems = Collections.unmodifiableList(problems);
@@ -97,8 +113,20 @@ public final class ModPackage {
     }
 
     private static ModPackage failed(List<String> problems, List<String> warnings, int total, byte[] source) {
-        return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
-            new LinkedHashMap<>(), null, problems, warnings, new ArrayList<>(), new ArrayList<>(), total, source);
+        return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null,
+            null, new ArrayList<>(), new ArrayList<>(), null, new LinkedHashMap<>(), null, problems, warnings,
+            new ArrayList<>(), new ArrayList<>(), total, source);
+    }
+
+    /**
+     * Every event binding the mod has: events.json plus the interop listen/send rules. The interop rules are shifted by
+     * 1000 so a cooldown never mixes up two different bindings.
+     */
+    public List<ModEvents.Binding> allEvents() {
+        if (interop == null || interop.bindings().isEmpty()) return events;
+        List<ModEvents.Binding> out = new ArrayList<>(events);
+        for (ModEvents.Binding binding : interop.bindings()) out.add(binding.withIndex(1000 + binding.index()));
+        return Collections.unmodifiableList(out);
     }
 
     /** CRC-32 of a byte array (0 for null). */
@@ -277,6 +305,57 @@ public final class ModPackage {
             warnings.addAll(parsed.warnings());
         }
 
+        // Tags.
+        ModTags.Declared tags = null;
+        if (files.containsKey("tags.json")) {
+            ModTags.Result parsed = ModTags.parse(manifest.id, text(files.get("tags.json")));
+            tags = parsed.tags();
+            problems.addAll(parsed.problems());
+            warnings.addAll(parsed.warnings());
+        }
+
+        // Cross-mod interop.
+        ModInterop.Def interop = null;
+        if (files.containsKey("interop.json")) {
+            ModInterop.Result parsed = ModInterop.parse(manifest.id, text(files.get("interop.json")));
+            interop = parsed.interop();
+            problems.addAll(parsed.problems());
+            warnings.addAll(parsed.warnings());
+            for (ModInterop.Value value : interop.values()) {
+                if (FabricFaker.isReserved(value.modId())) problems.add("interop.json: a value cannot be published by a reserved id (" + value.modId() + ").");
+            }
+        }
+
+        // Loot pools.
+        List<ModLoot.Pool> loot = new ArrayList<>();
+        if (files.containsKey("loot.json")) {
+            ModLoot.Result parsed = ModLoot.parse(manifest.id, text(files.get("loot.json")));
+            loot.addAll(parsed.pools());
+            problems.addAll(parsed.problems());
+            warnings.addAll(parsed.warnings());
+            if (!loot.isEmpty()) warnings.add("loot.json is read and checked, but this version does not add its pools to the game yet.");
+        }
+
+        // Natural spawn rules.
+        List<ModSpawns.Rule> spawns = new ArrayList<>();
+        if (files.containsKey("spawns.json")) {
+            ModSpawns.Result parsed = ModSpawns.parse(manifest.id, text(files.get("spawns.json")));
+            spawns.addAll(parsed.rules());
+            problems.addAll(parsed.problems());
+            warnings.addAll(parsed.warnings());
+            if (!spawns.isEmpty()) warnings.add("spawns.json is read and checked, but this version does not change natural spawning yet.");
+        }
+
+        // Sky, fog and tint colours.
+        ModRender.Def render = null;
+        if (files.containsKey("render.json")) {
+            ModRender.Result parsed = ModRender.parse(manifest.id, text(files.get("render.json")));
+            render = parsed.render();
+            problems.addAll(parsed.problems());
+            warnings.addAll(parsed.warnings());
+            if (!render.isEmpty()) warnings.add("render.json is read and checked, but this version does not change the sky, fog or block colours yet.");
+        }
+
         // Language files must be valid, or they are dropped rather than breaking the game's language loading.
         List<String> badLang = new ArrayList<>();
         for (Map.Entry<String, byte[]> entry : files.entrySet()) {
@@ -296,6 +375,23 @@ public final class ModPackage {
         if (!events.isEmpty()) kinds.add("event");
         if (!models.isEmpty()) kinds.add("model");
         if (!projectiles.isEmpty()) kinds.add("projectile");
+        if (tags != null && !tags.isEmpty()) kinds.add("tag");
+        if (interop != null) kinds.add("interop");
+        if (!loot.isEmpty()) kinds.add("loot");
+        if (!spawns.isEmpty()) kinds.add("spawn");
+        if (render != null && !render.isEmpty()) kinds.add("render");
+        for (ModItems.ItemDef item : items) {
+            if (item.tool() != null && !kinds.contains("tool")) kinds.add("tool");
+            if (item.armor() != null && !kinds.contains("armor")) kinds.add("armor");
+            if (item.armor() != null) {
+                String asset = "assets/" + manifest.id + "/equipment/" + item.armor().texture() + ".json";
+                if (!files.containsKey(asset)) {
+                    warnings.add("armor \"" + item.id() + "\" has no " + asset
+                        + ", so the game draws it with a missing texture (see docs/importable-mods.md).");
+                }
+            }
+        }
+        if (!manifest.serverKinds.isEmpty() && !kinds.contains("server")) kinds.add("server");
         List<String> ignored = new ArrayList<>();
         for (String list : FUTURE_LISTS) {
             if (files.containsKey(list)) {
@@ -322,14 +418,15 @@ public final class ModPackage {
                 String list = listFor(kind);
                 if (list.equals("content.json")) {
                     if (content == null) warnings.add("info.json lists \"" + kind + "\" but content.json was not found.");
-                } else if (!ignored.contains(list)) {
+                } else if (!files.containsKey(list)) {
                     warnings.add("info.json lists \"" + kind + "\" but " + list + " was not found.");
                 }
             }
         }
 
-        if (!problems.isEmpty()) return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new LinkedHashMap<>(), null, problems, warnings, new ArrayList<>(), ignored, total, zip);
-        return new ModPackage(manifest, items, content, events, models, projectiles, files, icon, problems, warnings, kinds, ignored, total, zip);
+        if (!problems.isEmpty()) return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null, null, new ArrayList<>(), new ArrayList<>(), null, new LinkedHashMap<>(), null, problems, warnings, new ArrayList<>(), ignored, total, zip);
+        return new ModPackage(manifest, items, content, events, models, projectiles, tags, interop, loot, spawns, render,
+            files, icon, problems, warnings, kinds, ignored, total, zip);
     }
 
     // ---- textures ----
@@ -454,6 +551,13 @@ public final class ModPackage {
             case "button": return "content.json";
             case "model": return "models.json";
             case "projectile": return "projectiles.json";
+            case "tag": return "tags.json";
+            case "interop": return "interop.json";
+            case "loot": return "loot.json";
+            case "spawn": return "spawns.json";
+            case "render": return "render.json";
+            case "tool": case "armor": return "items.json";
+            case "server": return "info.json";
             default: return "items.json";
         }
     }
@@ -466,6 +570,8 @@ public final class ModPackage {
         if (path.startsWith("assets/")) return true;
         return path.equals("info.json") || path.equals("fabric.mod.json") || path.equals("items.json") || path.equals("content.json")
             || path.equals("events.json") || path.equals("models.json") || path.equals("projectiles.json")
+            || path.equals("tags.json") || path.equals("interop.json") || path.equals("loot.json")
+            || path.equals("spawns.json") || path.equals("render.json")
             || FUTURE_LISTS.contains(path) || (!path.contains("/") && path.endsWith(".png"));
     }
 

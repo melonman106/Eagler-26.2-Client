@@ -1,0 +1,18 @@
+{
+  "provide": {
+    "tags": { "gems": ["ruby", "ruby_apple"] },
+    "values": { "ruby_charge": 0, "ruby_ready": true }
+  },
+  "listen": [
+    {
+      "channel": "ember_charged",
+      "do": [
+        { "add_value": "self:ruby_charge", "by": 1 },
+        { "message": "The ruby drinks the heat." }
+      ]
+    }
+  ],
+  "send": [
+    { "on": "item_use", "target": "ruby", "channel": "ruby_used", "value": "ruby" }
+  ]
+}

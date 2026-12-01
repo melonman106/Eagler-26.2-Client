@@ -48,6 +48,26 @@ public final class EventDispatcher {
         double healthFraction();
         /** True when the event's subject (item, block or mob) is in the tag. {@code tag} has no leading "#". */
         boolean subjectInTag(String tag);
+        /** The light level at the event's position. */
+        int light();
+        /** True when the block below the event's position is {@code idOrTag}. */
+        boolean blockBelowIs(String idOrTag);
+        /** True when the actor's off hand holds {@code idOrTag}. */
+        boolean offhandIs(String idOrTag);
+        /** True when the actor's off hand holds nothing. */
+        boolean offhandEmpty();
+        boolean inWater();
+        boolean onGround();
+        /** True when the other party (the one hit, the attacker) is {@code idOrTag}. */
+        boolean otherEntityIs(String idOrTag);
+        /** True when the actor has the effect {@code id}. */
+        boolean hasEffect(String id);
+        /** An interop value as a number; 0 when it is not published. */
+        double value(String key);
+        /** An interop value as text; "" when it is not published. */
+        String valueText(String key);
+        /** The value a channel carried, for {@code {value}} in a message or title; "" for other events. */
+        default String channelValue() { return ""; }
     }
 
     /** What the game does for each kind of action. */
@@ -58,9 +78,19 @@ public final class EventDispatcher {
         void message(ModEvents.Action action);
         void sound(ModEvents.Action action);
         void particle(ModEvents.Action action);
+        void damage(ModEvents.Action action);
         void velocity(ModEvents.Action action);
         void damageItem(int amount);
         void consumeItem(int amount);
+        void heal(ModEvents.Action action);
+        void feed(ModEvents.Action action);
+        void clearEffects(ModEvents.Action action);
+        void ignite(ModEvents.Action action);
+        void xp(int amount);
+        void title(ModEvents.Action action);
+        void cooldown(int ticks);
+        void setValue(String modId, String key, double amount, boolean add);
+        void interop(String channel, String value);
         /** Something was refused or limited; shown once in the log. */
         void warn(String message);
     }
@@ -185,22 +215,50 @@ public final class EventDispatcher {
                     }
                     budget.commands++;
                     budget.windowCommands++;
-                    String text = action.text().replace("{x}", Integer.toString(x)).replace("{y}", Integer.toString(y))
-                        .replace("{z}", Integer.toString(z));
+                    String text = fill(action.text(), env).replace("{x}", Integer.toString(x))
+                        .replace("{y}", Integer.toString(y)).replace("{z}", Integer.toString(z));
                     sink.command(rules.modId(), text, CommandGuard.clampLevel(rules.commandLevel()));
                     break;
                 }
                 case EFFECT: sink.effect(action); break;
                 case GIVE: sink.give(action); break;
-                case MESSAGE: sink.message(action); break;
+                case MESSAGE: sink.message(filled(action, env)); break;
                 case SOUND: sink.sound(action); break;
                 case PARTICLE: sink.particle(action); break;
+                case DAMAGE: sink.damage(action); break;
                 case VELOCITY: sink.velocity(action); break;
                 case DAMAGE_ITEM: sink.damageItem(action.amount()); break;
                 case CONSUME_ITEM: sink.consumeItem(action.amount()); break;
+                case HEAL: sink.heal(action); break;
+                case FEED: sink.feed(action); break;
+                case CLEAR_EFFECTS: sink.clearEffects(action); break;
+                case IGNITE: sink.ignite(action); break;
+                case XP: sink.xp(action.amount()); break;
+                case TITLE: sink.title(filled(action, env)); break;
+                case COOLDOWN: sink.cooldown(action.amount()); break;
+                case SET_VALUE: sink.setValue(rules.modId(), action.id(), action.volume(), false); break;
+                case ADD_VALUE: sink.setValue(rules.modId(), action.id(), action.volume(), true); break;
+                case INTEROP: sink.interop(action.id(), fill(action.text(), env)); break;
                 default: break;
             }
         }
+    }
+
+    /** Replaces {@code {value}} with the value the channel carried, when there is one. */
+    static String fill(String text, Env env) {
+        if (text == null || text.indexOf('{') < 0) return text;
+        String value = env.channelValue();
+        return value == null || value.isEmpty() ? text : text.replace("{value}", value);
+    }
+
+    /** The same action with {@code {value}} filled in its text and its id (the subtitle of a title). */
+    static ModEvents.Action filled(ModEvents.Action action, Env env) {
+        String text = fill(action.text(), env);
+        String id = fill(action.id(), env);
+        if ((text == null ? action.text() == null : text.equals(action.text()))
+            && (id == null ? action.id() == null : id.equals(action.id()))) return action;
+        return new ModEvents.Action(action.kind(), text, id, action.amount(), action.duration(), action.amplifier(),
+            action.volume(), action.pitch(), action.flag(), action.to());
     }
 
     private void warnOnce(Budget budget, ModRules rules, Sink sink, String what) {
@@ -249,6 +307,39 @@ public final class EventDispatcher {
                 }
             }
             if (!any) return false;
+        }
+        ModEvents.Extra extra = condition.extra();
+        if (extra != null) {
+            if (extra.lightMax() != null && env.light() > extra.lightMax()) return false;
+            if (extra.blockBelow() != null && !env.blockBelowIs(extra.blockBelow())) return false;
+            if (extra.offhand() != null && extra.offhand() != !env.offhandEmpty()) return false;
+            if (extra.inWater() != null && extra.inWater() != env.inWater()) return false;
+            if (extra.onGround() != null && extra.onGround() != env.onGround()) return false;
+            if (!extra.entityType().isEmpty()) {
+                boolean any = false;
+                for (String type : extra.entityType()) {
+                    if (env.otherEntityIs(type)) {
+                        any = true;
+                        break;
+                    }
+                }
+                if (!any) return false;
+            }
+            if (extra.hasEffect() != null && !env.hasEffect(extra.hasEffect())) return false;
+            ModEvents.ValueTest test = extra.value();
+            if (test != null) {
+                if (test.isTrue() != null) {
+                    double number = env.value(test.key());
+                    boolean actual = number != 0.0 || !env.valueText(test.key()).isEmpty();
+                    if (actual != test.isTrue()) return false;
+                } else if (test.equalsText() != null) {
+                    if (!test.equalsText().equals(env.valueText(test.key()))) return false;
+                } else {
+                    double number = env.value(test.key());
+                    if (test.atLeast() != null && number < test.atLeast()) return false;
+                    if (test.atMost() != null && number > test.atMost()) return false;
+                }
+            }
         }
         // The random roll goes last so a binding that fails a cheaper test does not spend a number.
         return condition.chance() >= 1.0 || env.random() < condition.chance();

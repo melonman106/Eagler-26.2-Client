@@ -1,0 +1,14 @@
+{
+  "listen": [
+    {
+      "channel": "ruby_used",
+      "do": [
+        { "message": "The ember answers the ruby." },
+        { "sound": "ui.button.click" }
+      ]
+    }
+  ],
+  "send": [
+    { "on": "item_hit_entity", "target": "ember_wand", "channel": "ember_charged", "value": "wand" }
+  ]
+}

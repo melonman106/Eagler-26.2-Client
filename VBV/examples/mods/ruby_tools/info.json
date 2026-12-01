@@ -3,9 +3,9 @@
   "id": "ruby_tools",
   "name": "Ruby Tools",
   "version": "1.0.0",
-  "description": "A ruby, a ruby sword and a ruby apple. The smallest useful example of an importable VBV mod.",
+  "description": "A ruby, a ruby sword, a ruby pickaxe, a ruby chestplate and a ruby apple, plus their tags and the values and channels other mods can use.",
   "authors": ["VBV examples"],
-  "provides": ["item"],
+  "provides": ["item", "tool", "armor", "tag", "interop"],
   "survival": true,
   "multiplayer": false,
   "requires": {

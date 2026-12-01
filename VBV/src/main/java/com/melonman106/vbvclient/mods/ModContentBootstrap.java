@@ -56,7 +56,7 @@ public final class ModContentBootstrap {
         }
         for (ModPackage pkg : mods) {
             if (pkg.content == null) continue;
-            for (ModContent.BlockDef def : pkg.content.blocks) registerBlock(pkg.manifest.id, def, pkg.events);
+            for (ModContent.BlockDef def : pkg.content.blocks) registerBlock(pkg.manifest.id, def, pkg.allEvents());
             for (ModContent.CropDef def : pkg.content.crops) registerCrop(pkg.manifest.id, def);
             if (pkg.content.hud != null) HUDS.add(pkg.content.hud);
             BUTTONS.addAll(pkg.content.buttons);

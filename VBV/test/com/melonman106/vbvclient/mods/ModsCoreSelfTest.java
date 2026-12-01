@@ -21,6 +21,7 @@ public final class ModsCoreSelfTest {
         ContentTests.run();
         EventTests.run();
         FeaturesTests.run();
+        ModFeatureTests.run();
         FolderTests.run();
         ServerTests.run();
         RequiredModsTests.run();

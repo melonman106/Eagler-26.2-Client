@@ -78,6 +78,7 @@ public final class ModEventHooks {
 
     /** Called every tick for every player: the "holding" tick event, and the place that tidies up after commands. */
     public static void playerTick(ServerPlayer player) {
+        ModInteropRuntime.flushIfDirty();
         ModEventRuntime.flushUntag();
         if (!ModEventRuntime.handles(ModEvents.Event.ITEM_HOLD_TICK)) return;
         ItemStack held = player.getMainHandItem();
@@ -135,9 +136,18 @@ public final class ModEventHooks {
         ModEventRuntime.raise(ModEvents.Event.MOB_SPAWN, mob.getType(), mobId(mob), level, mob, null, null, null, null);
     }
 
-    /** A mob took damage; {@code source} says who or what did it. */
-    public static void mobHurt(LivingEntity entity, DamageSource source) {
-        if (!(entity instanceof Mob mob) || !(mob.level() instanceof ServerLevel level) || !ModEventRuntime.handles(ModEvents.Event.MOB_HURT)) return;
+    /**
+     * A living thing took damage; {@code source} says who or what did it. {@code damage} is what the game applied. A
+     * player's arrow or thrown trident is also reported as {@code projectile_hit}, for both mobs and players.
+     */
+    public static void mobHurt(LivingEntity entity, DamageSource source, float damage) {
+        if (!(entity.level() instanceof ServerLevel level)) return;
+        if (ModEventRuntime.handles(ModEvents.Event.PROJECTILE_HIT)
+            && source.getDirectEntity() instanceof AbstractArrow
+            && source.getEntity() instanceof ServerPlayer shooter) {
+            ModEventRuntime.raise(ModEvents.Event.PROJECTILE_HIT, null, null, level, shooter, entity, null, null, null, damage);
+        }
+        if (!(entity instanceof Mob mob) || !ModEventRuntime.handles(ModEvents.Event.MOB_HURT)) return;
         ModEventRuntime.raise(ModEvents.Event.MOB_HURT, mob.getType(), mobId(mob), level, mob, source.getEntity(), null, null, null);
     }
 
@@ -189,6 +199,10 @@ public final class ModEventHooks {
         if (def.knockback() > 0.0) {
             living.knockback(def.knockback(), projectile.getX() - living.getX(), projectile.getZ() - living.getZ(), source,
                 Math.max(0.0F, def.damage()));
+        }
+        if (projectile.getOwner() instanceof ServerPlayer shooter && !(projectile instanceof AbstractArrow)
+            && ModEventRuntime.handles(ModEvents.Event.PROJECTILE_HIT)) {
+            ModEventRuntime.raise(ModEvents.Event.PROJECTILE_HIT, null, null, level, shooter, living, null, null, null, def.damage());
         }
     }
 

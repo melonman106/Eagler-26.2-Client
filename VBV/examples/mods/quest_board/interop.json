@@ -1,0 +1,14 @@
+{
+  "listen": [
+    {
+      "channel": "quest_update",
+      "do": [
+        { "message": "Quest updated: {value}", "actionbar": true },
+        { "sound": "ui.button.click" }
+      ]
+    }
+  ],
+  "send": [
+    { "on": "player_join", "channel": "quest_ready", "value": "board" }
+  ]
+}
