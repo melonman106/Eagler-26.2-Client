@@ -9,8 +9,9 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 
 /**
- * Tells a server which mods this client has, right after the brand, while joining. Called from two places in the
- * connection set-up (see {@code patch_mods_net_hooks.py}).
+ * Tells a server which mods this client has: right after the brand while joining, and again when the play phase
+ * starts. Both copies are sent from hooks in the connection set-up (see {@code patch_mods_net_hooks.py}); a normal
+ * play-phase server plugin only reads the second.
  *
  * <p>Joining a server must never fail because of this: every problem is caught and logged, and nothing is sent to LAN
  * worlds, Realms, or in a session started with {@code ?safe} or {@code ?nomods=1} (the way out if a server dislikes

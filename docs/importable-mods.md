@@ -288,11 +288,14 @@ used there.
 What a rule really controls, and what it cannot:
 
 * **The mods list.** When you join a server the client sends it a small JSON message on the channel `vbvclient:mods` right
-  after the usual client brand. It lists the game, the loader and Fabric API entries (marked `"emulated": true`, with a
-  `"backing"` of `faked` or `partial`, because that is what they are), this client, and every imported mod that is
-  **loaded, turned on and allowed on that server**. Mods that are turned off or not allowed are not in it. A mod that
-  names Forge, NeoForge, Quilt or a Fabric API module as a dependency also brings that emulated entry along. The text is
-  cut to 24,000 bytes (`"truncated": true`) so it always stays under the 32767 bytes a vanilla server accepts.
+  after the usual client brand (in the configuration phase) and again when the play phase starts. It lists the game, the
+  loader and Fabric API entries (marked `"emulated": true`, with a `"backing"` of `faked` or `partial`, because that is
+  what they are), this client, and every imported mod that is **loaded, turned on and allowed on that server**. Mods that
+  are turned off or not allowed are not in it. A mod that names Forge, NeoForge, Quilt or a Fabric API module as a
+  dependency also brings that emulated entry along. The text is cut to 24,000 bytes (`"truncated": true`) so it always
+  stays under the 32767 bytes a vanilla server accepts. The play-phase copy is the one a normal server plugin can read;
+  the configuration copy is only for a server that reads payloads in that phase. A server that does not know the channel
+  ignores both.
 * **HUD panels** of a mod are only drawn on servers its rule allows.
 * **Not items and blocks.** Those are registered once while the game starts and the game has no way to sync ids with a
   server, so a rule cannot add or remove them per server.
@@ -313,6 +316,46 @@ Format 1 of the message (all values are text unless shown):
 ```
 
 (The exact names and versions of the emulated entries come from the client; the sample above only shows the shape.)
+
+### Servers that ask you to install mods
+
+The mods list above only *tells* a server what you have. A server that wants everyone to use the same client-side packs
+can send one more message after the player joins, on `vbvclient:required_mods` (format 1):
+
+```json
+{"format":1,"message":"This server uses the Arena weapon pack.",
+ "mods":[
+  {"id":"arena_pack","name":"Arena Weapon Pack","version":">=1.2.0",
+   "url":"https://packs.example.com/arena_pack-1.2.0.zip",
+   "sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","size":48213}]}
+```
+
+The client checks each entry against the mods list it would send to that server and against every installed mod. If
+everything is there, nothing is shown. Otherwise a **This server needs mods** screen lists what is missing, with the
+size and the download host. Nothing is downloaded until you press **Download and install**. Each file must be HTTPS, at
+most 24 MiB, exactly the size the server gave, start like a ZIP, and its SHA-256 must match; anything else is discarded.
+Installed packs go into the same store as an imported mod and can be removed on the Imported Mods screen. Mods are
+registered only at start-up, so the screen then offers **Reload page**; join again afterwards and the normal mods list
+tells the server what arrived.
+
+What this cannot do:
+
+* **It needs a server that sends the message.** Vanilla servers ignore unknown payloads. The server needs a plugin (or a
+  server mod) that sends `vbvclient:required_mods`, reads `vbvclient:mods` and enforces its own rule. This client cannot
+  make an unrelated server accept modded content, and the list is self-reported by the client.
+* **Only client-side content can be required.** A data mod cannot add items to a server's registry. The useful case is a
+  pack that supplies textures, models, sounds or HUD art - for example weapons and armour the server hands out as vanilla
+  items with custom model data. A required mod's own items still exist only on the client.
+* The server chooses the files, so only install packs from a server you would trust with a resource pack anyway. The
+  checksum proves the file is the one the server meant to send, not that its contents are harmless.
+* `?safe` and `?nomods=1` sessions ignore the message, as they ignore every imported mod. Mods that are installed but
+  turned off, blocked, or not allowed on that server are shown as such and are not downloaded again.
+
+For a server author: send the JSON as a custom payload on `vbvclient:required_mods` after the player joins (the play
+phase; the client registers the type for gameplay only). Read the client's `vbvclient:mods` list at play login and
+compare ids and versions; the `emulated` entries are the client's fakes, not real mods. A server that kicks immediately
+should give the player a moment to download and reload. The client sends its list twice (configuration and play login),
+but a normal play-phase plugin only sees the second copy.
 
 ## How loading works
 
@@ -341,8 +384,9 @@ at start-up**:
 * Items, blocks, crops, effects, potions, HUD panels, recipes and event rules. Entities, tags and loot tables are not loaded yet.
 * No Java: entrypoints, mixins and jars are never run.
 * **Multiplayer:** there is no id sync. A server that does not know the items cannot use them; do not expect imported
-  items to work on servers. The per-server rules only decide what the server is told and which HUD panels show.
-  The mods list has not been tried against real servers or proxies (EaglerXServer, Via*) yet.
+  items to work on servers. The per-server rules only decide what the server is told, which HUD panels show, and whether
+  a server-required pack is offered for download. The mods list and the required-mods flow have not been tried against
+  real servers or proxies (EaglerXServer, Via*) yet.
 * Removing a mod whose items are in your worlds or inventories may make those items disappear or fail to load. Keep a
   backup of worlds you care about.
 * Browser storage can be cleared by the browser or the school's policy; keep the `.zip` files.
@@ -354,13 +398,17 @@ VBV/src/main/java/com/melonman106/vbvclient/mods/   core (ModVersion, FabricFake
                                                      ModPackage, ModAssets, ModStore, ModView use no game classes and
                                                      are tested on a plain JVM; so are ModFolderSource and
                                                      ModFolderSync, the Mods folder sync, ModServers, the
-                                                     per-server rules, and ModsList, the list sent to a server) + game side (ModPlatform,
+                                                     per-server rules, ModsList, the list sent to a server, and
+                                                     RequiredMods, the server-required-mods format and checks)
+                                                     + game side (ModPlatform,
                                                      JsModFolderSource, ModServerContext, ModsListSender,
-                                                     ModsListPayload,
+                                                     ModsListPayload, RequiredModsPayload, RequiredModsHandler,
+                                                     ServerModDownload,
                                                      ModBootstrap, ModContentBootstrap, ModBlock, ModCropBlock,
                                                      ModMobEffect, ModPotionItem, ModHud, ModRecipes, ModItemGroups,
                                                      ModPackSource, ModPackResources)
 VBV/src/main/java/com/melonman106/vbvclient/VBVImportedModsScreen.java
+VBV/src/main/java/com/melonman106/vbvclient/VBVRequiredModsScreen.java
 VBV/patch/patch_mods_hooks.py        four exact-once hooks: BuiltInRegistries.bootStrap(), the Minecraft pack
                                      repository, CreativeModeTab.buildContents(), RecipeManager.apply()
 VBV/patch/patch_mods_events_hooks.py 18 exact-once calls placed after the game's own item use, block, mob and

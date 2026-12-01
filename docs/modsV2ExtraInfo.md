@@ -398,10 +398,12 @@ builds; the rest becomes separate pull requests, smallest and safest first.
   subdomain. At most 64 addresses of 200 characters per mod.
 * **The list** (`ModsList.build`) is built from what the game registered this session, whether the mod is on now, and its
   rule for the address. It is JSON text in the custom payload `vbvclient:mods` (`ModsListPayload`), sent by
-  `ModsListSender.send` right after the brand at both places the client sends it (normal login and the EaglerX login), via
-  `VBV/patch/patch_mods_net_hooks.py` (three exact-once edits, the last two being one line each). It is cut to 24,000 bytes,
-  never below its four core entries. The loader and Fabric API entries are `"emulated": true`; the client brand is
-  unchanged. Nothing is sent for LAN worlds, Realms, or `?safe`/`?nomods` sessions, and every failure is caught.
+  `ModsListSender.send` right after the brand at both places the client sends it (normal login and the EaglerX login) and
+  again when the play phase starts (`ClientPacketListener.handleLogin`), via `VBV/patch/patch_mods_net_hooks.py` (six
+  exact-once edits). A normal play-phase server plugin only sees the second copy; the configuration copy is for a server
+  that reads payloads there. The text is cut to 24,000 bytes, never below its four core entries. The loader and Fabric API
+  entries are `"emulated": true`; the client brand is unchanged. Nothing is sent for LAN worlds, Realms, or
+  `?safe`/`?nomods` sessions, and every failure is caught.
 * **Forge, NeoForge, Quilt:** four more faked entries in `FabricFaker` (`forge`, `neoforge`, `quilt_loader`,
   `quilted_fabric_api`) with placeholder versions, accepted as dependencies, never in conflict, labelled "faked". Nothing
   is ported and `mods.toml`/`quilt.mod.json` are not read.
@@ -412,3 +414,15 @@ builds; the rest becomes separate pull requests, smallest and safest first.
   toggles saved servers from the multiplayer list and adds typed addresses.
 * **What a rule cannot do:** add or remove registered items and blocks per server (registered once, no id sync).
 * **Not done here:** scripts (part 4) and everything after it; the mods list has not been tried against real servers.
+
+## Update, Nov 30: server-required mods
+
+A server can now ask for client mods, on `vbvclient:required_mods` (format 1). The message names up to 16 mods with an
+HTTPS URL, a size and a SHA-256; the client checks them against the list it would send and against every installed mod,
+and only when something is missing opens `VBVRequiredModsScreen`. Nothing downloads until the player presses the
+button; each file is checked for HTTPS, size, ZIP signature and hash before it goes into the same store as an imported
+mod, and the screen then offers the reload that registers it. `RequiredMods` is the game-free parser and checker (its
+tests are part of the plain-JVM suite); `ServerModDownload` is the TeaVM `fetch` + `crypto.subtle` side. Only client-side
+content can be required: a data mod cannot add items to a server's registry, so the useful case is textures, models,
+sounds and HUD art for vanilla items. Like the mods list, it needs a server plugin that sends the message; a vanilla
+server ignores the channel. This client cannot make an unrelated server accept modded content.
