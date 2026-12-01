@@ -1,0 +1,7 @@
+// Expansions: ${who} and ${level} in en_us.json are replaced with the values below.
+{
+  expansions: {
+    who: 'label',
+    level: 'extras.level',
+  },
+}

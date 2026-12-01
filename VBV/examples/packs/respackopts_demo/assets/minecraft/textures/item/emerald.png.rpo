@@ -1,0 +1,5 @@
+// Pick one of three: this file (blue) while "blue" is chosen, otherwise the fallback, otherwise the normal emerald.
+{
+  condition: 'emeraldColour.blue',
+  fallback: ['assets/minecraft/textures/item/emerald_red.png'],
+}

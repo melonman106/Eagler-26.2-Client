@@ -1,0 +1,16 @@
+// A small pack that shows what each kind of Respackopts option does. Open it from
+// Options > Resource Packs > Pack options. Look at the diamond, emerald and gold ingot in the creative inventory.
+{
+  id: 'respackopts_demo',
+  version: 14,
+  capabilities: ['FileFilter', 'DirFilter'],
+  conf: {
+    redDiamond: false,                                      // toggle: the diamond texture
+    emeraldColour: ['vanilla', 'blue', 'red'],              // choice: pick one of three emerald textures
+    label: { type: 'text', default: 'World' },              // text box: written into the item names
+    extras: {                                               // a category
+      level: { min: 1, default: 3, max: 5 },                // slider: written into the emerald's name
+      purpleGold: false,                                    // toggle used together with version()
+    },
+  },
+}
