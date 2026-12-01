@@ -2,6 +2,7 @@ package com.melonman106.vbvclient.mods;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import com.melonman106.vbvclient.VBVClient;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -29,14 +30,14 @@ public final class ModButtonsScreen extends Screen {
             String empty = "No mod buttons are loaded.";
             graphics.text(this.font, empty, (this.width - this.font.width(empty)) / 2, this.height / 2, 0xFFFFFFFF, true);
         }
-        String hint = "Click a mod button  -  M or Esc to close";
+        String hint = "Click a mod button  -  the Mod buttons key or Esc closes this";
         graphics.text(this.font, hint, (this.width - this.font.width(hint)) / 2, this.height - 18, 0xFFB8D8E0, false);
     }
 
     @Override
     public boolean keyPressed(final KeyEvent event) {
-        // The key that opens this overlay closes it again; Esc is handled by Screen.
-        if (event.key() == 77) {
+        // The key that opens this overlay closes it again, even after rebinding; Esc is handled by Screen.
+        if (VBVClient.isModButtonsKey(event)) {
             this.onClose();
             return true;
         }

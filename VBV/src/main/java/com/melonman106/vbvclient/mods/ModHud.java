@@ -106,6 +106,11 @@ public final class ModHud {
             int y = buttonY(def, height);
             if (mouseX < x || mouseX >= x + def.width() || mouseY < y || mouseY >= y + def.height()) continue;
             if (def.command() != null) {
+                String refusal = CommandGuard.check(def.command());
+                if (refusal != null) {
+                    minecraft.player.sendSystemMessage(Component.literal("That mod button's command is not allowed."));
+                    return true;
+                }
                 minecraft.player.connection.sendCommand(def.command());
             } else {
                 minecraft.player.sendSystemMessage(Component.literal(def.message()));

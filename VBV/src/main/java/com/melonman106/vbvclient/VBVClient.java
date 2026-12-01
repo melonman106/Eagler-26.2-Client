@@ -10,6 +10,7 @@ import com.melonman106.vbvclient.mods.ModButtonsScreen;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.input.KeyEvent;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 
@@ -24,6 +25,11 @@ public final class VBVClient {
         new KeyMapping("key.vbv.mod_buttons", InputConstants.Type.KEYSYM, 77, KeyMapping.Category.MISC));
 
     private VBVClient() {}
+
+    /** True when a key event is the key the player bound to open the mod-buttons overlay. */
+    public static boolean isModButtonsKey(final KeyEvent event) {
+        return MOD_BUTTONS_KEY.matches(event);
+    }
 
     public static synchronized void init() {
         if (!MODS.isEmpty()) return;

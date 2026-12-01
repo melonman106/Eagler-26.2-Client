@@ -164,7 +164,7 @@ vanilla model directly by shipping `assets/minecraft/models/item/<name>.json`, w
 | `item` | an item id, or `*` for every item. A bare id means this mod's own namespace. |
 | `model` | the model to draw, for example `item/ruby_sword_charged`; a bare id means this mod's own namespace. |
 | `when.name` | optional; a custom-name pattern. `*` matches any run and `?` one character, ignoring case. |
-| `when.damage` | optional; the remaining durability as a fraction from 0 to 1, or `[min, max]`. Defaults to any damage. |
+| `when.damage` | optional; damage taken as a fraction from 0 to 1 (`0` is undamaged). A single number matches up to it; `[min, max]` matches a range. Defaults to any damage. |
 
 Rules are checked in the order the mods loaded, and the first matching rule wins. At most 64 rules per mod.
 
@@ -253,7 +253,7 @@ like a snowball unless the player is in creative. At most 64 projectiles per mod
   `bottom_left`, `bottom_right` or `center`), `x`/`y` offsets, `width` and `height`, and exactly one of `command` or
   `message`. The buttons are drawn on the HUD, but the normal HUD has no mouse cursor: press **M** (the "Mod buttons"
   key, rebindable in Controls) to open a transparent overlay where they can be clicked. A `command` is sent as the
-  player, so the server's own permissions apply; a `message` is shown in the player's chat. At most 16 per mod.
+  player, so the server's own permissions apply; a `message` is shown in the player's chat.
 * **recipes:** ordinary Minecraft recipe JSON. Up to 256 per mod. They are merged after the game's own recipes, so they can
   use vanilla and imported ingredients.
 

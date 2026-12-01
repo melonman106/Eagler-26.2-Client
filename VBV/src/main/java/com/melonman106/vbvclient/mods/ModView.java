@@ -140,6 +140,16 @@ public final class ModView {
         if (pkg.content != null && pkg.content.hasContent()) {
             out.add(new Line("Also adds: " + String.join(", ", pkg.content.kinds()) + ".", Tone.NORMAL));
         }
+        if (!pkg.models.isEmpty()) {
+            out.add(new Line("Conditional item models: " + pkg.models.size() + ".", Tone.NORMAL));
+        }
+        if (!pkg.projectiles.isEmpty()) {
+            out.add(new Line("Throwable items: " + pkg.projectiles.size() + ".", Tone.NORMAL));
+        }
+        if (pkg.content != null && !pkg.content.buttons.isEmpty()) {
+            out.add(new Line("On-screen buttons: " + pkg.content.buttons.size()
+                + " (open the overlay with the Mod buttons key).", Tone.NORMAL));
+        }
         if (!pkg.ignoredLists.isEmpty()) {
             out.add(new Line("Not supported yet, so left out: " + String.join(", ", pkg.ignoredLists), Tone.WARN));
         }

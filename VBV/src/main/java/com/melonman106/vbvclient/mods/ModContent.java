@@ -481,6 +481,11 @@ public final class ModContent {
                     problems.add(where + ": a command must be 1-512 characters.");
                     continue;
                 }
+                String refusal = CommandGuard.check(command);
+                if (refusal != null) {
+                    problems.add(where + ": " + refusal + ".");
+                    continue;
+                }
             }
             if (message != null && (message.isBlank() || message.length() > 256)) {
                 problems.add(where + ": a message must be 1-256 characters.");

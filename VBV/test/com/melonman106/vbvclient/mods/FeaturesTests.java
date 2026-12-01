@@ -1,6 +1,12 @@
 package com.melonman106.vbvclient.mods;
 
 import static com.melonman106.vbvclient.mods.TestKit.check;
+import static com.melonman106.vbvclient.mods.TestKit.bytes;
+import static com.melonman106.vbvclient.mods.TestKit.goodMod;
+import static com.melonman106.vbvclient.mods.TestKit.read;
+
+import java.util.List;
+import java.util.Map;
 
 /** Plain-JVM checks for the projectile, conditional-model and on-screen-button parts of the importable mods format. */
 final class FeaturesTests {
@@ -11,6 +17,7 @@ final class FeaturesTests {
         conditionalModels();
         buttons();
         launchEvent();
+        packageIntegration();
     }
 
     private static void projectiles() {
@@ -62,6 +69,19 @@ final class FeaturesTests {
         check("Hello".equals(result.content().buttons().get(1).message()), "content.json: a button message is kept");
         ModContent.Result bad = ModContent.parse("demo", "{\"buttons\":[{\"id\":\"none\"}]}");
         check(!bad.problems().isEmpty(), "content.json: a button without an action is a problem");
+    }
+
+    private static void packageIntegration() {
+        Map<String, byte[]> files = goodMod("demo");
+        files.put("projectiles.json", bytes("{\"projectiles\":[{\"id\":\"dart\",\"item\":\"ruby_sword\",\"entity\":\"snowball\",\"damage\":3}]}"));
+        files.put("models.json", bytes("{\"item_models\":[{\"item\":\"ruby_sword\",\"model\":\"item/ruby_sword_charged\"}]}"));
+        files.put("content.json", bytes("{\"buttons\":[{\"id\":\"help\",\"label\":\"Help\",\"message\":\"Use the sword.\"}]}"));
+        ModPackage pkg = read(files);
+        check(pkg.ok(), "a zip with items, projectiles, models and buttons reads cleanly: " + pkg.problems);
+        check(pkg.projectiles.size() == 1 && "snowball".equals(pkg.projectiles.get(0).entity()), "the package keeps its projectile");
+        check(pkg.models.size() == 1 && "demo:item/ruby_sword_charged".equals(pkg.models.get(0).model()), "the package keeps its model rule");
+        check(pkg.content != null && pkg.content.buttons().size() == 1, "the package keeps its button");
+        check(pkg.kinds.containsAll(List.of("item", "model", "projectile", "button")), "the package reports all four kinds: " + pkg.kinds);
     }
 
     private static void launchEvent() {

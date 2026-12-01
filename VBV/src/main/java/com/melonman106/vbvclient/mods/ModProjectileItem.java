@@ -33,7 +33,9 @@ public final class ModProjectileItem extends Item {
         ItemStack stack = player.getItemInHand(hand);
         if (!(level instanceof ServerLevel serverLevel)) return InteractionResult.SUCCESS;
         Projectile entity = spawn(serverLevel, player, stack);
-        if (entity == null) return InteractionResult.FAIL;
+        entity.setPos(player.getX(), player.getEyeY() - 0.1, player.getZ());
+        entity.shootFromRotation(player, player.getXRot(), player.getYRot(), 0.0F, projectile.speed(), 1.0F);
+        serverLevel.addFreshEntity(entity);
         if (!player.hasInfiniteMaterials()) stack.shrink(1);
         return InteractionResult.SUCCESS;
     }
@@ -42,14 +44,11 @@ public final class ModProjectileItem extends Item {
         Projectile entity = switch (projectile.entity()) {
             case "egg" -> new ThrownEgg(level, player, stack);
             case "experience_bottle" -> new ThrownExperienceBottle(level, player, stack);
-            case "arrow" -> arrow(new Arrow(level, player, stack, player.getMainHandItem()));
-            case "spectral_arrow" -> spectralArrow(new SpectralArrow(level, player, stack, player.getMainHandItem()));
+            case "arrow" -> arrow(new Arrow(level, player, stack, null));
+            case "spectral_arrow" -> spectralArrow(new SpectralArrow(level, player, stack, null));
             default -> new Snowball(level, player, stack);
         };
-        entity.setPos(player.getX(), player.getEyeY() - 0.1, player.getZ());
         if (projectile.ignite() > 0) entity.igniteForSeconds(projectile.ignite());
-        entity.shootFromRotation(player, player.getXRot(), player.getYRot(), 0.0F, projectile.speed(), 1.0F);
-        level.addFreshEntity(entity);
         return entity;
     }
 
