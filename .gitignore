@@ -1,2 +1,7 @@
 VBV/examples/dist/
 __pycache__/
+
+# ServerSideMod build output
+ServerSideMod/.gradle/
+ServerSideMod/build/
+ServerSideMod/run/

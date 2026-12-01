@@ -1,0 +1,57 @@
+name: "08 - Compile ServerSideMod (Fabric 26.2)"
+
+run-name: "08 - Compile the server mod"
+
+# Builds ServerSideMod/, the Fabric server mod that speaks the vbvclient:mods / vbvclient:required_mods protocol.
+# It runs the plain-JVM protocol checks first, then Loom's build, and uploads the jar. Nothing here needs a running
+# server or a Minecraft account.
+on:
+  pull_request:
+    paths:
+      - "ServerSideMod/**"
+      - ".github/workflows/08-compile-serverside-mod.yml"
+  push:
+    branches: [main]
+    paths:
+      - "ServerSideMod/**"
+      - ".github/workflows/08-compile-serverside-mod.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ServerSideMod
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run the protocol checks
+        shell: bash
+        run: bash test/run-protocol-tests.sh
+
+      - name: Build the mod
+        shell: bash
+        run: ./gradlew --no-daemon --console=plain build
+
+      - name: Upload the jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: vbv-required-mods
+          path: |
+            ServerSideMod/build/libs/*.jar
+            !ServerSideMod/build/libs/*-sources.jar
+          if-no-files-found: error
