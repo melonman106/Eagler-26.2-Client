@@ -50,6 +50,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_mods_hooks.py",
     "patch_mods_events_hooks.py",
     "patch_mods_net_hooks.py",
+    "patch_registry_load_fallback.py",
     "patch_punchy_hooks.py",
 )
 missing_scripts = [name for name in REQUIRED_PATCH_SCRIPTS if not (PATCH_DIR / name).is_file()]
@@ -592,6 +593,14 @@ if mods_events_hooks.is_file():
 mods_net_hooks = PATCH_DIR / "patch_mods_net_hooks.py"
 if mods_net_hooks.is_file():
     subprocess.run([sys.executable, str(mods_net_hooks), *sys.argv[1:]], check=True)
+
+# Network registry load: the server sends its synchronized registries during configuration, and a load this client
+# cannot reproduce used to end the connection with "Internal Exception: ... Network Registry Load". The patched
+# collector retries the load from the client's own data packs with the server's tags; if that also fails, the client
+# disconnects with a readable reason instead of the internal exception.
+registry_load_fallback = PATCH_DIR / "patch_registry_load_fallback.py"
+if registry_load_fallback.is_file():
+    subprocess.run([sys.executable, str(registry_load_fallback), *sys.argv[1:]], check=True)
 
 # Punchy resource packs: the pack's first-person animation files are read on every resource reload, and the
 # first-person arm/item draw is offered to VBVPunchy first. Needs patch_cem_hooks.py (its reload line is an anchor).
