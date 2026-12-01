@@ -287,7 +287,7 @@ thing; they never cancel or change it. A mod needs no code for this.
   `mob_attack`, `mob_tick`; `projectile_launch` (a player shoots a projectile); `player_join`.
   `projectile_launch` has no `target`: it fires for whatever projectile the player shoots.
 * **`target`:** an item, block or mob id, or a `#tag`. A bare id (`ember_wand`) means this mod's own; use `minecraft:stone`
-  for the game's. Leave it out for `player_join`.
+  for the game's. Leave it out for `player_join` and `projectile_launch`.
 * **`cooldown`** (ticks, per player or mob) and **`interval`** (ticks, at least 10, for the `*_tick` events).
 * **`if`** (every entry must hold): `chance` (0 to 1), `sneaking`, `dimension`, `biome` (ids or `#tags`), `time` (`day` or
   `night`), `weather` (`clear`, `rain`, `thunder`), `y_min`, `y_max`, `holding` (item id or `#tag`), `health_below` (a

@@ -14,6 +14,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableItemProjectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -162,8 +163,12 @@ public final class ModEventHooks {
     public static void projectileLaunch(Projectile projectile) {
         if (!(projectile.level() instanceof ServerLevel level) || !ModEventRuntime.handles(ModEvents.Event.PROJECTILE_LAUNCH)) return;
         if (!(projectile.getOwner() instanceof ServerPlayer player)) return;
-        ModEventRuntime.raise(ModEvents.Event.PROJECTILE_LAUNCH, null, null, level, player, projectile, null,
-            player.getMainHandItem(), InteractionHand.MAIN_HAND);
+        ItemStack stack = ItemStack.EMPTY;
+        if (projectile instanceof ThrowableItemProjectile throwable) stack = throwable.getItem();
+        else if (projectile instanceof AbstractArrow arrow) stack = arrow.getPickupItemStackOrigin();
+        InteractionHand hand = !stack.isEmpty() && ItemStack.isSameItemSameComponents(player.getOffhandItem(), stack)
+            ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        ModEventRuntime.raise(ModEvents.Event.PROJECTILE_LAUNCH, null, null, level, player, projectile, null, stack, hand);
     }
 
     /**
