@@ -5,17 +5,19 @@ list a VBV client sends on joining and asks the client to install anything the s
 
 It is what makes the client's required-mods screen work end to end:
 
-1. A VBV client joins and sends its mods list on `vbvclient:mods` (play phase).
+1. A VBV client sends its mods list on `vbvclient:mods` while it is still configuring the connection, before it can
+   join the world (and again at play login).
 2. This mod checks the list against `config/vbv-required-mods.json`, by exact mod id and version range.
 3. If something is missing it sends `vbvclient:required_mods`, which opens the client's **This server needs mods**
    screen with the download links.
 4. The client downloads and installs the packs, reloads the page and joins again; this time the list satisfies the
    config.
-5. With `"enforce": true`, a player who still does not have the mods after `kickDelaySeconds` is disconnected with a
-   reason naming them.
+5. With `"enforce": true` the client is held in the configuration phase until its list arrives, and a player whose
+   list is missing a mod is disconnected right there - before joining the world, with no grace period.
 
-A client that is not VBV never sends the list and never shows the screen; with `enforce` on, it is kicked with the same
-message (give it a message that says the client is required). Nothing is ever downloaded or installed by the server.
+A client that is not VBV never sends the list and never shows the screen; with `enforce` on, it is disconnected before
+it joins, once `modsListTimeoutSeconds` passes without a list (give it a message that says the client is required).
+Nothing is ever downloaded or installed by the server.
 
 ## Requirements
 
@@ -47,7 +49,7 @@ and uploads the jar as a build artifact. The game-free protocol code is checked 
 {
   "message": "This server uses the Arena weapon pack.",
   "enforce": false,
-  "kickDelaySeconds": 30,
+  "allowClientsWithoutRegistrySync": true,
   "modsListTimeoutSeconds": 5,
   "mods": [
     {
@@ -65,9 +67,9 @@ and uploads the jar as a build artifact. The game-free protocol code is checked 
 | Field | Meaning |
 | --- | --- |
 | `message` | Text at the top of the client's screen (240 characters at most). |
-| `enforce` | `true` disconnects players who still miss a mod after `kickDelaySeconds`; `false` only shows the screen. |
-| `kickDelaySeconds` | How long the screen stays usable before the kick; 0-600, default 30. |
-| `modsListTimeoutSeconds` | How long to wait for a client's mods list before acting; 1-300, default 5. A client sends it right at play login. |
+| `enforce` | `true` disconnects a player whose list does not satisfy the config while they are still joining, before they reach the world; `false` only shows the screen. |
+| `allowClientsWithoutRegistrySync` | `true` marks the registries Fabric would sync optional at server start, so Fabric API does not disconnect a VBV client during registry sync before this mod can check it; `false` keeps Fabric's protection. |
+| `modsListTimeoutSeconds` | How long the configuration phase waits for a client's mods list; 1-300, default 5. A VBV client sends it immediately; after this an enforcing server refuses a client that sent nothing. |
 | `mods[].id` | **Exact** mod id: `[a-z][a-z0-9_-]{1,63}`. No `vbv:` or `vbvclient:` prefix. |
 | `mods[].name` | Shown on the client's screen; defaults to the id. |
 | `mods[].version` | A range: `*`, `1.2.3`, `>=1.2`, `1.2.x`, `~1.2`, `^1.2`, `>=1.0 <2.0`, `1.0 || 2.0`. Defaults to `*`. |
@@ -77,6 +79,19 @@ and uploads the jar as a build artifact. The game-free protocol code is checked 
 
 The client's own limits are enforced here too: at most 16 mods, 24 MiB per file and 96 MiB in total. A broken entry is
 reported in the log and on `/vbvmods reload`, and is left out instead of failing the whole config.
+
+## The Fabric API registry-sync disconnect
+
+A Fabric server with modded registry entries (items, blocks, ...) disconnects any client that cannot handle
+`fabric:registry/sync` during the configuration phase, with "This server requires Fabric Loader and Fabric API installed
+on your client!" and the namespaces of the modded entries. That happens before this mod's own check, so the client
+never reaches the required-mods screen while it is on.
+
+With `allowClientsWithoutRegistrySync` on (the default), the mod marks those registries optional at server start. Fabric
+API then lets the client through and this mod's check decides. Fabric clients are still synced normally. The trade-off:
+a client that does not know the server's extra registry entries may show wrong blocks or items, so turn the switch off
+if the server adds content that joining clients must have. The log lists the registries and entry namespaces that were
+marked, so it is clear when the switch did something.
 
 `size` and `sha256` must be of the exact file the URL serves: the client discards a download that does not match. Build
 the zip with the client's importer (for example `artifacts/build_critical_strike_mod.py`), then read its size and
@@ -92,8 +107,9 @@ The version is the version in the pack's own manifest (`fabric.mod.json`/`info.j
 | `vbvclient:required_mods` | server to client | one JSON string (format 1): `message`, `mods[{id, name, version, url, sha256, size}]` |
 
 Both payloads write their text with `writeUtf` (a VarInt length, then UTF-8), which is what the client uses. The client
-also sends a configuration-phase copy of its list; this mod registers the payload in the play phase, so that copy is
-read as an unknown payload and ignored. Nothing else about the connection is changed.
+sends its list twice - during the configuration phase, before it can join, and again at play login. Both copies are
+registered here; the configuration copy decides, and with `enforce` on it is judged before the player enters the world.
+Nothing else about the connection is changed.
 
 The list is **self-reported by the client**: this mod stops honest players from forgetting to install a pack, and it is
 not an anti-cheat. Entries the client marks `emulated` (its faked Fabric Loader and Fabric API) are matched like any

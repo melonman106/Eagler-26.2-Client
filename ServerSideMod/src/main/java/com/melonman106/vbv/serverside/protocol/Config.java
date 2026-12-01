@@ -5,9 +5,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The mod's configuration: the text the client's screen shows, whether players without the mods are kicked, and the
- * mods themselves. Read from {@code config/vbv-required-mods.json}; the file itself is handled by the plugin, so this
- * class stays free of game and Fabric classes.
+ * The mod's configuration: the text the client's screen shows, whether players without the mods are refused, whether
+ * clients that cannot run Fabric's registry sync are let in, and the mods themselves. Read from
+ * {@code config/vbv-required-mods.json}; the file itself is handled by the plugin, so this class stays free of game and
+ * Fabric classes.
  */
 public final class Config {
     public static final String FILE_NAME = "vbv-required-mods.json";
@@ -15,16 +16,16 @@ public final class Config {
 
     public final String message;
     public final boolean enforce;
-    public final int kickDelaySeconds;
+    public final boolean allowClientsWithoutRegistrySync;
     public final int modsListTimeoutSeconds;
     public final List<Requirement> mods;
     public final List<String> problems;
 
-    private Config(String message, boolean enforce, int kickDelaySeconds, int modsListTimeoutSeconds,
+    private Config(String message, boolean enforce, boolean allowClientsWithoutRegistrySync, int modsListTimeoutSeconds,
                    List<Requirement> mods, List<String> problems) {
         this.message = message;
         this.enforce = enforce;
-        this.kickDelaySeconds = kickDelaySeconds;
+        this.allowClientsWithoutRegistrySync = allowClientsWithoutRegistrySync;
         this.modsListTimeoutSeconds = modsListTimeoutSeconds;
         this.mods = mods;
         this.problems = problems;
@@ -36,7 +37,7 @@ public final class Config {
             {
               "message": "%s",
               "enforce": false,
-              "kickDelaySeconds": 30,
+              "allowClientsWithoutRegistrySync": true,
               "modsListTimeoutSeconds": 5,
               "mods": []
             }
@@ -53,13 +54,13 @@ public final class Config {
             if (message.isEmpty()) message = DEFAULT_MESSAGE;
 
             boolean enforce = Json.bool(root.get("enforce"), false);
-            int kickDelay = (int) Math.max(0L, Math.min(600L, Json.integer(root.get("kickDelaySeconds"), 30L)));
+            boolean allowSync = Json.bool(root.get("allowClientsWithoutRegistrySync"), true);
             int timeout = (int) Math.max(1L, Math.min(300L, Json.integer(root.get("modsListTimeoutSeconds"), 5L)));
 
             List<Object> raw = Json.asArray(root.get("mods"));
             if (raw == null) {
                 problems.add("The config has no \"mods\" list; nothing will be required.");
-                return new Config(message, enforce, kickDelay, timeout, List.of(), List.copyOf(problems));
+                return new Config(message, enforce, allowSync, timeout, List.of(), List.copyOf(problems));
             }
 
             List<Requirement> mods = new ArrayList<>();
@@ -70,13 +71,13 @@ public final class Config {
                 if (parsed.requirement() != null && parsed.problems().isEmpty()) mods.add(parsed.requirement());
             }
             problems.addAll(Requirement.validate(mods));
-            return new Config(message, enforce, kickDelay, timeout, List.copyOf(mods), List.copyOf(problems));
+            return new Config(message, enforce, allowSync, timeout, List.copyOf(mods), List.copyOf(problems));
         } catch (RuntimeException ex) {
             return empty(List.of("The config is not valid JSON: " + ex.getMessage()));
         }
     }
 
     private static Config empty(List<String> problems) {
-        return new Config(DEFAULT_MESSAGE, false, 30, 5, List.of(), List.copyOf(problems));
+        return new Config(DEFAULT_MESSAGE, false, true, 5, List.of(), List.copyOf(problems));
     }
 }

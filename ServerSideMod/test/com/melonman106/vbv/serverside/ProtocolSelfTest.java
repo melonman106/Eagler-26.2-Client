@@ -235,18 +235,21 @@ final class ProtocolSelfTest {
         check(defaults.problems.isEmpty(), "the default config is valid: " + defaults.problems);
         check(defaults.mods.isEmpty() && !defaults.enforce, "the default config requires nothing");
         check(defaults.message.equals(Config.DEFAULT_MESSAGE), "the default config has the standard message");
-        check(defaults.kickDelaySeconds == 30 && defaults.modsListTimeoutSeconds == 5, "the default delays");
+        check(defaults.modsListTimeoutSeconds == 5, "the default mods-list timeout");
+        check(defaults.allowClientsWithoutRegistrySync, "clients without registry sync are allowed by default");
 
         String one = """
-            {"message":"Pack night","enforce":true,"kickDelaySeconds":9999,"modsListTimeoutSeconds":0,
+            {"message":"Pack night","enforce":true,"modsListTimeoutSeconds":0,
              "mods":[%s]}
             """.formatted(VALID_REQUIREMENT);
         Config loaded = Config.parse(one);
         check(loaded.problems.isEmpty(), "a valid config loads: " + loaded.problems);
         check(loaded.mods.size() == 1 && loaded.enforce, "the config's mod and flag are read");
         check(loaded.message.equals("Pack night"), "the message is read");
-        check(loaded.kickDelaySeconds == 600, "the kick delay is clamped");
         check(loaded.modsListTimeoutSeconds == 1, "the timeout is clamped");
+
+        Config strict = Config.parse("{\"allowClientsWithoutRegistrySync\":false,\"mods\":[]}");
+        check(!strict.allowClientsWithoutRegistrySync, "the registry-sync switch can be turned off");
 
         Config broken = Config.parse("""
             {"mods":[%s,{"id":"bad id","url":"http://x.example/a.zip","sha256":"nope","size":0}]}
