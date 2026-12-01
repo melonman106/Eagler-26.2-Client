@@ -18,7 +18,7 @@ if [ -z "$gson" ] || [ ! -f "$gson" ]; then
   exit 2
 fi
 
-PURE=(Json5 RpoScript RpoConfig RpoValues RpoRules RpoPack)
+PURE=(Json5 RpoScript RpoConfig RpoValues RpoRules RpoPack RpoLabels)
 files=("$src/mods/ModVersion.java")
 for name in "${PURE[@]}"; do files+=("$src/rpo/$name.java"); done
 for extra in "$here"/com/melonman106/vbvclient/rpo/*.java; do files+=("$extra"); done

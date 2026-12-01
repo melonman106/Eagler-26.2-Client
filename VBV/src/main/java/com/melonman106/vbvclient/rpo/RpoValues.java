@@ -99,6 +99,27 @@ public final class RpoValues {
         }
     }
 
+    /**
+     * A number typed by the player, or null when the text is not one. Only digits, a sign, a point and an exponent are
+     * accepted, so Java's own extras ("NaN", "Infinity", "0x10", "1d") never get through.
+     */
+    public static Double parseNumber(String text) {
+        if (text == null) return null;
+        String t = text.trim();
+        if (t.isEmpty() || t.length() > 30) return null;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            boolean ok = (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E';
+            if (!ok) return null;
+        }
+        try {
+            double d = Double.parseDouble(t);
+            return Double.isNaN(d) || Double.isInfinite(d) ? null : d;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     /** The next choice of an enum option (wrapping round), or the one before. */
     public String cycle(String path, int direction) {
         RpoConfig.Entry entry = config.find(path);

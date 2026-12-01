@@ -26,6 +26,7 @@ public final class RpoCoreTests {
         values();
         rules();
         pack();
+        labels();
         System.out.println(checks + " checks, " + failures + " failed");
         if (failures > 0) System.exit(1);
     }
@@ -311,6 +312,15 @@ public final class RpoCoreTests {
         v.resetAll();
         check(v.allDefault(), "reset all");
 
+        // typed numbers
+        check(RpoValues.parseNumber("5") == 5.0 && RpoValues.parseNumber(" -2.5 ") == -2.5 && RpoValues.parseNumber("1e3") == 1000.0 && RpoValues.parseNumber(".5") == 0.5 && RpoValues.parseNumber("5.") == 5.0,
+            "typed numbers are read");
+        check(RpoValues.parseNumber("") == null && RpoValues.parseNumber("-") == null && RpoValues.parseNumber(".") == null && RpoValues.parseNumber("abc") == null && RpoValues.parseNumber(null) == null
+            && RpoValues.parseNumber("1.2.3") == null && RpoValues.parseNumber("--1") == null, "text that is not a number is refused");
+        check(RpoValues.parseNumber("NaN") == null && RpoValues.parseNumber("Infinity") == null && RpoValues.parseNumber("-Infinity") == null && RpoValues.parseNumber("0x10") == null
+            && RpoValues.parseNumber("1d") == null && RpoValues.parseNumber("1f") == null && RpoValues.parseNumber("1e999") == null && RpoValues.parseNumber("1".repeat(40)) == null,
+            "Java's own number extras never get through");
+
         // presets
         JsonObject preset = j("{alternativePickaxe: false, count: 6, someCategory: {someSelectionOption: 'optionTwo', typo: 1}, ghost: 3, mode: 'nope'}").getAsJsonObject();
         int skipped = v.applyPreset(preset);
@@ -415,6 +425,22 @@ public final class RpoCoreTests {
         Map<String, String> map = new LinkedHashMap<>();
         for (int i = 0; i < n; i++) map.put("assets/m/f" + i + ".png.rpo", "{condition: 'true'}");
         return map;
+    }
+
+    // ---- labels ----
+
+    private static void labels() throws Exception {
+        check(RpoLabels.prettify("alternativePickaxe").equals("Alternative pickaxe"), "camelCase: " + RpoLabels.prettify("alternativePickaxe"));
+        check(RpoLabels.prettify("some_option").equals("Some option") && RpoLabels.prettify("some-option").equals("Some option"), "underscores and dashes");
+        check(RpoLabels.prettify("HDRMode").equals("HDR mode") && RpoLabels.prettify("useHDR").equals("Use HDR"), "acronyms keep their capitals: " + RpoLabels.prettify("HDRMode") + " / " + RpoLabels.prettify("useHDR"));
+        check(RpoLabels.prettify("x2Boost").equals("X2 boost") && RpoLabels.prettify("optionOne").equals("Option one"), "digits and choices");
+        check(RpoLabels.prettify("a").equals("A") && RpoLabels.prettify("").isEmpty() && RpoLabels.prettify(null).isEmpty(), "short and empty names");
+        check(RpoLabels.prettify("___").equals("___"), "a name with no letters is shown as it is");
+        check(RpoLabels.labelKey("pack", "cat.opt").equals("rpo.pack.cat.opt") && RpoLabels.tooltipKey("pack", "opt").equals("rpo.pack.opt.tooltip")
+            && RpoLabels.valueKey("pack", "opt", "a").equals("rpo.pack.opt.a") && RpoLabels.packKey("pack").equals("rpo.pack"), "language keys follow the Respackopts convention");
+        RpoConfig c = RpoConfig.parse(j(SAMPLE).getAsJsonObject());
+        check(RpoLabels.rangeNote(c.find("count")).equals(" (1 to 7)") && RpoLabels.rangeNote(c.find("alternativePickaxe")).isEmpty()
+            && RpoLabels.rangeNote(c.find("someCategory.someNumberOption")).isEmpty(), "a range note only for bounded options");
     }
 
     // ---- a whole pack ----

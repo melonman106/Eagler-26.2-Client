@@ -139,6 +139,10 @@ registration — are backed by real code. A mod can add items, blocks, crops, ef
 [`docs/importable-mods.md`](docs/importable-mods.md) for the format, the Fabric table, safe mode (`?nomods=1`, `?safe`) and the
 limits, and `VBV/examples/` for three example mods (items; Fabric-style; events). Zips can also be dropped into a `Mods` folder inside the Storage folder: the game reads it at every start, so mods can be added, replaced and removed while it is closed (**Set folder** on the Imported Mods screen). Each mod has a per-server rule (**Servers** button: off, every server, or only chosen servers); when you join a server the client sends it a list of the enabled mods allowed there, plus the loader and Fabric API entries clearly marked as emulated. Forge, NeoForge and Quilt are accepted as faked dependencies only. It has not been run in the game yet.
 
+### Resource pack options (Respackopts)
+
+A resource pack that ships a `respackopts.json5` (the [Respackopts](https://modrinth.com/mod/respackopts) format, version 8 or newer) gets its options on a **Pack options** button in **Options → Resource Packs**: toggles, choices, sliders, numbers, texts, categories and presets. The pack's `.rpo` files then switch files or folders on and off, swap in fallbacks and fill `${placeholders}` in text files according to the choices, and the choices are kept in the browser (`vbv/rpo/`). Packs without a `respackopts.json5` are never touched. The condition language is a documented subset written from the public docs, and `Shaders`-capability packs and format 1–7 packs are not handled yet. See [`docs/respackopts.md`](docs/respackopts.md) for the format, the language, the limits and what differs from the original. The game-free core is covered by plain-JVM tests; it has not been run in the game yet.
+
 ---
 
 ## Eaglercraft Filesystem Storage
@@ -729,14 +733,14 @@ Eagler-26.2-Client/
 ├── VBV/
 │   ├── src/main/java/        native client code (com.melonman106.vbvclient)
 │   ├── patch/                build-time patch scripts (apply_vbv_patch.py runs the others)
-│   ├── test/                 plain-JVM checks (importable mods, Punchy)
+│   ├── test/                 plain-JVM checks (importable mods, Punchy, Respackopts)
 │   ├── examples/             example importable mods
 │   ├── webmods/              browser-side mods
 │   ├── panorama/             menu panorama videos
 │   └── LoadingScreen/        loading-screen art
 │
 ├── cloudflare/vbv-friends/   Friends and voice-chat Worker (D1, Realtime) and its tests
-├── docs/                     importable-mods.md, punchy.md
+├── docs/                     importable-mods.md, punchy.md, respackopts.md
 ├── ModsPack/                 resource packs imported during compilation
 ├── mods/                     Litematica / MaLiLib sources (experimental)
 │
@@ -751,7 +755,7 @@ Eagler-26.2-Client/
 - `VBV/test/` — Plain-JVM checks for the parts that use no game classes.
 - `VBV/panorama/` — Optional panorama assets.
 - `cloudflare/vbv-friends/` — The Friends / voice Cloudflare Worker.
-- `docs/` — Longer write-ups for importable mods and Punchy packs.
+- `docs/` — Longer write-ups for importable mods, Punchy packs and resource pack options.
 - `ModsPack/` — Resource-pack client modifications imported during compilation.
 - `.github/workflows/` — Automated compilation, deployment and test workflows.
 
