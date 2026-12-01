@@ -596,8 +596,8 @@ if mods_net_hooks.is_file():
 
 # Network registry load: the server sends its synchronized registries during configuration, and a load this client
 # cannot reproduce used to end the connection with "Internal Exception: ... Network Registry Load". The patched
-# collector retries the load from the client's own data packs with the server's tags; if that also fails, the client
-# disconnects with a readable reason instead of the internal exception.
+# collector rebuilds the load from the client's own data pack, skipping entries it cannot load; if that also fails,
+# the client disconnects with a readable reason instead of the internal exception.
 registry_load_fallback = PATCH_DIR / "patch_registry_load_fallback.py"
 if registry_load_fallback.is_file():
     subprocess.run([sys.executable, str(registry_load_fallback), *sys.argv[1:]], check=True)

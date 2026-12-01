@@ -415,9 +415,10 @@ VBV/patch/patch_mods_events_hooks.py 18 exact-once calls placed after the game's
                                      player actions (events.json); ModEvents, EventDispatcher and CommandGuard are
                                      the game-free core, ModEventRuntime and ModEventHooks the game side
 VBV/patch/patch_registry_load_fallback.py  three exact-once edits: a failed load of the server's synchronized
-                                     registries is retried, entries this client has a file for come from its own data
-                                     packs (others keep the server payload) and the server's tags are kept (an
-                                     unrecoverable load is a readable disconnect, never "Network Registry Load")
+                                     registries is rebuilt from this client's own data pack (opened directly, even
+                                     when no known pack was negotiated), entries this client cannot load are skipped,
+                                     a component update that fails no longer ends the connection, and a remaining failure
+                                     is a readable disconnect, never "Network Registry Load"
 VBV/patch/storage_manager.js         also reads the Mods folder before start-up (modsReady and the mods* getters);
                                      patch_wasm_runtime.py makes the generated start-up script wait for it (8 s at most)
 VBV/test/run-mods-core-tests.sh      plain-JVM checks (needs a Gson jar; also builds and imports the examples)
