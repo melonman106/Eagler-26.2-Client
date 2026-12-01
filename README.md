@@ -143,6 +143,8 @@ limits, and `VBV/examples/` for three example mods (items; Fabric-style; events)
 
 A resource pack that ships a `respackopts.json5` (the [Respackopts](https://modrinth.com/mod/respackopts) format, version 8 or newer) gets its options on a **Pack options** button in **Options → Resource Packs**: toggles, choices, sliders, numbers, texts, categories and presets. The pack's `.rpo` files then switch files or folders on and off, swap in fallbacks and fill `${placeholders}` in text files according to the choices, and the choices are kept in the browser (`vbv/rpo/`). Packs without a `respackopts.json5` are never touched. The condition language is a documented subset written from the public docs, and `Shaders`-capability packs and format 1–7 packs are not handled yet. See [`docs/respackopts.md`](docs/respackopts.md) for the format, the language, the limits and what differs from the original. The game-free core is covered by plain-JVM tests; it has not been run in the game yet.
 
+An example pack that uses every kind of option is in `VBV/examples/packs/respackopts_demo`; `python3 VBV/examples/build_example_packs.py` builds it into a zip you can import.
+
 ---
 
 ## Eaglercraft Filesystem Storage
@@ -734,7 +736,7 @@ Eagler-26.2-Client/
 │   ├── src/main/java/        native client code (com.melonman106.vbvclient)
 │   ├── patch/                build-time patch scripts (apply_vbv_patch.py runs the others)
 │   ├── test/                 plain-JVM checks (importable mods, Punchy, Respackopts)
-│   ├── examples/             example importable mods
+│   ├── examples/             example importable mods, a Respackopts example pack
 │   ├── webmods/              browser-side mods
 │   ├── panorama/             menu panorama videos
 │   └── LoadingScreen/        loading-screen art

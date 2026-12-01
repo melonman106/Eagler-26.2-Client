@@ -1,0 +1,6 @@
+{
+  redDiamond: true,
+  emeraldColour: 'blue',
+  label: 'Presets',
+  extras: { level: 5, purpleGold: true },
+}

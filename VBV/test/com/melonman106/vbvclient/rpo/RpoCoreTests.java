@@ -2,6 +2,11 @@ package com.melonman106.vbvclient.rpo;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +32,7 @@ public final class RpoCoreTests {
         rules();
         pack();
         labels();
+        demoPack();
         System.out.println(checks + " checks, " + failures + " failed");
         if (failures > 0) System.exit(1);
     }
@@ -441,6 +447,93 @@ public final class RpoCoreTests {
         RpoConfig c = RpoConfig.parse(j(SAMPLE).getAsJsonObject());
         check(RpoLabels.rangeNote(c.find("count")).equals(" (1 to 7)") && RpoLabels.rangeNote(c.find("alternativePickaxe")).isEmpty()
             && RpoLabels.rangeNote(c.find("someCategory.someNumberOption")).isEmpty(), "a range note only for bounded options");
+    }
+
+    // ---- the example pack (VBV/examples/packs/respackopts_demo), read from disk ----
+
+    private static final String DEMO = "assets/minecraft/textures/item/";
+    /** Textures the example builder draws; the folder holds only the text files. */
+    private static final List<String> DRAWN = List.of(DEMO + "diamond.png", DEMO + "emerald.png", DEMO + "emerald_red.png", DEMO + "gold_ingot.png");
+
+    private static void demoPack() throws Exception {
+        String dir = System.getProperty("rpo.demo");
+        if (dir == null) {
+            System.out.println("(example pack not checked: no -Drpo.demo)");
+            return;
+        }
+        Path root = Paths.get(dir);
+        Map<String, String> rules = new LinkedHashMap<>();
+        Map<String, String> presets = new LinkedHashMap<>();
+        java.util.Set<String> present = new java.util.TreeSet<>(DRAWN);
+        try (java.util.stream.Stream<Path> walk = Files.walk(root)) {
+            for (Path file : (Iterable<Path>) walk.filter(Files::isRegularFile).sorted()::iterator) {
+                String rel = root.relativize(file).toString().replace('\\', '/');
+                present.add(rel);
+                String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+                if (rel.endsWith(".rpo")) rules.put(rel, text);
+                else if (rel.startsWith("assets/respackopts/presets/") && rel.endsWith(".json5")) presets.put(rel.substring("assets/respackopts/presets/".length(), rel.length() - ".json5".length()), text);
+            }
+        }
+        String rootText = new String(Files.readAllBytes(root.resolve("respackopts.json5")), StandardCharsets.UTF_8);
+        RpoPack pack = RpoPack.parse(rootText, rules, presets);
+        check(pack.supported() && pack.id().equals("respackopts_demo") && pack.problems().isEmpty(), "the example pack reads without problems: " + pack.problems());
+        check(pack.presets().keySet().equals(new java.util.TreeSet<>(List.of("all-on", "reset-look"))), "the example presets are found: " + pack.presets().keySet());
+        for (String rule : rules.keySet()) {
+            String target = rule.substring(0, rule.length() - ".rpo".length());
+            check(present.contains(target), "every .rpo has the file it is about: " + target);
+        }
+        JsonObject mcmeta = JsonParser.parseString(new String(Files.readAllBytes(root.resolve("pack.mcmeta")), StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("pack");
+        check(mcmeta.has("min_format") && mcmeta.has("max_format") && !mcmeta.has("pack_format") && !mcmeta.has("supported_formats"), "pack.mcmeta uses min_format and max_format only (the rule of this game version for formats above 65)");
+
+        String lang = new String(Files.readAllBytes(root.resolve("assets/minecraft/lang/en_us.json")), StandardCharsets.UTF_8);
+        String langPath = "assets/minecraft/lang/en_us.json";
+        for (Map.Entry<String, com.google.gson.JsonElement> key : JsonParser.parseString(lang.replace("${who}", "x").replace("${level}", "1")).getAsJsonObject().entrySet()) {
+            String k = key.getKey();
+            if (!k.startsWith("rpo.respackopts_demo")) continue;
+            String rest = k.equals("rpo.respackopts_demo") ? "" : k.substring("rpo.respackopts_demo.".length());
+            if (rest.endsWith(".tooltip")) rest = rest.substring(0, rest.length() - ".tooltip".length());
+            boolean known = rest.isEmpty() || pack.config().find(rest) != null;
+            if (!known) {
+                int dot = rest.lastIndexOf('.');
+                RpoConfig.Entry owner = dot < 0 ? null : pack.config().find(rest.substring(0, dot));
+                known = owner != null && owner.type() == RpoConfig.Type.ENUM && owner.values().contains(rest.substring(dot + 1));
+            }
+            check(known, "language key names a real option or choice: " + k);
+        }
+
+        // defaults: everything that changes a texture is off, the names are filled in
+        RpoValues v = new RpoValues(pack.config());
+        RpoRules.Bound b = pack.rules().bind(env(v));
+        check(b.resolve(DEMO + "diamond.png").hidden() && b.resolve(DEMO + "emerald.png").hidden() && b.resolve(DEMO + "emerald_red.png").hidden() && b.resolve(DEMO + "gold_ingot.png").hidden(),
+            "by default every texture of the example is left out, so the normal ones show");
+        check(b.expand(langPath, lang).contains("\"item.minecraft.diamond\": \"Diamond for World\"") && b.expand(langPath, lang).contains("\"item.minecraft.emerald\": \"Emerald, level 3\""), "names are filled in with the defaults");
+        check(JsonParser.parseString(b.expand(langPath, lang)).isJsonObject(), "the language file is still valid JSON after expansion");
+
+        v.set("redDiamond", true);
+        check(!pack.rules().bind(env(v)).resolve(DEMO + "diamond.png").hidden(), "redDiamond puts the red diamond back");
+
+        v.set("emeraldColour", "blue");
+        b = pack.rules().bind(env(v));
+        check(b.resolve(DEMO + "emerald.png").path().equals(DEMO + "emerald.png") && b.resolve(DEMO + "emerald_red.png").hidden(), "blue: the blue emerald is used");
+        v.set("emeraldColour", "red");
+        b = pack.rules().bind(env(v));
+        check(b.resolve(DEMO + "emerald.png").path().equals(DEMO + "emerald_red.png") && !b.resolve(DEMO + "emerald_red.png").hidden(), "red: the fallback takes over");
+        v.set("emeraldColour", "vanilla");
+        check(pack.rules().bind(env(v)).resolve(DEMO + "emerald.png").hidden(), "vanilla: back to the normal emerald");
+
+        v.set("extras.purpleGold", true);
+        check(!pack.rules().bind(env(v)).resolve(DEMO + "gold_ingot.png").hidden(), "purpleGold with Minecraft 26.2 shows the purple ingot");
+        RpoScript.Env old = v.env(id -> id.equals("minecraft") ? "1.19" : null, new int[] {2026, 1, 1}, new int[] {0, 0, 0});
+        check(pack.rules().bind(old).resolve(DEMO + "gold_ingot.png").hidden(), "but not on Minecraft 1.19 (the version() condition)");
+
+        // presets
+        v.resetAll();
+        check(v.applyPreset(pack.presets().get("all-on")) == 0 && Boolean.TRUE.equals(v.get("redDiamond")) && "blue".equals(v.get("emeraldColour"))
+            && "Presets".equals(v.get("label")) && v.get("extras.level").equals(5.0) && Boolean.TRUE.equals(v.get("extras.purpleGold")), "the all-on preset applies completely");
+        String filled = pack.rules().bind(env(v)).expand(langPath, lang);
+        check(filled.contains("Diamond for Presets") && filled.contains("Emerald, level 5") && JsonParser.parseString(filled).isJsonObject(), "and its values reach the language file");
+        check(v.applyPreset(pack.presets().get("reset-look")) == 0 && v.get("emeraldColour").equals("vanilla") && Boolean.FALSE.equals(v.get("redDiamond")) && v.get("label").equals("Presets"),
+            "reset-look puts the look back and leaves the label");
     }
 
     // ---- a whole pack ----
