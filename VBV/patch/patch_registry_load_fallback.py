@@ -7,19 +7,20 @@ report titled "Network Registry Load" and throws a ReportedException, which the 
 "Internal Exception: net.minecraft.ReportedException: Network Registry Load".
 
 A first attempt that fails is retried with this client's own game data: every entry the client has a file for is read
-from its data packs instead of the server's payload (the server's payload is kept for entries it does not have, when a
-registry has no local copy at all), and the tags still come from the server. The client's built-in vanilla data pack is
-opened directly, so the retry does not depend on the packs the server happened to name. Entries this client cannot load
-from either source are skipped and the load is retried, so one bad datapack entry cannot end the connection.
+from its data packs instead of the server's payload, while entries it does not have keep the server's payload and the
+tags still come from the server. The client's built-in vanilla data pack is opened directly, so the retry does not
+depend on the packs the server happened to name. Entries this client cannot load from either source are skipped and the
+load is retried, so one bad datapack entry cannot end the connection. Dimension types, biomes and chat types are never
+given up: if they cannot be loaded the client disconnects with the readable message instead of joining into a crash.
 
 If the registry data still cannot be loaded, the client disconnects with a normal, readable message rather than an
-internal exception, and a data component failure after a successful registry load no longer ends the connection either.
+internal exception, and a missing tag during the data component update no longer ends the connection either.
 
-Exact-once edits:
+Exact-once edits in two files:
 * RegistryDataCollector: helpers that open the client's own data and retry without unloadable elements, the try/catch
   that uses them, and a guarded component update.
-* ClientConfigurationPacketListenerImpl: a known-pack manager that cannot be opened falls back to the client's own data,
-  and a remaining registry failure becomes a readable disconnect.
+* ClientConfigurationPacketListenerImpl: a known-pack manager that cannot be read or opened falls back to the client's
+  own data, and a remaining registry failure becomes a readable disconnect.
 """
 from pathlib import Path
 import sys
@@ -28,6 +29,7 @@ HELPER_MARKER = "VBV_NETWORK_REGISTRY_FALLBACK_HELPER"
 LOCAL_MARKER = "VBV_NETWORK_REGISTRY_FALLBACK_LOCAL"
 LOAD_MARKER = "VBV_NETWORK_REGISTRY_FALLBACK_LOAD"
 COMPONENTS_MARKER = "VBV_NETWORK_REGISTRY_COMPONENTS"
+KNOWN_PACKS_MARKER = "VBV_NETWORK_REGISTRY_KNOWN_PACKS"
 PACKS_MARKER = "VBV_NETWORK_REGISTRY_PACKS"
 DISCONNECT_MARKER = "VBV_NETWORK_REGISTRY_DISCONNECT"
 
@@ -45,6 +47,13 @@ helper_anchor = "   public RegistryAccess.Frozen collectGameRegistries(\n"
 
 helper = (
     "   // " + HELPER_MARKER + "\n"
+    "   private static final java.util.List<ResourceKey<? extends Registry<?>>> REQUIRED_GAME_REGISTRIES =\n"
+    "      java.util.List.<ResourceKey<? extends Registry<?>>>of(\n"
+    "         net.minecraft.core.registries.Registries.DIMENSION_TYPE,\n"
+    "         net.minecraft.core.registries.Registries.BIOME,\n"
+    "         net.minecraft.core.registries.Registries.CHAT_TYPE\n"
+    "      );\n"
+    "\n"
     "   private static net.minecraft.server.packs.resources.CloseableResourceManager openThisClientsGameData() {\n"
     "      try {\n"
     "         net.minecraft.server.packs.repository.PackRepository repository =\n"
@@ -91,76 +100,80 @@ helper = (
     "   }\n"
     "\n"
     "   private RegistryAccess loadFromThisClientsData(\n"
-    "      final ResourceProvider knownDataSource, final RegistryDataCollector.ContentsCollector received,\n"
+    "      final ResourceProvider source, final RegistryDataCollector.ContentsCollector received,\n"
     "      final boolean tagsAndComponentsForSynchronizedRegistriesOnly, final java.util.Set<String> skip\n"
     "   ) {\n"
     "      // " + LOCAL_MARKER + ": entries this client has a file for are read from its own data packs, entries it does\n"
-    "      // not have keep the server's payload when that registry has no local copy at all, and the tags stay the\n"
-    "      // server's. The built-in data pack is opened here, so this works even when no known pack was negotiated.\n"
-    "      net.minecraft.server.packs.resources.CloseableResourceManager ownData = openThisClientsGameData();\n"
-    "      try {\n"
-    "         ResourceProvider source = location -> {\n"
-    "            java.util.Optional<net.minecraft.server.packs.resources.Resource> known = knownDataSource.getResource(location);\n"
-    "            return known.isPresent() || ownData == null ? known : ownData.getResource(location);\n"
-    "         };\n"
-    "         RegistryDataCollector.ContentsCollector local = new RegistryDataCollector.ContentsCollector();\n"
-    "         received.elements.forEach((registryKey, entries) -> {\n"
-    "            net.minecraft.resources.FileToIdConverter converter = net.minecraft.resources.FileToIdConverter.registry(registryKey);\n"
-    "            String registryId = registryKey.identifier().toString();\n"
-    "            List<RegistrySynchronization.PackedRegistryEntry> loaded = new ArrayList<>(entries.size());\n"
-    "            List<RegistrySynchronization.PackedRegistryEntry> fromServer = new ArrayList<>();\n"
-    "            for (RegistrySynchronization.PackedRegistryEntry entry : entries) {\n"
-    "               if (skip.contains(registryId + \"/\" + entry.id())) {\n"
-    "                  continue;\n"
-    "               }\n"
-    "               if (source.getResource(converter.idToFile(entry.id())).isPresent()) {\n"
-    "                  loaded.add(new RegistrySynchronization.PackedRegistryEntry(entry.id(), java.util.Optional.empty()));\n"
-    "               } else {\n"
-    "                  fromServer.add(entry);\n"
-    "               }\n"
+    "      // not have keep the server's payload, and the tags stay the server's. Elements that failed to load are skipped\n"
+    "      // by the caller. Dimension types, biomes and chat types must survive, or the join would fail later instead.\n"
+    "      RegistryDataCollector.ContentsCollector local = new RegistryDataCollector.ContentsCollector();\n"
+    "      received.elements.forEach((registryKey, entries) -> {\n"
+    "         net.minecraft.resources.FileToIdConverter converter = net.minecraft.resources.FileToIdConverter.registry(registryKey);\n"
+    "         String registryId = registryKey.identifier().toString();\n"
+    "         List<RegistrySynchronization.PackedRegistryEntry> kept = new ArrayList<>(entries.size());\n"
+    "         for (RegistrySynchronization.PackedRegistryEntry entry : entries) {\n"
+    "            if (skip.contains(registryId + \"/\" + entry.id())) {\n"
+    "               continue;\n"
     "            }\n"
-    "            if (loaded.isEmpty()) {\n"
-    "               loaded = fromServer;\n"
-    "            }\n"
-    "            if (!loaded.isEmpty()) {\n"
-    "               local.append(registryKey, loaded);\n"
-    "            }\n"
-    "         });\n"
-    "         if (local.elements.isEmpty()) {\n"
-    "            throw new IllegalStateException(\"This client has no local copy of the server's registry data\");\n"
+    "            boolean haveLocally = source.getResource(converter.idToFile(entry.id())).isPresent();\n"
+    "            kept.add(\n"
+    "               haveLocally\n"
+    "                  ? new RegistrySynchronization.PackedRegistryEntry(entry.id(), java.util.Optional.empty())\n"
+    "                  : entry\n"
+    "            );\n"
     "         }\n"
-    "         return this.loadNewElementsAndTags(source, local, tagsAndComponentsForSynchronizedRegistriesOnly);\n"
-    "      } finally {\n"
-    "         if (ownData != null) {\n"
-    "            ownData.close();\n"
+    "         if (!kept.isEmpty()) {\n"
+    "            local.append(registryKey, kept);\n"
+    "         }\n"
+    "      });\n"
+    "      if (local.elements.isEmpty()) {\n"
+    "         throw new IllegalStateException(\"This client has no local copy of the server's registry data\");\n"
+    "      }\n"
+    "      for (ResourceKey<? extends Registry<?>> required : REQUIRED_GAME_REGISTRIES) {\n"
+    "         if (!local.elements.containsKey(required)) {\n"
+    "            throw new IllegalStateException(\n"
+    "               \"This client could not load \" + required.identifier() + \" from the server's registry data\"\n"
+    "            );\n"
     "         }\n"
     "      }\n"
+    "      return this.loadNewElementsAndTags(source, local, tagsAndComponentsForSynchronizedRegistriesOnly);\n"
     "   }\n"
     "\n"
     "   private RegistryAccess recoverRegistryLoad(\n"
     "      final ResourceProvider knownDataSource, final RegistryDataCollector.ContentsCollector received,\n"
     "      final boolean tagsAndComponentsForSynchronizedRegistriesOnly\n"
     "   ) {\n"
-    "      java.util.Set<String> skip = new java.util.HashSet<>();\n"
-    "      RuntimeException lastFailure = null;\n"
-    "      for (int attempt = 0; attempt < 6; attempt++) {\n"
-    "         try {\n"
-    "            return this.loadFromThisClientsData(knownDataSource, received, tagsAndComponentsForSynchronizedRegistriesOnly, skip);\n"
-    "         } catch (RuntimeException failure) {\n"
-    "            lastFailure = failure;\n"
-    "            java.util.Set<String> failed = unloadableElements(failure, received);\n"
-    "            failed.removeAll(skip);\n"
-    "            if (failed.isEmpty()) {\n"
-    "               break;\n"
+    "      net.minecraft.server.packs.resources.CloseableResourceManager ownData = openThisClientsGameData();\n"
+    "      try {\n"
+    "         ResourceProvider source = location -> {\n"
+    "            java.util.Optional<net.minecraft.server.packs.resources.Resource> known = knownDataSource.getResource(location);\n"
+    "            return known.isPresent() || ownData == null ? known : ownData.getResource(location);\n"
+    "         };\n"
+    "         java.util.Set<String> skip = new java.util.HashSet<>();\n"
+    "         RuntimeException lastFailure = null;\n"
+    "         for (int attempt = 0; attempt < 6; attempt++) {\n"
+    "            try {\n"
+    "               return this.loadFromThisClientsData(source, received, tagsAndComponentsForSynchronizedRegistriesOnly, skip);\n"
+    "            } catch (RuntimeException failure) {\n"
+    "               lastFailure = failure;\n"
+    "               java.util.Set<String> failed = unloadableElements(failure, received);\n"
+    "               failed.removeAll(skip);\n"
+    "               if (failed.isEmpty()) {\n"
+    "                  break;\n"
+    "               }\n"
+    "               LOGGER.warn(\"Skipping {} registry element(s) this client cannot load and retrying\", failed.size());\n"
+    "               skip.addAll(failed);\n"
     "            }\n"
-    "            LOGGER.warn(\"Skipping {} registry element(s) this client cannot load and retrying\", failed.size());\n"
-    "            skip.addAll(failed);\n"
+    "         }\n"
+    "         if (lastFailure != null) {\n"
+    "            throw lastFailure;\n"
+    "         }\n"
+    "         throw new IllegalStateException(\"This client has no local copy of the server's registry data\");\n"
+    "      } finally {\n"
+    "         if (ownData != null) {\n"
+    "            ownData.close();\n"
     "         }\n"
     "      }\n"
-    "      if (lastFailure != null) {\n"
-    "         throw lastFailure;\n"
-    "      }\n"
-    "      throw new IllegalStateException(\"This client has no local copy of the server's registry data\");\n"
     "   }\n"
     "\n"
 )
@@ -197,11 +210,49 @@ components = (
     "      try {\n"
     "         updateComponents(frozenRegistries, !tagsAndComponentsForSynchronizedRegistriesOnly);\n"
     "      } catch (RuntimeException componentFailure) {\n"
-    "         // " + COMPONENTS_MARKER + ": a component this client cannot build no longer ends the connection;\n"
-    "         // the affected components keep their defaults instead.\n"
+    "         String componentMessage = componentFailure.getMessage();\n"
+    "         if (componentMessage == null || !componentMessage.startsWith(\"Missing tag\")) {\n"
+    "            throw componentFailure;\n"
+    "         }\n"
+    "         // " + COMPONENTS_MARKER + ": a component this client cannot build because a tag is missing no longer ends\n"
+    "         // the connection; the affected components keep their defaults instead.\n"
     "         LOGGER.error(\"Could not update the data components from the server's registry data; keeping the defaults\", componentFailure);\n"
     "      }\n"
     "      return frozenRegistries;\n"
+)
+
+known_packs_anchor = (
+    "   @Override\n"
+    "   public void handleSelectKnownPacks(final ClientboundSelectKnownPacks packet) {\n"
+    "      PacketUtils.ensureRunningOnSameThread(packet, this, this.minecraft.packetProcessor());\n"
+    "      if (this.knownPacks == null) {\n"
+    "         this.knownPacks = new KnownPacksManager();\n"
+    "      }\n"
+    "\n"
+    "      List<KnownPack> selected = this.knownPacks.trySelectingPacks(packet.knownPacks());\n"
+    "      this.send(new ServerboundSelectKnownPacks(selected));\n"
+    "   }\n"
+)
+
+known_packs = (
+    "   @Override\n"
+    "   public void handleSelectKnownPacks(final ClientboundSelectKnownPacks packet) {\n"
+    "      PacketUtils.ensureRunningOnSameThread(packet, this, this.minecraft.packetProcessor());\n"
+    "      try {\n"
+    "         if (this.knownPacks == null) {\n"
+    "            this.knownPacks = new KnownPacksManager();\n"
+    "         }\n"
+    "\n"
+    "         List<KnownPack> selected = this.knownPacks.trySelectingPacks(packet.knownPacks());\n"
+    "         this.send(new ServerboundSelectKnownPacks(selected));\n"
+    "      } catch (RuntimeException packFailure) {\n"
+    "         // " + KNOWN_PACKS_MARKER + ": this client cannot read its own known packs. Tell the server that nothing\n"
+    "         // matched so it sends the full registry payloads, and let the registry fallback open the local data itself.\n"
+    "         LOGGER.warn(\"Could not read this client's known packs; asking the server for its full registry data\", packFailure);\n"
+    "         this.knownPacks = null;\n"
+    "         this.send(new ServerboundSelectKnownPacks(List.of()));\n"
+    "      }\n"
+    "   }\n"
 )
 
 packs_anchor = (
@@ -268,6 +319,7 @@ EDITS = (
     (COLLECTOR, HELPER_MARKER, helper_anchor, helper + helper_anchor),
     (COLLECTOR, LOAD_MARKER, load_anchor, load),
     (COLLECTOR, COMPONENTS_MARKER, components_anchor, components),
+    (LISTENER, KNOWN_PACKS_MARKER, known_packs_anchor, known_packs),
     (LISTENER, PACKS_MARKER, packs_anchor, packs),
     (LISTENER, DISCONNECT_MARKER, listener_anchor, listener),
 )
