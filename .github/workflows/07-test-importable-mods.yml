@@ -5,7 +5,7 @@ run-name: "07 - Mods, Punchy and JavaScript checks"
 # Runs the checks for the parts of the importable-mods system that use no game classes: the manifest/Fabric-faking
 # rules, the zip reader, the store and the example mods; and the game-free core of the Punchy resource-pack
 # animations (clip sampling, compat rules, rig maths, controller); the game-free core of Respackopts support (JSON5 reader,
-# option conditions, .rpo file rules, saved values); and a Node syntax check of every @JSBody script in
+# option conditions, .rpo file rules, saved values); the game-free shader pack reader (zip, includes, options, shaders.properties); and a Node syntax check of every @JSBody script in
 # the Java sources (a wrong escape in a Java string breaks the JavaScript, and the compiler cannot see it). It does not
 # build or start the game.
 on:
@@ -65,6 +65,10 @@ jobs:
       - name: Run the Respackopts checks
         shell: bash
         run: bash VBV/test/run-rpo-core-tests.sh
+
+      - name: Run the shader pack reader checks
+        shell: bash
+        run: bash VBV/test/run-shaderpack-core-tests.sh
 
       - uses: actions/setup-node@v4
         with:
