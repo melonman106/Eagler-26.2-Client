@@ -611,7 +611,7 @@ if punchy_hooks.is_file():
     subprocess.run([sys.executable, str(punchy_hooks), *sys.argv[1:]], check=True)
 
 # Respackopts: resource packs that ship a respackopts.json5 get their .rpo rules applied when the pack is opened
-# (Pack.open), and the resource pack screen gets a "Pack options" button. Packs without one are returned unchanged.
+# (Pack.open), and each selected pack with options gets a settings button on its row. Packs without one are unchanged.
 rpo_hooks = PATCH_DIR / "patch_rpo_hooks.py"
 if rpo_hooks.is_file():
     subprocess.run([sys.executable, str(rpo_hooks), *sys.argv[1:]], check=True)

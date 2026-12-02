@@ -1,5 +1,5 @@
 // A small pack that shows what each kind of Respackopts option does. Open it from
-// Options > Resource Packs > Pack options. Look at the diamond, emerald and gold ingot in the creative inventory.
+// Options > Resource Packs: switch this pack on, then press the settings button on its Selected row. Look at the diamond, emerald and gold ingot in the creative inventory.
 {
   id: 'respackopts_demo',
   version: 14,

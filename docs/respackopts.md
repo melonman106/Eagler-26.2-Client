@@ -8,21 +8,21 @@ or off, replaced by alternatives, or have values written into them.
 > **Status:** this is a first version. It is compile-checked, the parts that use no game classes (JSON5 reader,
 > condition language, option definitions, saved values, `.rpo` rules) are covered by plain-JVM tests
 > (`VBV/test/run-rpo-core-tests.sh`), and the glue between them and a resource pack was run once over an in-memory pack
-> on a plain JVM. **It has not been run in the game**: the two hooks into the game's pack loading and the three option
-> screens are untested in a real session. It is a reading of the public Respackopts documentation, not a copy of the
+> on a plain JVM. **It has not been run in the game**: the hooks into the game's pack screen and loading, and the option
+> screens, are untested in a real session. It is a reading of the public Respackopts documentation, not a copy of the
 > mod, so a pack can behave differently from how it does under the original; see [What is different or unsupported](#what-is-different-or-unsupported).
 
 ## For players
 
-1. Open **Options → Resource Packs**. Between **Import Pack...** and **Done** there is a **Pack options** button.
-2. It lists the packs that have options (switched on or not). Packs whose options cannot be used are marked
-   `[problem]`; hover over one, or press it, to see why.
-3. Pick a pack. Toggles switch on press, choices cycle on press, sliders drag, numbers and texts are typed, and a
-   category opens a screen one level down. **Presets** (when the pack has them) sets several options at once, and
-   **Reset all** puts everything back.
-4. Changes are saved a moment after the last one. Pressing **Done** on the pack's screen reloads the resource packs when
-   the pack is switched on and something that needs a reload changed. If the pack is off, nothing reloads; the options
-   are used the next time it is switched on.
+1. Open **Options → Resource Packs** and switch the pack on. A pack that has options shows the Mod Menu settings
+   button (the sliders icon) at the right end of its row in the **Selected** list, in the same corner where an
+   imported pack's delete button sits in the **Available** list. Packs without options have no button.
+2. Press it. If the pack's options cannot be read, a short message says why instead of opening the screen. Otherwise
+   toggles switch on press, choices cycle on press, sliders drag, numbers and texts are typed, and a category opens a
+   screen one level down. **Presets** (when the pack has them) sets several options at once, and **Reset all** puts
+   everything back.
+3. Changes are saved a moment after the last one. Pressing **Done** on the pack's screen reloads the resource packs
+   when something that needs a reload changed. The pack is on, because its button only appears on the Selected side.
 
 Options are stored in the browser, in the same storage as the imported mods, as `vbv/rpo/<pack id>.json`. Only values
 that differ from the pack's defaults are written, and a pack back at its defaults has no file.
@@ -39,7 +39,8 @@ without finding a pack that has them. The textures are drawn by the build script
 python3 VBV/examples/build_example_packs.py        # writes VBV/examples/dist/respackopts_demo.zip
 ```
 
-Import the zip with **Options → Resource Packs → Import Pack...**, switch it on, then press **Pack options**. It has:
+Import the zip with **Options → Resource Packs → Import Pack...**, switch it on, then press the settings button on its
+row in the **Selected** list. It has:
 
 | Option | What it does |
 | --- | --- |
@@ -171,7 +172,8 @@ characters are refused.
 ## What is different or unsupported
 
 * **Format versions.** Only `version: 8` or newer (conditions written as strings). Packs of format 1–7 (conditions as
-  JSON graphs) are listed with `[problem]` and served exactly as they are, without options.
+  JSON graphs) still show the settings button, but pressing it explains that the format is too old; the pack itself is
+  served exactly as it is, without options.
 * **The language is a reading of the docs.** The Respackopts documentation has no precedence table; the usual C-like
   order is used (lowest to highest: `||`, `|`, `&`, `== !=`, `< <= > >=`, `+ -`, `* / %`, unary, then `.` `[]` `()`). The
   docs list `==` and `!=` as "xor" and "xnor" on booleans but use `==` as plain equality in their examples; equality is
@@ -180,7 +182,10 @@ characters are refused.
   they are.
 * **Capabilities are not enforced** (`FileFilter`, `DirFilter`, `Shaders`, ...): `.rpo` files work whatever the pack
   lists. The `Shaders` capability and the GLSL option include are not implemented.
-* **Button.** A single **Pack options** button on the resource pack screen instead of a button on each pack's row.
+* **Button.** The settings button is on the **Selected** side only. A pack that is switched off has to be switched on
+  before its options can be opened. Packs whose options cannot be read still show the button and explain the problem
+  when it is pressed. The Data Packs screen of Create World uses the same screen class with a different repository and
+  gets no buttons.
 * **Reload.** Leaving a pack's option screen reloads the packs once, when it is on and something that needs it changed.
   "On" means as currently picked on the resource pack screen: the game updates its selection as soon as you move a pack,
   and only reloads when you press **Done** there. So the reload from the option screen also loads any pack you moved but
@@ -197,13 +202,14 @@ characters are refused.
   through the rules, and passes everything else straight through. Hidden files are not listed; a file with a fallback is
   listed under its own name but serves the fallback's bytes.
 * If anything is wrong (the root file is broken, the format is too old, an unexpected error) the pack is served as it
-  is and the reason is shown on the pack list.
+  is and the reason is shown when the settings button is pressed.
 * Option values are loaded from `vbv/rpo/<id>.json` when the options are read, so a change takes effect at the next
   resource reload.
 
 The code is in `VBV/src/main/java/com/melonman106/vbvclient/rpo/` (the first six files and `RpoLabels` use no game
-classes) and `VBVRpoPackListScreen`, `VBVRpoConfigScreen`, `VBVRpoPresetsScreen`. The build-time hooks are in
-`VBV/patch/patch_rpo_hooks.py` (two additive edits; each has its own marker, so a re-run changes nothing).
+classes), `VBVRpoPackOptions`, `VBVRpoConfigScreen` and `VBVRpoPresetsScreen`. The build-time hooks are in
+`VBV/patch/patch_rpo_hooks.py` (eight additive edits plus removing the first version's footer button; each has its own
+marker, so a re-run changes nothing).
 
 ## Limits
 

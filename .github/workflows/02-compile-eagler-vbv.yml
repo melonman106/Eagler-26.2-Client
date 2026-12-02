@@ -306,6 +306,10 @@ jobs:
           grep -q 'VBVSplashScreen' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVDungeonsTitleScreen.java
           grep -q 'VBV_MODRINTH_BUTTON' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/packs/PackSelectionScreen.java
           grep -q 'new com.melonman106.vbvclient.VBVUi.IconButton' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/packs/PackSelectionScreen.java
+          grep -q 'VBV_RPO_HOOK: watcher' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/packs/PackSelectionScreen.java
+          grep -q 'VBV_RPO_HOOK: draw' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/packs/TransferableSelectionList.java
+          grep -q 'VBV_RPO_HOOK: click' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/packs/TransferableSelectionList.java
+          test -s eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVRpoPackOptions.java
           grep -q 'VBV_SCREENSHOT_STORAGE' eaglercraft-u2/game/src/main/java/net/minecraft/client/Screenshot.java
           grep -q 'VBVScreenshots.capture' eaglercraft-u2/game/src/main/java/net/minecraft/client/Screenshot.java
           grep -q 'VBV_SORT_HOOK' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/inventory/AbstractContainerScreen.java
@@ -329,7 +333,7 @@ jobs:
           grep -q 'return enabled;' "$held_arm_helper"
           test -d eaglercraft-u2/game/src/main/resources/assets/vbvclient/mods
           icon_root="eaglercraft-u2/game/src/main/resources/assets/vbvclient/textures/mods"
-          for icon in viabackportvisuals-client ukus-armor-hud simple-hud-enhanced mouse-tweaks appleskin gamma-utils zoomify betterf3 vbv-minimap jade shulkerboxtooltip modrinth vbv-potion-hud vbv-inventory-sorter vbv-screenshot-manager mod-configuration mod-configuration-hover mod-disabled; do
+          for icon in viabackportvisuals-client ukus-armor-hud simple-hud-enhanced mouse-tweaks appleskin gamma-utils zoomify betterf3 vbv-minimap jade shulkerboxtooltip modrinth vbv-potion-hud vbv-inventory-sorter vbv-screenshot-manager optifine polytone mod-configuration mod-configuration-hover mod-disabled; do
             test -s "$icon_root/$icon.png" || { echo "::error::Required VBV mod icon was not installed: $icon_root/$icon.png"; exit 1; }
           done
           python3 - <<'PY'
