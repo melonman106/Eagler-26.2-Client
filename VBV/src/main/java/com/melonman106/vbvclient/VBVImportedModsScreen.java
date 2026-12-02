@@ -386,7 +386,12 @@ public final class VBVImportedModsScreen extends Screen {
             if (match.state() == ModBundle.State.PRESENT) continue;
             ModBundle.Member member = match.member();
             if (!member.fetchable()) {
+                // A row of its own, not a line that can be cut off: the player has to see every file to fetch by hand.
                 manual.add(member.id() + " " + member.version());
+                RequiredMods.Entry manualEntry = new RequiredMods.Entry(member.id(), member.name(), member.version(),
+                    "", member.sha256(), member.size());
+                checks.add(new RequiredMods.Check(manualEntry, RequiredMods.State.MANUAL, match.heldVersion(),
+                    "No download URL; install " + member.name() + " " + member.version() + " by hand."));
                 continue;
             }
             RequiredMods.Entry entry = new RequiredMods.Entry(member.id(), member.name(), member.version(),
@@ -396,8 +401,8 @@ public final class VBVImportedModsScreen extends Screen {
                 || match.state() == ModBundle.State.DIFFERENT_FILE;
             String detail = replaces
                 ? "Installed " + (match.heldVersion().isEmpty() ? "version" : match.heldVersion())
-                    + " will be replaced by " + member.version() + " from " + downloadHost(member.url()) + "."
-                : "Not installed; downloaded from " + downloadHost(member.url()) + ".";
+                    + " will be replaced by " + member.version() + " from " + RequiredMods.host(member.url()) + "."
+                : "Not installed; downloaded from " + RequiredMods.host(member.url()) + ".";
             checks.add(new RequiredMods.Check(entry,
                 replaces ? RequiredMods.State.OUTDATED : RequiredMods.State.MISSING, match.heldVersion(), detail));
         }
@@ -405,24 +410,10 @@ public final class VBVImportedModsScreen extends Screen {
             setNotice("Everything in this pack is already installed.", ModView.Tone.GOOD);
             return;
         }
-        if (entries.isEmpty()) {
-            setNotice("This pack has no downloads; install by hand: " + String.join(", ", manual) + ".", ModView.Tone.WARN);
-            return;
-        }
-        String message = "Pack: " + bundle.name()
-            + (manual.isEmpty() ? "" : " (no download: " + String.join(", ", manual) + ")");
-        RequiredMods.Result required = new RequiredMods.Result(entries, message, List.of());
+        // Even a pack with no downloads opens the list, so every hand-install name is readable in full.
+        RequiredMods.Result required = new RequiredMods.Result(entries, "Pack: " + bundle.name(), List.of());
         VBVNav.open(new VBVRequiredModsScreen(this, required, checks, "This pack needs mods",
             "Only install files from people you trust. The pack chose these files."));
-    }
-
-    /** The host part of a download URL, for showing where a pack would fetch from. */
-    private static String downloadHost(String url) {
-        if (url == null || !url.startsWith("https://")) return "an unknown host";
-        String rest = url.substring("https://".length());
-        int slash = rest.indexOf('/');
-        String host = slash < 0 ? rest : rest.substring(0, slash);
-        return host.isEmpty() ? "an unknown host" : host;
     }
 
     private void openServers() {

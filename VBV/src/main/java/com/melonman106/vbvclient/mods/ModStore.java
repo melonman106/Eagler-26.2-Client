@@ -239,12 +239,21 @@ public final class ModStore {
      * folder's file is from now on left alone, so the import sticks until the file in the folder changes.
      */
     public InstallResult install(byte[] zip) {
-        InstallResult result = installZip(zip);
+        return install(zip, null);
+    }
+
+    /**
+     * Installs a download that a list (a server's required mods, or a pack) names. When {@code expectedId} is not
+     * null, the zip must declare that id; anything else is refused before a byte is written, so a file cannot be
+     * installed under a name the player did not confirm.
+     */
+    public InstallResult install(byte[] zip, String expectedId) {
+        InstallResult result = installZip(zip, expectedId);
         if (result.ok()) skipFolderFilesOf(result.id());
         return result;
     }
 
-    private InstallResult installZip(byte[] zip) {
+    private InstallResult installZip(byte[] zip, String expectedId) {
         ModPackage pkg = ModPackage.read(zip);
         List<String> problems = new ArrayList<>(pkg.problems);
         if (pkg.manifest == null || !problems.isEmpty()) {
@@ -253,6 +262,11 @@ public final class ModStore {
         String id = pkg.manifest.id;
         if (nativeVersions.apply(id) != null) {
             problems.add("The id \"" + id + "\" is already used by a built-in mod of this client. Change the id in the mod.");
+            return new InstallResult(false, id, null, problems, new ArrayList<>(pkg.warnings));
+        }
+        if (expectedId != null && !expectedId.equals(id)) {
+            problems.add("The download contains mod \"" + id + "\" but the list says \"" + expectedId
+                + "\". Nothing was installed.");
             return new InstallResult(false, id, null, problems, new ArrayList<>(pkg.warnings));
         }
         String replaced = null;
@@ -338,7 +352,7 @@ public final class ModStore {
 
     /** Stores a mod that came from a file of the mods folder and remembers the file. The mod's settings (off, allowed commands) are kept. */
     public InstallResult installFromFolder(byte[] zip, String file, long size, long modified) {
-        InstallResult result = installZip(zip);
+        InstallResult result = installZip(zip, null);
         if (result.ok()) putFolderEntry(file, new FolderEntry(result.id(), size, modified, false));
         return result;
     }

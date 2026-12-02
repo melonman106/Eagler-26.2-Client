@@ -598,7 +598,9 @@ A pack lists each mod's id, name, version, byte size and SHA-256, and optionally
 * **Opening one in the game:** copy the link (or the whole `.vbvpack` text) and press **Open pack** on the Imported
   Mods screen. The client hashes the installed files the pack names, compares them with the pack, and hands the missing members that
   have an HTTPS download to the same verify/install screen used for a server's required mods. Members without a
-  download are named so they can be installed by hand; nothing is downloaded or enabled just by reading the pack.
+  download are named so they can be installed by hand; every download shows its host, and a zip that declares a
+  different id than its row is refused before anything is written. Nothing is downloaded or enabled just by reading
+  the pack.
 * The format and its SHA-256 live in the game-free core (`ModBundle`). Building a link from your own installed mods is
   still the tool's job; the screen only reads a pack.
 

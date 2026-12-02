@@ -80,6 +80,7 @@ final class FolderTests {
         handChangesStick();
         duplicatesAndBadFiles();
         otherMods();
+        expectedId();
         lostAndDamaged();
         examples();
     }
@@ -328,6 +329,15 @@ final class FolderTests {
         folder.remove("a.zip");
         ModFolderSync.run(store, folder);
         check(store.hasMod("handmade") && !store.hasMod("alpha"), "only the mod the file gave is removed");
+    }
+
+    private static void expectedId() {
+        TestKit.MemoryFiles memory = new TestKit.MemoryFiles();
+        ModStore store = newStore(memory);
+        check(!store.install(mod("evil", "1.0.0"), "ruby").ok(),
+            "a download that declares another id than the row it fills is refused");
+        check(!store.hasMod("evil") && !store.hasMod("ruby"), "the refused zip was not written at all");
+        check(store.install(mod("ruby", "1.0.0"), "ruby").ok(), "the matching id installs normally");
     }
 
     private static void lostAndDamaged() {

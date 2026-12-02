@@ -61,7 +61,9 @@ public final class RequiredMods {
         /** Installed, but at a version the server does not accept. */
         OUTDATED,
         /** Installed at a matching version, but not active on this server (turned off, blocked, or not allowed here). */
-        NOT_ACTIVE
+        NOT_ACTIVE,
+        /** In a pack, but with no download URL: the player has to install that file by hand. */
+        MANUAL
     }
 
     /** One entry, checked against what this game has. */
@@ -180,6 +182,15 @@ public final class RequiredMods {
     public static boolean satisfied(List<Check> checks) {
         for (Check check : checks) if (check.state() != State.PRESENT) return false;
         return true;
+    }
+
+    /** The host part of a download URL, so a screen can show where a file would come from. */
+    public static String host(String url) {
+        if (url == null || !url.startsWith("https://")) return "an unknown host";
+        String rest = url.substring("https://".length());
+        int slash = rest.indexOf('/');
+        String host = slash < 0 ? rest : rest.substring(0, slash);
+        return host.isEmpty() ? "an unknown host" : host;
     }
 
     /** The bytes of all the downloads that would be needed, for the screen's summary. */

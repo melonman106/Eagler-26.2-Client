@@ -84,6 +84,9 @@ public final class VBVRequiredModsScreen extends Screen {
             if (check.state() == RequiredMods.State.NOT_ACTIVE) {
                 return "Installed, but not active on this server. Turn the mods on in Imported Mods, or reload the page.";
             }
+            if (check.state() == RequiredMods.State.MANUAL) {
+                return "Some files have no download URL; install them by hand.";
+            }
         }
         return "Everything the server asked for is installed.";
     }
@@ -133,9 +136,18 @@ public final class VBVRequiredModsScreen extends Screen {
             return;
         }
         try {
-            ModStore.InstallResult result = store.install(data);
-            if (result != null && result.ok()) installed++;
-            else failed(current, result == null ? "the mod was not accepted" : String.join(" ", result.problems()));
+            // The id is checked inside the store before anything is written: a file that calls itself something else
+            // cannot take the place of the row the player confirmed.
+            ModStore.InstallResult result = store.install(data, current.entry().id());
+            if (result == null) {
+                failed(current, "the mod was not accepted");
+            } else if (!result.ok()) {
+                failed(current, String.join(" ", result.problems()));
+            } else if (!current.entry().id().equals(result.id())) {
+                failed(current, "the installed file calls itself \"" + result.id() + "\"");
+            } else {
+                installed++;
+            }
         } catch (Throwable t) {
             failed(current, String.valueOf(t));
         }
@@ -261,8 +273,10 @@ public final class VBVRequiredModsScreen extends Screen {
             graphics.text(font, fit(check.entry().name() + "  (" + check.entry().id() + ")", panelW - 12), left + 6, y + 4, WHITE, true);
             String line = switch (check.state()) {
                 case PRESENT -> "Ready (" + check.installedVersion() + ").";
-                case MISSING -> "Not installed (" + kib(check.entry().size()) + " from " + host(check.entry().url()) + ").";
-                case OUTDATED, NOT_ACTIVE -> check.detail().isEmpty() ? "Installed, but not usable here." : check.detail();
+                case MISSING -> "Not installed (" + kib(check.entry().size()) + " from "
+                    + RequiredMods.host(check.entry().url()) + ").";
+                case OUTDATED, NOT_ACTIVE, MANUAL -> check.detail().isEmpty()
+                    ? "Installed, but not usable here." : check.detail();
             };
             graphics.text(font, fit(line, panelW - 12), left + 6, y + 15, color(check.state()), false);
         }
@@ -288,22 +302,13 @@ public final class VBVRequiredModsScreen extends Screen {
     private static int color(RequiredMods.State state) {
         return switch (state) {
             case PRESENT -> GOOD;
-            case MISSING, OUTDATED -> WARN;
+            case MISSING, OUTDATED, MANUAL -> WARN;
             case NOT_ACTIVE -> ERROR;
         };
     }
 
     private static String kib(long bytes) {
         return ((bytes + 1023L) / 1024L) + " KiB";
-    }
-
-    /** Where a download comes from, so a pack opened from the clipboard cannot hide its host. */
-    private static String host(String url) {
-        if (url == null || !url.startsWith("https://")) return "an unknown host";
-        String rest = url.substring("https://".length());
-        int slash = rest.indexOf('/');
-        String host = slash < 0 ? rest : rest.substring(0, slash);
-        return host.isEmpty() ? "an unknown host" : host;
     }
 
     private String fit(String text, int maxWidth) {

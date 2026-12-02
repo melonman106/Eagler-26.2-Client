@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  *
  * <p>A pack whose members all have an HTTPS download is {@link Bundle#installable()}; one without URLs is still useful
  * as an inventory: it says which versions and exact files a server, video or friend is using, and
- * {@link #match(Bundle, Map)} tells the player what differs from what they have.</p>
+ * {@link #match(Bundle, Map, Map)} tells the player what differs from what they have.</p>
  *
  * <p>No game classes are used here, so a plain-JVM test can build, encode, read and compare packs.</p>
  */
@@ -217,7 +217,7 @@ public final class ModBundle {
             object.addProperty("version", member.version());
             object.addProperty("sha256", member.sha256());
             object.addProperty("size", member.size());
-            if (!member.url().isEmpty()) object.addProperty("url", member.url());
+            if (member.url() != null && !member.url().isEmpty()) object.addProperty("url", member.url());
             array.add(object);
         }
         root.add("mods", array);
