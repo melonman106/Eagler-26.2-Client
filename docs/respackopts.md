@@ -30,6 +30,31 @@ that differ from the pack's defaults are written, and a pack back at its default
 Names and hover texts come from the pack's own language files when it has them; otherwise the option's name is written
 out as words (`alternativePickaxe` becomes "Alternative pickaxe").
 
+### Try it: the example pack
+
+`VBV/examples/packs/respackopts_demo` is a small pack that uses every kind of option, so you can see the screens work
+without finding a pack that has them. The textures are drawn by the build script (nothing binary is in the repository):
+
+```
+python3 VBV/examples/build_example_packs.py        # writes VBV/examples/dist/respackopts_demo.zip
+```
+
+Import the zip with **Options → Resource Packs → Import Pack...**, switch it on, then press **Pack options**. It has:
+
+| Option | What it does |
+| --- | --- |
+| Red diamond texture (toggle) | `diamond.png.rpo` shows a red diamond while it is on |
+| Emerald colour (choice: Normal, Blue, Red) | blue and red swap in a coloured emerald; red uses a `fallback` |
+| Name on the diamond (text) | filled into the diamond's name in the language file (`${who}`) |
+| Extras → Emerald level (slider 1–5) | filled into the emerald's name (`${level}`) |
+| Extras → Purple gold ingot (toggle) | a purple ingot, only when `version('minecraft', '>=1.20')` is true |
+
+Two presets (**all-on** and **reset-look**) are included. Look at the items in the creative inventory or the recipe
+book to see the changes. Two things to know: the text option may hold letters and spaces only, because it is written
+into a JSON file, and the option screens find the nested names through the dotted path (`extras.level`), which is an
+assumption about the language keys of categories (see below). The pack's files are read by a plain-JVM check
+(`run-rpo-core-tests.sh`); like the rest, it has not been run in the game.
+
 ## For pack authors
 
 ### The files
@@ -196,5 +221,5 @@ classes) and `VBVRpoPackListScreen`, `VBVRpoConfigScreen`, `VBVRpoPresetsScreen`
 `bash VBV/test/run-rpo-core-tests.sh` (also run by workflow 07) compiles the plain-Java core and runs the checks: JSON5,
 every operator and the documented examples of the condition language, option definitions and their limits, saved values,
 damaged saved data, presets, `.rpo` rules (conditions, fallbacks, pick-one-of-three, folders, expansions, bad input),
-and labels. They cover the rules, not the game: the hooks, the wrapper inside a real resource reload and the option
+labels, and the example pack (its files must parse without problems, and every option must do what its rules say). They cover the rules, not the game: the hooks, the wrapper inside a real resource reload and the option
 screens have not been run in a session.

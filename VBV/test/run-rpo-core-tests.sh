@@ -23,4 +23,21 @@ files=("$src/mods/ModVersion.java")
 for name in "${PURE[@]}"; do files+=("$src/rpo/$name.java"); done
 for extra in "$here"/com/melonman106/vbvclient/rpo/*.java; do files+=("$extra"); done
 javac -Xlint:all,-classfile,-processing -cp "$gson" -d "$out" "${files[@]}"
-java -Xmx256m -cp "$out:$gson" com.melonman106.vbvclient.rpo.RpoCoreTests
+java -Xmx256m -Drpo.demo="$here/../examples/packs/respackopts_demo" -cp "$out:$gson" com.melonman106.vbvclient.rpo.RpoCoreTests
+
+# The example pack builder: the zip must hold the text files and every texture the .rpo rules are about.
+python3 -I "$here/../examples/build_example_packs.py" "$out/packs" > /dev/null
+python3 -I - "$out/packs/respackopts_demo.zip" <<'PY'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+names = set(z.namelist())
+need = {"pack.mcmeta", "pack.png", "respackopts.json5", "assets/minecraft/lang/en_us.json"} | {
+    "assets/minecraft/textures/item/" + n + ".png" for n in ("diamond", "emerald", "emerald_red", "gold_ingot")}
+missing = sorted(need - names)
+assert not missing, "example pack zip lacks: " + ", ".join(missing)
+for n in names:
+    if n.endswith(".png"):
+        assert z.read(n)[:8] == b"\x89PNG\r\n\x1a\n", n + " is not a PNG"
+assert z.testzip() is None
+print("example pack zip ok:", len(names), "files")
+PY

@@ -1,0 +1,1 @@
+{ condition: "extras.purpleGold & version('minecraft', '>=1.20')" }

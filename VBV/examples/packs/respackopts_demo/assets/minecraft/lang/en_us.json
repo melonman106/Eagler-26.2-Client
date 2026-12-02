@@ -1,0 +1,17 @@
+{
+  "item.minecraft.diamond": "Diamond for ${who}",
+  "item.minecraft.emerald": "Emerald, level ${level}",
+  "rpo.respackopts_demo": "Respackopts demo",
+  "rpo.respackopts_demo.redDiamond": "Red diamond texture",
+  "rpo.respackopts_demo.redDiamond.tooltip": "Replaces the diamond texture with a red one",
+  "rpo.respackopts_demo.emeraldColour": "Emerald colour",
+  "rpo.respackopts_demo.emeraldColour.vanilla": "Normal",
+  "rpo.respackopts_demo.emeraldColour.blue": "Blue",
+  "rpo.respackopts_demo.emeraldColour.red": "Red",
+  "rpo.respackopts_demo.label": "Name on the diamond",
+  "rpo.respackopts_demo.label.tooltip": "Letters and spaces only: the text is written into a JSON language file",
+  "rpo.respackopts_demo.extras": "Extras",
+  "rpo.respackopts_demo.extras.level": "Emerald level",
+  "rpo.respackopts_demo.extras.purpleGold": "Purple gold ingot",
+  "rpo.respackopts_demo.extras.purpleGold.tooltip": "Needs Minecraft 1.20 or newer (a version() condition)"
+}

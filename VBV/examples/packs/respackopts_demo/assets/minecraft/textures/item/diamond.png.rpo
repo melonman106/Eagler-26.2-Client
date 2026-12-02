@@ -1,0 +1,2 @@
+// No fallback: while the toggle is off this texture is left out and the normal diamond shows.
+{ condition: 'redDiamond' }
