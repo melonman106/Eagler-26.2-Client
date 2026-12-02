@@ -185,6 +185,14 @@ public final class ModView {
             out.add(new Line("Not supported yet, so left out: " + String.join(", ", pkg.ignoredLists), Tone.WARN));
         }
 
+        ModAudit.Permissions permissions = ModAudit.permissions(pkg);
+        out.add(new Line("Permissions", Tone.HEADING));
+        out.add(new Line(permissions.line(), permissions.declaresEverything() ? Tone.NORMAL : Tone.WARN));
+        if (!permissions.declaresEverything()) {
+            out.add(new Line("Undeclared: " + String.join(", ", permissions.undeclared())
+                + ". The mod still loads; declaring them only makes this visible before it is trusted.", Tone.WARN));
+        }
+
         if (!pkg.events.isEmpty()) {
             out.add(new Line("Events", Tone.HEADING));
             java.util.Set<String> names = new java.util.TreeSet<>();

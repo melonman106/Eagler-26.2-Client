@@ -27,6 +27,7 @@ final class ModFeatureTests {
         render();
         packaging();
         newActions();
+        permissionsAndAudit();
     }
 
     // ---- tools ----
@@ -387,6 +388,70 @@ final class ModFeatureTests {
         check(sink.log.isEmpty(), "a channel nobody listens for does nothing");
     }
 
+    // ---- permissions and the mod checker ----
+
+    static void permissionsAndAudit() {
+        ModManifest.Result declared = ModManifest.parse(ModManifest.Format.VBV,
+            "{\"schema\":1,\"id\":\"ruby\",\"name\":\"Ruby\",\"version\":\"1.0.0\",\"permissions\":[\"HUD\",\" chat \"]}");
+        check(declared.ok() && declared.manifest().permissions.equals(List.of("hud", "chat")),
+            "permissions parse, trimmed and lower-cased: " + declared.problems());
+        ModManifest.Result unknown = ModManifest.parse(ModManifest.Format.VBV,
+            "{\"schema\":1,\"id\":\"ruby\",\"name\":\"Ruby\",\"version\":\"1.0.0\",\"permissions\":[\"teleport\"]}");
+        check(unknown.ok() && unknown.manifest().permissions.isEmpty() && !unknown.warnings().isEmpty(),
+            "an unknown permission is a warning, not a rejection: " + unknown.warnings());
+        ModManifest.Result notList = ModManifest.parse(ModManifest.Format.VBV,
+            "{\"schema\":1,\"id\":\"ruby\",\"name\":\"Ruby\",\"version\":\"1.0.0\",\"permissions\":\"hud\"}");
+        check(!notList.ok(), "permissions must be a list");
+
+        ModPackage quiet = ModPackage.read(itemMod(
+            "{\"schema\":1,\"id\":\"ruby\",\"name\":\"Ruby\",\"version\":\"1.0.0\",\"provides\":[\"item\"]}",
+            "{\"items\":[{\"id\":\"gem\"}]}"));
+        check(quiet.ok(), "a minimal mod reads: " + quiet.problems);
+        check(ModAudit.permissions(quiet).used().isEmpty(), "nothing is used by a mod with only items");
+
+        ModPackage loud = ModPackage.read(itemMod(
+            "{\"schema\":1,\"id\":\"ruby\",\"name\":\"Ruby\",\"version\":\"1.0.0\","
+                + "\"provides\":[\"item\",\"button\"],\"permissions\":[\"hud\"]}",
+            "{\"items\":[{\"id\":\"gem\"}]}",
+            "events.json", "{\"events\":[{\"on\":\"item_use\",\"target\":\"gem\",\"do\":[{\"message\":\"hi\"}]}]}"));
+        check(loud.ok(), "the loud mod reads: " + loud.problems);
+        ModAudit.Permissions used = ModAudit.permissions(loud);
+        check(used.used().contains("hud") && used.used().contains("chat"),
+            "HUD and chat are derived from the content: " + used.used());
+        check(used.undeclared().equals(List.of("chat")), "chat is used but not declared: " + used.undeclared());
+        check(used.line().contains("chat") && used.line().startsWith("Uses"), "the line reads well: " + used.line());
+
+        ModPackage declaredAll = ModPackage.read(itemMod(
+            "{\"schema\":1,\"id\":\"ruby\",\"name\":\"Ruby\",\"version\":\"1.0.0\","
+                + "\"provides\":[\"item\",\"button\"],\"permissions\":[\"hud\",\"chat\"]}",
+            "{\"items\":[{\"id\":\"gem\"}]}",
+            "events.json", "{\"events\":[{\"on\":\"item_use\",\"target\":\"gem\",\"do\":[{\"message\":\"hi\"}]}]}"));
+        check(ModAudit.permissions(declaredAll).declaresEverything(), "a full declaration leaves nothing undeclared");
+
+        ModAudit.Check good = ModAudit.check(itemMod(
+            "{\"schema\":1,\"id\":\"ruby\",\"name\":\"Ruby\",\"version\":\"1.0.0\",\"provides\":[\"item\"],\"permissions\":[\"hud\"]}",
+            "{\"items\":[{\"id\":\"gem\"}]}"));
+        check(good.ok(), "a complete mod passes the checker: " + good.text());
+        check(good.text().contains("Notes") && good.text().contains("Permissions:"),
+            "the report has notes: " + good.text());
+
+        ModAudit.Check missingTexture = ModAudit.check(zip(Map.of(
+            "info.json", "{\"schema\":1,\"id\":\"ruby\",\"name\":\"Ruby\",\"version\":\"1.0.0\",\"provides\":[\"item\"]}",
+            "items.json", "{\"items\":[{\"id\":\"gem\"}]}")));
+        check(!missingTexture.ok() && missingTexture.errors().stream().anyMatch(e -> e.contains("textures/item/gem.png")),
+            "a missing item texture is reported: " + missingTexture.errors());
+
+        ModAudit.Check badTag = ModAudit.check(itemMod(
+            "{\"schema\":1,\"id\":\"ruby\",\"name\":\"Ruby\",\"version\":\"1.0.0\",\"provides\":[\"item\"]}",
+            "{\"items\":[{\"id\":\"gem\"}]}",
+            "tags.json", "{\"items\":{\"gems\":[\"ruby:missing\"]}}"));
+        check(badTag.warnings().stream().anyMatch(w -> w.contains("ruby:missing")), "a tag naming a missing item is reported");
+
+        ModAudit.Check broken = ModAudit.check(text("not a zip"));
+        check(!broken.ok() && broken.text().contains("NOT LOADABLE"),
+            "a file that is not a zip is refused: " + broken.text());
+    }
+
     // ---- helpers ----
 
     /** A 1x1 PNG, so a test item can have a real texture file. */
@@ -414,6 +479,17 @@ final class ModFeatureTests {
             + "\"biomes\":[\"minecraft:plains\"]}]}"));
         out.put("render.json", text("{\"tints\":{\"rpg:campfire\":\"#FF8800\"}}"));
         return out;
+    }
+
+    /** A one-item mod with its texture, plus optional extra files given as name/value pairs after the items.json. */
+    private static byte[] itemMod(String info, String items, String... extra) {
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        files.put("info.json", text(info));
+        files.put("items.json", text(items));
+        files.put("assets/ruby/textures/item/gem.png", PNG);
+        files.put("pack.png", PNG);
+        for (int i = 0; i + 1 < extra.length; i += 2) files.put(extra[i], text(extra[i + 1]));
+        return zipBytes(files);
     }
 
     private static byte[] text(String value) {

@@ -27,6 +27,12 @@ public final class ModManifest {
         "event", "model", "projectile", "button", "tool", "armor", "tag", "loot", "spawn", "render", "interop", "server");
     /** The kinds of message a server may send to this mod on {@code vbvclient:mod_data}. */
     public static final List<String> SERVER_KINDS = List.of("hud", "message", "channel", "map");
+    /**
+     * What a mod may ask to touch, in words a player can check: panels on the HUD, chat lines, commands (which stay
+     * behind the separate Allow switch), the explored world map, and server messages. Declaring them is optional and
+     * never grants anything: it makes what the mod uses visible before it is trusted.
+     */
+    public static final List<String> PERMISSIONS = List.of("hud", "chat", "commands", "world_map", "server");
 
     public enum Format { VBV, FABRIC }
 
@@ -43,6 +49,8 @@ public final class ModManifest {
     public final List<FabricFaker.Dependency> dependencies;
     /** Declared content kinds from info.json; empty means "work it out from the files". */
     public final List<String> declaredKinds;
+    /** What the mod says it needs, from info.json {@code "permissions"}; empty means it declares none. */
+    public final List<String> permissions;
     /** Path of the icon inside the zip, or null. */
     public final String icon;
     /** True when a fabric.mod.json lists Java entrypoints, mixins or jars, none of which can run here. */
@@ -58,7 +66,9 @@ public final class ModManifest {
 
     private ModManifest(Format format, String id, String name, String version, String description, List<String> authors,
                         boolean survival, boolean multiplayer, String environment, List<FabricFaker.Dependency> dependencies,
-                        List<String> declaredKinds, String icon, boolean hasJavaCode, int commandLevel, List<String> serverKinds) {
+                        List<String> declaredKinds, List<String> permissions, String icon, boolean hasJavaCode,
+                        int commandLevel, List<String> serverKinds) {
+        this.permissions = Collections.unmodifiableList(permissions);
         this.commandLevel = commandLevel;
         this.serverKinds = Collections.unmodifiableList(serverKinds);
         this.format = format;
@@ -168,6 +178,26 @@ public final class ModManifest {
             }
         }
 
+        List<String> permissions = new ArrayList<>();
+        if (root.has("permissions")) {
+            JsonElement declared = root.get("permissions");
+            if (!declared.isJsonArray()) {
+                problems.add(file + ": \"permissions\" must be a list such as [\"hud\", \"chat\"]. Use: "
+                    + String.join(", ", PERMISSIONS) + ".");
+            } else {
+                for (JsonElement entry : declared.getAsJsonArray()) {
+                    String permission = entry.isJsonPrimitive() ? entry.getAsString().trim().toLowerCase(Locale.ROOT) : "";
+                    if (!PERMISSIONS.contains(permission)) {
+                        // Not a problem: a later client may understand more, and begging for less never breaks the mod.
+                        warnings.add(file + ": unknown permission \"" + entry + "\" was ignored. Known: "
+                            + String.join(", ", PERMISSIONS) + ".");
+                    } else if (!permissions.contains(permission)) {
+                        permissions.add(permission);
+                    }
+                }
+            }
+        }
+
         List<FabricFaker.Dependency> dependencies = new ArrayList<>();
         if (format == Format.VBV) {
             dependencies(root.get("requires"), FabricFaker.Kind.REQUIRES, "requires", file, dependencies, problems);
@@ -208,7 +238,7 @@ public final class ModManifest {
 
         if (!problems.isEmpty()) return new Result(null, problems, warnings);
         ModManifest manifest = new ModManifest(format, id, name, version, description, authors, survival, multiplayer,
-            environment, dependencies, kinds, icon, hasJavaCode, commandLevel, serverKinds);
+            environment, dependencies, kinds, permissions, icon, hasJavaCode, commandLevel, serverKinds);
         return new Result(manifest, problems, warnings);
     }
 

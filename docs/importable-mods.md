@@ -109,6 +109,11 @@ A folder wrapping everything inside the zip is unwrapped. `.class` and `.jar` fi
   player chooses otherwise.
 * `command_level` (optional, 0 to 2): the permission level commands in `events.json` run at. Default 2 when the mod has any
   command, and anything above 2 is lowered to 2.
+* `permissions` (optional): what the mod uses, in words a player can check: `hud`, `chat`, `commands`, `world_map` and
+  `server`. Declaring them grants nothing - commands still need **Allow cmds**, server messages still need `"server"`,
+  and the map still needs `"map"` - but the details page compares the declaration with what the mod actually does and
+  says when something is used but not declared. Unknown entries are ignored with a warning, so a mod made for a later
+  client still loads here.
 
 ### fabric.mod.json
 
@@ -498,6 +503,21 @@ block colour and the sky renderer).
 
 A zip may be up to 24 MB, 4000 entries, 8 MB per file and 48 MB unpacked; textures up to 4096 px. Paths containing `..`,
 absolute paths and odd characters are rejected, and only known kinds of file are kept.
+
+## Checking a mod before importing
+
+`VBV/tools/check-mod.sh path/to/mod.zip` compiles the same game-free reader the client uses (no Minecraft classes) and
+prints what it found: problems that stop it loading, warnings, and notes (content kinds, permissions, zip size against
+the limits). It exits 1 when the mod would not load, so it can be used in a release script.
+
+```bash
+VBV/tools/check-mod.sh ruby_tools.zip
+```
+
+It looks at the zip as a whole rather than one file at a time: every texture an item names must exist in `assets/`, a
+mod's own tags must name items it really declares, `pack.png` should be square, and anything the mod uses but does not
+declare under `permissions` is reported. A file that is not a zip, an unsafe path, a bad id or a file
+over the import limits is reported as a problem, exactly as the game would refuse it.
 
 ## The Fabric pieces
 
