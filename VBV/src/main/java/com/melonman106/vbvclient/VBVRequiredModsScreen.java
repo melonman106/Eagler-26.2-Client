@@ -31,6 +31,8 @@ public final class VBVRequiredModsScreen extends Screen {
 
     private final Screen parent;
     private final RequiredMods.Result required;
+    private final String heading;
+    private final String trustLine;
     private final List<RequiredMods.Check> checks;
     private final List<RequiredMods.Check> downloads = new ArrayList<>();
     private final List<String> failures = new ArrayList<>();
@@ -51,7 +53,19 @@ public final class VBVRequiredModsScreen extends Screen {
     private Button actionButton;
 
     public VBVRequiredModsScreen(Screen parent, RequiredMods.Result required, List<RequiredMods.Check> checks) {
-        super(Component.literal("This server needs mods"));
+        this(parent, required, checks, "This server needs mods",
+            "Only install packs from servers you trust. The server chose these files.");
+    }
+
+    /**
+     * The same download/verify/install flow with a caller-supplied heading, used when a player opens a mod pack from
+     * the Imported Mods screen (nothing about it came from a server).
+     */
+    public VBVRequiredModsScreen(Screen parent, RequiredMods.Result required, List<RequiredMods.Check> checks,
+                                 String heading, String trustLine) {
+        super(Component.literal(heading));
+        this.heading = heading;
+        this.trustLine = trustLine;
         this.parent = parent;
         this.required = required;
         this.checks = checks;
@@ -101,7 +115,7 @@ public final class VBVRequiredModsScreen extends Screen {
             status = "Installed " + installed + (installed == 1 ? " mod" : " mods") + "; " + failures.size()
                 + (failures.size() == 1 ? " download failed. " : " downloads failed. ") + "See the game log.";
         } else if (installed > 0) {
-            status = "Installed " + installed + (installed == 1 ? " mod" : " mods") + ". Reload the page, then join again.";
+            status = "Installed " + installed + (installed == 1 ? " mod" : " mods") + ". Reload the page to use them.";
         }
         refreshButtons();
     }
@@ -230,11 +244,11 @@ public final class VBVRequiredModsScreen extends Screen {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         int panelW = Math.min(420, width - 16);
         int left = (width - panelW) / 2;
-        String title = fit("This server needs mods", panelW);
+        String title = fit(heading, panelW);
         graphics.text(font, title, width / 2 - font.width(title) / 2, 8, WHITE, true);
         String message = required.message().isEmpty() ? "The server asks for these client mods:" : required.message();
         graphics.text(font, fit(message, panelW), left, 22, DIM, false);
-        graphics.text(font, fit("Only install packs from servers you trust. The server chose these files.", panelW), left, 32, DIM, false);
+        graphics.text(font, fit(trustLine, panelW), left, 32, DIM, false);
 
         for (int k = 0; k < rowsPerPage; k++) {
             int index = page * rowsPerPage + k;

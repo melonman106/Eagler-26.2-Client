@@ -126,9 +126,24 @@ public final class BundleMain {
     }
 
     private static void check(String[] args) throws Exception {
-        String text = args[1].startsWith(ModBundle.PREFIX)
-            ? args[1] : Files.readString(Path.of(args[1]), StandardCharsets.UTF_8);
-        ModBundle.Bundle bundle = text.startsWith(ModBundle.PREFIX) ? ModBundle.fromLink(text) : ModBundle.parse(text);
+        String text;
+        if (args[1].startsWith(ModBundle.PREFIX)) {
+            text = args[1];
+        } else {
+            try {
+                text = Files.readString(Path.of(args[1]), StandardCharsets.UTF_8);
+            } catch (java.io.IOException ex) {
+                System.err.println("Not a .vbvpack file or a vbvmods: link: " + args[1]);
+                System.exit(2);
+                return;
+            }
+        }
+        String trimmed = text.trim();
+        if (!trimmed.startsWith(ModBundle.PREFIX) && !trimmed.startsWith("{")) {
+            System.err.println("Not a .vbvpack file or a vbvmods: link: " + args[1]);
+            System.exit(2);
+        }
+        ModBundle.Bundle bundle = trimmed.startsWith(ModBundle.PREFIX) ? ModBundle.fromLink(trimmed) : ModBundle.parse(trimmed);
         System.out.print(ModBundle.text(bundle));
         if (!bundle.problems().isEmpty()) {
             System.out.println("NOT USABLE:");

@@ -40,22 +40,22 @@ public final class PerfCoreTests {
 
     static void frames() {
         float[] sixty = repeat(1000.0F / 60.0F, 120);
-        check(VBVFrameBudget.targetFps(sixty, 120, 120) == 60, "60 Hz frames give a 60 FPS target");
+        check(VBVFrameBudget.displayFps(sixty, 120, 120) == 60, "60 Hz frames report a 60 Hz display");
         float[] oneTwenty = repeat(1000.0F / 120.0F, 120);
-        check(VBVFrameBudget.targetFps(oneTwenty, 120, 120) == 120, "120 Hz frames give a 120 FPS target");
+        check(VBVFrameBudget.displayFps(oneTwenty, 120, 120) == 120, "120 Hz frames report a 120 Hz display");
         float[] fast = repeat(5.0F, 120);
-        int fastTarget = VBVFrameBudget.targetFps(fast, 120, 120);
-        check(fastTarget >= 144 && fastTarget <= 165, "very fast frames snap to a real refresh rate, not 200: " + fastTarget);
+        int fastDisplay = VBVFrameBudget.displayFps(fast, 120, 120);
+        check(fastDisplay >= 144 && fastDisplay <= 165, "very fast frames snap to a real refresh rate, not 200: " + fastDisplay);
         float[] slow = repeat(33.3F, 120);
-        check(VBVFrameBudget.targetFps(slow, 120, 120) == 60, "a slow machine still aims at 60, never at 30");
-        check(VBVFrameBudget.targetFps(sixty, 10, 10) == 60, "too few frames fall back to 60");
-        check(VBVFrameBudget.targetFps(null, 0, 0) == 60, "no frames fall back to 60");
+        check(VBVFrameBudget.displayFps(slow, 120, 120) == 60, "a slow machine still reports at least 60, never 30");
+        check(VBVFrameBudget.displayFps(sixty, 10, 10) == 60, "too few frames fall back to 60");
+        check(VBVFrameBudget.displayFps(null, 0, 0) == 60, "no frames fall back to 60");
 
         // A 60 Hz session with one hitch per 20 frames is not smooth.
         float[] hitchy = new float[120];
         for (int i = 0; i < hitchy.length; i++) hitchy[i] = (i % 20 == 0) ? 100.0F : 16.6F;
         VBVFrameBudget.Summary summary = VBVFrameBudget.of(hitchy, 120, 120);
-        check(summary.targetFps() == 60 && summary.verdict() == VBVFrameBudget.Verdict.POOR,
+        check(summary.goalFps() == 60 && summary.verdict() == VBVFrameBudget.Verdict.POOR,
             "a 95th percentile over budget is poor: " + summary);
         check(summary.advice().contains("render distance"), "poor advice names the first thing to lower: " + summary.advice());
 
@@ -69,7 +69,15 @@ public final class PerfCoreTests {
         VBVFrameBudget.Summary sixty = VBVFrameBudget.of(smooth, 120, 120);
         check(sixty.fps() >= 58 && sixty.fps() <= 61, "60 Hz samples read as about 60 FPS: " + sixty.fps());
         check(sixty.verdict() == VBVFrameBudget.Verdict.SMOOTH && sixty.hittingTarget(), "steady 60 is smooth");
+        check(sixty.goalFps() == 60 && sixty.displayFps() == 60, "the goal and the measured display are both 60");
         check(sixty.p50Ms() == 17 || sixty.p50Ms() == 16, "the median is ~17 ms (rounded): " + sixty.p50Ms());
+
+        // A 120 Hz panel rendering a good 60 FPS is meeting the client's goal, not failing its refresh.
+        float[] highRefresh = new float[120];
+        for (int i = 0; i < highRefresh.length; i++) highRefresh[i] = i >= 108 ? 8.3F : 16.7F;
+        VBVFrameBudget.Summary capped = VBVFrameBudget.of(highRefresh, 120, 120);
+        check(capped.displayFps() == 120 && capped.goalFps() == 60, "a 120 Hz display keeps a 60 FPS goal: " + capped);
+        check(capped.verdict() == VBVFrameBudget.Verdict.SMOOTH, "60 FPS on a 120 Hz screen is smooth against the goal");
 
         float[] marginal = repeat(20.0F, 120); // 50 FPS against a 60 target
         VBVFrameBudget.Summary fifty = VBVFrameBudget.of(marginal, 120, 120);

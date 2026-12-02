@@ -61,8 +61,8 @@ public final class VBVPerf {
     // Cached summary, refreshed about four times a second.
     private static long summaryAtMs;
     private static int fps;
-    /** The display rate the fastest frames imply, at least 60; what the governor aims at. */
-    private static int targetFps = VBVFrameBudget.MIN_TARGET;
+    /** The display rate the fastest frames imply, at least 60. Reported; the goal stays 60 FPS. */
+    private static int displayFps = VBVFrameBudget.MIN_DISPLAY;
     private static float avgMs;
     private static float worstMs;
     private static int spikes50;
@@ -80,8 +80,8 @@ public final class VBVPerf {
     }
 
     /** The measured display rate (60, 75, 90, 120, 144...), never below 60. */
-    public static int targetFps() {
-        return targetFps;
+    public static int displayFps() {
+        return displayFps;
     }
 
     public static void setMeter(boolean value) {
@@ -323,7 +323,7 @@ public final class VBVPerf {
         }
         avgMs = frames == 0 ? 0.0F : total / frames;
         fps = total <= 0.0F ? 0 : Math.round(frames * 1000.0F / total);
-        targetFps = VBVFrameBudget.targetFps(FRAME_MS, head, count);
+        displayFps = VBVFrameBudget.displayFps(FRAME_MS, head, count);
         worstMs = worst;
         spikes50 = 0;
         spikes100 = 0;
@@ -344,7 +344,8 @@ public final class VBVPerf {
         refreshSummary(System.currentTimeMillis());
         int accent = VBVTheme.accentLight();
         String line1 = fps + " FPS   " + one(avgMs) + " ms   worst " + Math.round(worstMs) + " ms";
-        String line2 = "Target " + targetFps + " FPS | spikes (30s): " + spikes50 + " over 50ms, " + spikes100 + " over 100ms";
+        String line2 = "Goal 60 FPS (display ~" + displayFps + " Hz) | spikes (30s): " + spikes50
+            + " over 50ms, " + spikes100 + " over 100ms";
         String line3 = null;
         if (VBVEntityCulling.isEnabled() && VBVEntityCulling.lastEntitiesSeen() + VBVEntityCulling.lastBlockEntitiesSeen() > 0) {
             line3 = "Culled " + VBVEntityCulling.lastEntitiesCulled() + "/" + VBVEntityCulling.lastEntitiesSeen()
@@ -450,8 +451,9 @@ public final class VBVPerf {
                 .append(" ms | worst ").append(Math.round(worst)).append(" ms\n");
             out.append("Frames over 50/100/250 ms: ").append(over50).append('/').append(over100).append('/').append(over250).append('\n');
             VBVFrameBudget.Summary budget = VBVFrameBudget.of(FRAME_MS, head, count);
-            out.append("Target ").append(budget.targetFps()).append(" FPS (from the fastest frames) | p50 ")
-                .append(budget.p50Ms()).append(" ms | p95 ").append(budget.p95Ms()).append(" ms | ")
+            out.append("Display: about ").append(budget.displayFps()).append(" Hz from the fastest frames | goal ")
+                .append(budget.goalFps()).append(" FPS | p50 ").append(budget.p50Ms()).append(" ms | p95 ")
+                .append(budget.p95Ms()).append(" ms | ")
                 .append(budget.verdict().name().toLowerCase(java.util.Locale.ROOT)).append('\n');
             if (!budget.advice().isEmpty()) out.append(budget.advice()).append('\n');
         }
@@ -482,8 +484,8 @@ public final class VBVPerf {
         }
         out.append(VBVMemory.audit());
         if (mc.options != null) {
-            // 4 is the client's default mipmap level; the estimate only shifts by a few MB either way.
-            out.append(VBVHeapPlan.report(VBVMemory.maxMb(), mc.options.getEffectiveRenderDistance(), 4, VBVLodCache.size()));
+            // The report says the mipmap level is assumed; the estimate only shifts by a few MB either way.
+            out.append(VBVHeapPlan.report(VBVMemory.maxMb(), mc.options.getEffectiveRenderDistance(), VBVLodCache.size()));
             out.append("Render distance ").append(mc.options.getEffectiveRenderDistance())
                 .append(" | simulation ").append(mc.options.simulationDistance().get()).append('\n');
         }

@@ -86,17 +86,27 @@ public final class VBVHeapPlan {
         return new Estimate(heapMb, renderDistance, mipmaps, lodChunks, used, free, fits, suggested, advice);
     }
 
-    /** One line for the performance report. */
+    /** One line for the performance report, assuming the client's default mipmap level. */
+    public static String report(int heapMb, int renderDistance, int lodChunks) {
+        return report(heapMb, renderDistance, 4, lodChunks, true);
+    }
+
+    /** One line for the performance report with an explicitly known mipmap level. */
     public static String report(int heapMb, int renderDistance, int mipmaps, int lodChunks) {
+        return report(heapMb, renderDistance, mipmaps, lodChunks, false);
+    }
+
+    private static String report(int heapMb, int renderDistance, int mipmaps, int lodChunks, boolean mipmapsAssumed) {
         Estimate plan = plan(heapMb, renderDistance, mipmaps, lodChunks);
+        String mipmapLabel = mipmapsAssumed ? mipmaps + " (default)" : Integer.toString(mipmaps);
         StringBuilder out = new StringBuilder("Heap fit (estimate): ");
         if (heapMb <= 0) {
             out.append("about ").append(plan.usedMb()).append(" MB for ").append(renderDistance)
-                .append(" chunks, mipmaps ").append(mipmaps).append(", ").append(lodChunks)
+                .append(" chunks, mipmaps ").append(mipmapLabel).append(", ").append(lodChunks)
                 .append(" LOD chunks; the heap cap is not reported by this browser.");
         } else {
             out.append("about ").append(plan.usedMb()).append(" of ").append(heapMb).append(" MB for ")
-                .append(renderDistance).append(" chunks, mipmaps ").append(mipmaps).append(", ")
+                .append(renderDistance).append(" chunks, mipmaps ").append(mipmapLabel).append(", ")
                 .append(lodChunks).append(" LOD chunks (").append(plan.fits() ? "fits" : "does not fit")
                 .append(')');
         }

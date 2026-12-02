@@ -36,8 +36,8 @@ public final class ModWorldgen {
     public static final int MAX_PLACEMENTS = 2048;
 
     private static final Pattern LOCATION = Pattern.compile("(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+");
-    private static final Set<String> ORE_KEYS = Set.of("block", "replace", "size", "per_chunk", "y", "biomes", "dimension");
-    private static final Set<String> PATCH_KEYS = Set.of("block", "on", "per_chunk", "tries", "spread", "biomes", "dimension");
+    private static final Set<String> ORE_KEYS = Set.of("block", "replace", "size", "per_chunk", "y", "biomes");
+    private static final Set<String> PATCH_KEYS = Set.of("block", "on", "per_chunk", "tries", "spread", "biomes");
 
     /** One ore rule. A vein emits up to {@code size} blocks, {@code perChunk} veins a chunk, inside {@code y}. */
     public record Ore(String block, List<String> replace, int size, int perChunk, int yMin, int yMax, List<String> biomes) {}

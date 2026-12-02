@@ -2,6 +2,7 @@ package com.melonman106.vbvclient;
 
 import com.melonman106.vbvclient.mods.ModAssets;
 import com.melonman106.vbvclient.mods.ModBootstrap;
+import com.melonman106.vbvclient.mods.ModBundle;
 import com.melonman106.vbvclient.mods.JsModFolderSource;
 import com.melonman106.vbvclient.mods.ModEvents;
 import com.melonman106.vbvclient.mods.ModFolderSource;
@@ -11,9 +12,12 @@ import com.melonman106.vbvclient.mods.ModPlatform;
 import com.melonman106.vbvclient.mods.ModServers;
 import com.melonman106.vbvclient.mods.ModStore;
 import com.melonman106.vbvclient.mods.ModView;
+import com.melonman106.vbvclient.mods.RequiredMods;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 import java.util.Map;
 import net.lax1dude.eaglercraft.v1_8.EagRuntime;
@@ -74,6 +78,7 @@ public final class VBVImportedModsScreen extends Screen {
     private Button serversButton;
     private Button safeButton;
     private Button folderButton;
+    private Button packButton;
     private Button reloadButton;
 
     public VBVImportedModsScreen(Screen parent) {
@@ -240,8 +245,8 @@ public final class VBVImportedModsScreen extends Screen {
 
         int gap = 4;
         // Two rows of four. The upper row acts on the mod picked in the list, the lower row on the whole screen.
-        int buttonWidth = Math.max(40, Math.min(120, (width - 8 - gap * 3) / 4));
-        int x = Math.max(4, (width - (buttonWidth * 4 + gap * 3)) / 2);
+        int buttonWidth = Math.max(40, Math.min(110, (width - 8 - gap * 4) / 5));
+        int x = Math.max(4, (width - (buttonWidth * 5 + gap * 4)) / 2);
         int modRow = height - 52;
         int y = height - 28;
         toggleButton = addRenderableWidget(Button.builder(Component.literal("Turn off"), button -> toggleSelected())
@@ -258,8 +263,10 @@ public final class VBVImportedModsScreen extends Screen {
             .bounds(x + (buttonWidth + gap), y, buttonWidth, 20).build());
         folderButton = addRenderableWidget(Button.builder(Component.literal("Set folder"), button -> folderAction())
             .bounds(x + (buttonWidth + gap) * 2, y, buttonWidth, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Back"), button -> VBVNav.open(parent))
+        packButton = addRenderableWidget(Button.builder(Component.literal("Open pack"), button -> openPackFromClipboard())
             .bounds(x + (buttonWidth + gap) * 3, y, buttonWidth, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Back"), button -> VBVNav.open(parent))
+            .bounds(x + (buttonWidth + gap) * 4, y, buttonWidth, 20).build());
         reloadButton = addRenderableWidget(Button.builder(Component.literal("Reload page"), button -> reload())
             .bounds(width - 112, 4, 106, 20).build());
         refresh();
@@ -283,6 +290,7 @@ public final class VBVImportedModsScreen extends Screen {
         safeButton.setMessage(Component.literal(safe ? "Safe: ON" : "Safe: OFF"));
         folderButton.active = store != null && !folderWaiting;
         folderButton.setMessage(Component.literal(folderWaiting ? "Reading..." : ModView.folderButton(new JsModFolderSource().state())));
+        packButton.active = store != null;
         reloadButton.visible = restartNeeded && ModBootstrap.sessionSafeReason() == null;
         reloadButton.setMessage(Component.literal(confirmReload ? "Sure? Unsaved play is lost" : "Reload page"));
         reloadButton.setWidth(confirmReload ? 150 : 106);
@@ -329,6 +337,74 @@ public final class VBVImportedModsScreen extends Screen {
         refresh();
         setNotice(lines);
         listScroll = Math.max(0, Math.min(listScroll, maxListScroll()));
+    }
+
+    /**
+     * Opens a mod pack from the clipboard: a {@code vbvmods:} link or a {@code .vbvpack} document. Installed files are
+     * hashed, the pack is compared with them, and the missing members that have an HTTPS download are handed to the
+     * same verify/install screen a server's required mods use. Members without a download are named, not guessed.
+     */
+    private void openPackFromClipboard() {
+        confirmRemoveId = null;
+        confirmAllowId = null;
+        confirmReload = false;
+        String text;
+        try {
+            text = net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard();
+        } catch (Throwable t) {
+            setNotice("Could not read the clipboard in this browser.", ModView.Tone.ERROR);
+            return;
+        }
+        String trimmed = text == null ? "" : text.trim();
+        ModBundle.Bundle bundle = trimmed.startsWith(ModBundle.PREFIX)
+            ? ModBundle.fromLink(trimmed)
+            : ModBundle.parse(trimmed);
+        if (!bundle.ok()) {
+            List<ModView.Line> lines = new ArrayList<>();
+            lines.add(new ModView.Line("That is not a usable mod pack:", ModView.Tone.ERROR));
+            for (String problem : bundle.problems()) lines.add(new ModView.Line(problem, ModView.Tone.ERROR));
+            setNotice(lines);
+            return;
+        }
+        // Only hash the files the pack actually names, not every mod the player owns.
+        Set<String> wanted = new HashSet<>();
+        for (ModBundle.Member member : bundle.members()) wanted.add(member.id());
+        Map<String, String> hashes = new HashMap<>();
+        Map<String, String> versions = new HashMap<>();
+        for (ModStore.Installed mod : installed) {
+            if (!wanted.contains(mod.id()) || mod.pkg() == null || mod.pkg().source == null) continue;
+            hashes.put(mod.id(), ModBundle.sha256(mod.pkg().source));
+            versions.put(mod.id(), mod.pkg().manifest.version);
+        }
+        List<RequiredMods.Entry> entries = new ArrayList<>();
+        List<RequiredMods.Check> checks = new ArrayList<>();
+        List<String> manual = new ArrayList<>();
+        for (ModBundle.Match match : ModBundle.match(bundle, hashes, versions)) {
+            if (match.state() == ModBundle.State.PRESENT) continue;
+            ModBundle.Member member = match.member();
+            if (!member.fetchable()) {
+                manual.add(member.id() + " " + member.version());
+                continue;
+            }
+            RequiredMods.Entry entry = new RequiredMods.Entry(member.id(), member.name(), member.version(),
+                member.url(), member.sha256(), member.size());
+            entries.add(entry);
+            checks.add(new RequiredMods.Check(entry, RequiredMods.State.MISSING, match.heldVersion(),
+                "From the pack " + bundle.name()));
+        }
+        if (entries.isEmpty() && manual.isEmpty()) {
+            setNotice("Everything in this pack is already installed.", ModView.Tone.GOOD);
+            return;
+        }
+        if (entries.isEmpty()) {
+            setNotice("This pack has no downloads; install by hand: " + String.join(", ", manual) + ".", ModView.Tone.WARN);
+            return;
+        }
+        String message = "Pack: " + bundle.name()
+            + (manual.isEmpty() ? "" : " (no download: " + String.join(", ", manual) + ")");
+        RequiredMods.Result required = new RequiredMods.Result(entries, message, List.of());
+        VBVNav.open(new VBVRequiredModsScreen(this, required, checks, "This pack needs mods",
+            "Only install files from people you trust. The pack chose these files."));
     }
 
     private void openServers() {

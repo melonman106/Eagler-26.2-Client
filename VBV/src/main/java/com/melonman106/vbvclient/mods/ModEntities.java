@@ -329,15 +329,19 @@ public final class ModEntities {
                 return null;
             }
         }
-        return new Flags(flag(object, "fire_immune", where, problems), flag(object, "burns_in_daylight", where, problems));
+        Boolean fire = flag(object, "fire_immune", where, problems);
+        Boolean burns = flag(object, "burns_in_daylight", where, problems);
+        if (fire == null || burns == null) return null;
+        return new Flags(fire, burns);
     }
 
-    private static boolean flag(JsonObject object, String key, String where, List<String> problems) {
+    /** The flag's value, or null when it is not a boolean (the problem is recorded). */
+    private static Boolean flag(JsonObject object, String key, String where, List<String> problems) {
         JsonElement value = object.get(key);
-        if (value == null || value.isJsonNull()) return false;
+        if (value == null || value.isJsonNull()) return Boolean.FALSE;
         if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) {
             problems.add(where + ": \"" + key + "\" must be true or false.");
-            return false;
+            return null;
         }
         return value.getAsBoolean();
     }

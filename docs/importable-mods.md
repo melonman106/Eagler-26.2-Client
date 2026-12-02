@@ -595,8 +595,12 @@ A pack lists each mod's id, name, version, byte size and SHA-256, and optionally
   character limit reports that instead of producing a broken link. Share the `.vbvpack` file in that case.
 * Limits: 64 mods, 24 MB each and 96 MB together. A duplicate id, a bad hash, a plain `http://` URL or a bad size is a
   problem. The link keeps the pack compact; `check` prints the same problems and notes as the mod checker.
-* The format and its SHA-256 live in the game-free core (`ModBundle`); the Imported Mods screen does not offer pack
-  links yet, so the tool is the way to build and check one.
+* **Opening one in the game:** copy the link (or the whole `.vbvpack` text) and press **Open pack** on the Imported
+  Mods screen. The client hashes every installed file, compares it with the pack, and hands the missing members that
+  have an HTTPS download to the same verify/install screen used for a server's required mods. Members without a
+  download are named so they can be installed by hand; nothing is downloaded or enabled just by reading the pack.
+* The format and its SHA-256 live in the game-free core (`ModBundle`). Building a link from your own installed mods is
+  still the tool's job; the screen only reads a pack.
 
 ## The Fabric pieces
 
