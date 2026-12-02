@@ -19,12 +19,22 @@ import net.minecraft.client.Minecraft;
 public final class VBVAdaptive {
     private static final long WINDOW_MS = 2000L;
     private static final long COOLDOWN_MS = 8000L;
-    private static final int BAD_FPS = 42;
     /**
-     * "Good enough to give a chunk back". It has to be reachable on a 60 Hz screen, where the frame rate
-     * can never exceed 60: with 70 here, a render distance that was lowered was never raised again.
+     * The frame rate that counts as too low, as a share of the measured display rate. At 60 Hz this is 42 FPS, the
+     * value the governor always used; at 120 Hz it is 84, because a 120 Hz screen that renders 60 is leaving half its
+     * frames on the floor. It never goes below 30, so a very slow panel cannot ask for less.
      */
-    private static final int GOOD_FPS = 56;
+    private static int badFps() {
+        return Math.max(30, Math.round(VBVPerf.targetFps() * 0.70F));
+    }
+
+    /**
+     * "Good enough to give a chunk back". It has to be reachable on the measured screen: at 60 Hz this is 56, so a
+     * render distance that was lowered is actually raised again; at 120 Hz it is 116.
+     */
+    private static int goodFps() {
+        return Math.max(56, VBVPerf.targetFps() - 4);
+    }
     /** A render distance that just caused a step down is not tried again for this long (stops a see-saw). */
     private static final long RETRY_MS = 120_000L;
     private static final int BAD_WINDOWS = 3;
@@ -120,10 +130,10 @@ public final class VBVAdaptive {
             reset();
             return;
         }
-        if (fps < BAD_FPS) {
+        if (fps < badFps()) {
             badWindows++;
             goodWindows = 0;
-        } else if (fps > GOOD_FPS) {
+        } else if (fps > goodFps()) {
             goodWindows++;
             badWindows = Math.max(0, badWindows - 1);
         } else {
@@ -202,7 +212,7 @@ public final class VBVAdaptive {
         if (!enabled) {
             return "Auto quality: off";
         }
-        return "Auto quality: on (target " + BAD_FPS + "-" + GOOD_FPS + " FPS, min render distance "
+        return "Auto quality: on (target " + badFps() + "-" + goodFps() + " FPS, min render distance "
             + MIN_RENDER_DISTANCE + ")" + (lastAction.isEmpty() ? ", nothing changed yet" : ", last change " + lastAction);
     }
 }

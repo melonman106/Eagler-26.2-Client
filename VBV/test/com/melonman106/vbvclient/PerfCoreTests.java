@@ -1,0 +1,114 @@
+package com.melonman106.vbvclient;
+
+/**
+ * Plain-JVM checks for the frame-budget and heap-fit maths. Neither class imports a game type, so this runs without the
+ * Minecraft tree: {@code VBV/test/run-vbv-core-tests.sh}.
+ */
+public final class PerfCoreTests {
+    private static int checks;
+    private static int failures;
+
+    private PerfCoreTests() {}
+
+    public static void main(String[] args) {
+        frames();
+        summaries();
+        heap();
+        System.out.println(checks + " checks, " + failures + " failed");
+        if (failures > 0) System.exit(1);
+    }
+
+    private static void check(boolean ok, String what) {
+        checks++;
+        if (!ok) {
+            failures++;
+            System.out.println("FAIL: " + what);
+        }
+    }
+
+    private static float[] ring(float... values) {
+        float[] data = new float[Math.max(64, values.length)];
+        System.arraycopy(values, 0, data, 0, values.length);
+        return data;
+    }
+
+    private static float[] repeat(float ms, int count) {
+        float[] values = new float[count];
+        java.util.Arrays.fill(values, ms);
+        return values;
+    }
+
+    static void frames() {
+        float[] sixty = repeat(1000.0F / 60.0F, 120);
+        check(VBVFrameBudget.targetFps(sixty, 120, 120) == 60, "60 Hz frames give a 60 FPS target");
+        float[] oneTwenty = repeat(1000.0F / 120.0F, 120);
+        check(VBVFrameBudget.targetFps(oneTwenty, 120, 120) == 120, "120 Hz frames give a 120 FPS target");
+        float[] fast = repeat(5.0F, 120);
+        int fastTarget = VBVFrameBudget.targetFps(fast, 120, 120);
+        check(fastTarget >= 144 && fastTarget <= 165, "very fast frames snap to a real refresh rate, not 200: " + fastTarget);
+        float[] slow = repeat(33.3F, 120);
+        check(VBVFrameBudget.targetFps(slow, 120, 120) == 60, "a slow machine still aims at 60, never at 30");
+        check(VBVFrameBudget.targetFps(sixty, 10, 10) == 60, "too few frames fall back to 60");
+        check(VBVFrameBudget.targetFps(null, 0, 0) == 60, "no frames fall back to 60");
+
+        // A 60 Hz session with one hitch per 20 frames is not smooth.
+        float[] hitchy = new float[120];
+        for (int i = 0; i < hitchy.length; i++) hitchy[i] = (i % 20 == 0) ? 100.0F : 16.6F;
+        VBVFrameBudget.Summary summary = VBVFrameBudget.of(hitchy, 120, 120);
+        check(summary.targetFps() == 60 && summary.verdict() == VBVFrameBudget.Verdict.POOR,
+            "a 95th percentile over budget is poor: " + summary);
+        check(summary.advice().contains("render distance"), "poor advice names the first thing to lower: " + summary.advice());
+
+        VBVFrameBudget.Summary empty = VBVFrameBudget.of(new float[64], 0, 0);
+        check(empty.verdict() == VBVFrameBudget.Verdict.POOR && empty.advice().contains("No frames"),
+            "no frames is reported plainly");
+    }
+
+    static void summaries() {
+        float[] smooth = repeat(1000.0F / 60.0F, 120);
+        VBVFrameBudget.Summary sixty = VBVFrameBudget.of(smooth, 120, 120);
+        check(sixty.fps() >= 58 && sixty.fps() <= 61, "60 Hz samples read as about 60 FPS: " + sixty.fps());
+        check(sixty.verdict() == VBVFrameBudget.Verdict.SMOOTH && sixty.hittingTarget(), "steady 60 is smooth");
+        check(sixty.p50Ms() == 17 || sixty.p50Ms() == 16, "the median is ~17 ms (rounded): " + sixty.p50Ms());
+
+        float[] marginal = repeat(20.0F, 120); // 50 FPS against a 60 target
+        VBVFrameBudget.Summary fifty = VBVFrameBudget.of(marginal, 120, 120);
+        check(fifty.verdict() == VBVFrameBudget.Verdict.MARGINAL || fifty.verdict() == VBVFrameBudget.Verdict.POOR,
+            "50 FPS is not smooth: " + fifty.verdict());
+        check(fifty.fps() == 50, "the average is 50: " + fifty.fps());
+
+        // A ring that has wrapped: only the newest count frames are read, not the old ones at a low index.
+        float[] ring = repeat(1000.0F / 60.0F, 64);
+        for (int i = 60; i < 64; i++) ring[i] = 100.0F;
+        VBVFrameBudget.Summary wrapped = VBVFrameBudget.of(ring, 60, 60);
+        check(wrapped.verdict() == VBVFrameBudget.Verdict.SMOOTH,
+            "the newest frames are read after the ring wraps: " + wrapped);
+    }
+
+    static void heap() {
+        check(VBVHeapPlan.estimateMb(20, 4, 0) > VBVHeapPlan.estimateMb(10, 4, 0), "more distance costs more");
+        check(VBVHeapPlan.estimateMb(20, 4, 0) > VBVHeapPlan.estimateMb(20, 2, 0), "more mipmaps cost more");
+        check(VBVHeapPlan.estimateMb(20, 4, 1000) > VBVHeapPlan.estimateMb(20, 4, 0), "LOD chunks cost something");
+
+        check(VBVHeapPlan.maxRenderDistance(2048, 4, 0) >= 20, "2 GB fits the 20-chunk profile");
+        int small = VBVHeapPlan.maxRenderDistance(256, 4, 0);
+        check(small >= 2 && small <= 6, "256 MB allows only a tiny view: " + small);
+        check(VBVHeapPlan.maxRenderDistance(2048, 4, 0) >= VBVHeapPlan.maxRenderDistance(512, 4, 0),
+            "a bigger heap never suggests less distance");
+
+        VBVHeapPlan.Estimate roomy = VBVHeapPlan.plan(2048, 20, 4, 0);
+        check(roomy.fits() && roomy.usedMb() > 300 && roomy.usedMb() < 500, "the 20-chunk estimate is plausible: " + roomy.usedMb());
+        check(roomy.suggestedDistance() >= 20 && roomy.advice().contains("Comfortable"), "2 GB at 20 chunks is comfortable");
+
+        VBVHeapPlan.Estimate tight = VBVHeapPlan.plan(256, 20, 4, 0);
+        check(!tight.fits(), "20 chunks in 256 MB does not fit");
+        check(tight.suggestedDistance() <= 6 && !tight.advice().isEmpty(), "the plan suggests a tiny view: " + tight.advice());
+        check(tight.freeMb() < 0, "a configuration that does not fit reports negative headroom");
+
+        VBVHeapPlan.Estimate unknown = VBVHeapPlan.plan(0, 12, 2, 10);
+        check(unknown.fits() && unknown.usedMb() > 0 && unknown.advice().contains("does not report"),
+            "an unreported heap cap is not treated as zero");
+        check(VBVHeapPlan.report(0, 12, 2, 10).contains("Heap fit"), "the report has a heap-fit line");
+        check(VBVHeapPlan.report(2048, 20, 4, 0).contains("fits"), "the report says when it fits");
+    }
+}

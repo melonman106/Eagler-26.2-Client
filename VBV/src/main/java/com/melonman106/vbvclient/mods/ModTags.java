@@ -199,6 +199,30 @@ public final class ModTags {
             return contributors.getOrDefault(kind + "|" + tag, Set.of());
         }
 
+        /**
+         * Resolves an id or a tag reference to the ids it names. A plain id comes back unchanged; {@code #tag} becomes
+         * every member, in order, with nested tags followed up to eight levels and duplicates and cycles dropped. This
+         * is what a game-side hook needs when it wants the blocks or items behind a rule.
+         */
+        public List<String> expand(String kind, String reference) {
+            List<String> out = new ArrayList<>();
+            if (reference == null || reference.isEmpty()) return out;
+            if (!reference.startsWith("#")) {
+                out.add(reference);
+                return Collections.unmodifiableList(out);
+            }
+            resolve(kind, strip(reference), out, new java.util.HashSet<String>(), 0);
+            return Collections.unmodifiableList(out);
+        }
+
+        private void resolve(String kind, String tag, List<String> out, Set<String> visited, int depth) {
+            if (depth > 8 || !visited.add(tag)) return;
+            for (String member : members(kind, tag)) {
+                if (member.startsWith("#")) resolve(kind, strip(member), out, visited, depth + 1);
+                else if (!out.contains(member)) out.add(member);
+            }
+        }
+
         public int count() {
             int count = 0;
             for (Map<String, Set<String>> tags : byKind.values()) count += tags.size();

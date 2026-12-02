@@ -24,7 +24,8 @@ public final class ModManifest {
     public static final Pattern ID = Pattern.compile("[a-z][a-z0-9_-]{1,63}");
     /** Kinds of content a mod can declare. */
     public static final List<String> KINDS = List.of("item", "block", "entity", "effect", "potion", "crop", "hud", "recipe",
-        "event", "model", "projectile", "button", "tool", "armor", "tag", "loot", "spawn", "render", "interop", "server");
+        "event", "model", "projectile", "button", "tool", "armor", "tag", "loot", "spawn", "render", "worldgen",
+        "interop", "server");
     /** The kinds of message a server may send to this mod on {@code vbvclient:mod_data}. */
     public static final List<String> SERVER_KINDS = List.of("hud", "message", "channel", "map");
     /**

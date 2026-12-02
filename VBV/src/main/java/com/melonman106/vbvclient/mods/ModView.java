@@ -172,6 +172,13 @@ public final class ModView {
             out.add(new Line("Accepts server messages: " + String.join(", ", pkg.manifest.serverKinds)
                 + " (a server plugin can drive this mod on vbvclient:mod_data).", Tone.NORMAL));
         }
+        if (!pkg.entities.isEmpty()) {
+            out.add(new Line("Mobs: " + pkg.entities.size() + " (read and checked; the game cannot register a new mob type yet).", Tone.WARN));
+        }
+        if (pkg.worldgen != null && !pkg.worldgen.isEmpty()) {
+            int rules = pkg.worldgen.ores().size() + pkg.worldgen.patches().size();
+            out.add(new Line("World generation: " + rules + " rule(s) (read and checked; new chunks are not changed yet).", Tone.WARN));
+        }
         if (!pkg.loot.isEmpty()) out.add(new Line("Loot pools: " + pkg.loot.size() + " (read; not added to the game yet).", Tone.WARN));
         if (!pkg.spawns.isEmpty()) out.add(new Line("Spawn rules: " + pkg.spawns.size() + " (read; not applied yet).", Tone.WARN));
         if (pkg.render != null && !pkg.render.isEmpty()) {

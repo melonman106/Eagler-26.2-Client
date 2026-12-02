@@ -117,6 +117,16 @@ public final class ModLoot {
         return new Result(pools, problems, warnings);
     }
 
+    /**
+     * The pools grouped by loot table, in load order. A game-side hook asks for one table and appends the pools; this
+     * is the shape the hook needs, and a plain-JVM test can check the grouping without the game's codec.
+     */
+    public static Map<String, List<JsonObject>> byTable(List<Pool> pools) {
+        Map<String, List<JsonObject>> out = new LinkedHashMap<>();
+        for (Pool pool : pools) out.computeIfAbsent(pool.table(), key -> new ArrayList<>()).add(pool.pool());
+        return Collections.unmodifiableMap(out);
+    }
+
     /** Checks a pool against the whitelist; returns false and fills {@code problems} when something is not allowed. */
     private static boolean checkPool(JsonObject pool, String where, List<String> problems) {
         boolean ok = true;

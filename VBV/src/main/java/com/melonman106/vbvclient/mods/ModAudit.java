@@ -126,6 +126,14 @@ public final class ModAudit {
             }
         }
 
+        if (!pkg.entities.isEmpty()) {
+            notes.add("Mobs: " + pkg.entities.size() + " defined; this version cannot register a new mob type yet.");
+        }
+        if (pkg.worldgen != null && !pkg.worldgen.isEmpty()) {
+            notes.add("World generation: " + (pkg.worldgen.ores().size() + pkg.worldgen.patches().size())
+                + " rule(s); this version does not change new chunks yet.");
+        }
+
         if (pkg.icon == null) {
             warnings.add("No usable pack.png; the Mods screen shows a letter instead.");
         } else {

@@ -36,7 +36,7 @@ public final class ModPackage {
     public static final int MAX_TEXTURE_SIZE = 4096;
 
     /** Content lists other than items: recognised so they can be reported, not yet turned into game content. */
-    public static final List<String> FUTURE_LISTS = List.of("blocks.json", "entities.json", "effects.json", "hud.json");
+    public static final List<String> FUTURE_LISTS = List.of("blocks.json", "effects.json", "hud.json");
 
     private static final Pattern ASSET_PATH = Pattern.compile("assets/[a-z0-9_.-]+/[a-z0-9_./-]+");
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
@@ -61,6 +61,10 @@ public final class ModPackage {
     public final List<ModSpawns.Rule> spawns;
     /** Sky, fog and tint colours from render.json, or null when the mod has none. */
     public final ModRender.Def render;
+    /** Mobs from entities.json (empty when it has none); read and validated, not registered with the game yet. */
+    public final List<ModEntities.Def> entities;
+    /** Ore and plant rules from worldgen.json, or null when the mod has none; read and validated, not applied yet. */
+    public final ModWorldgen.Def worldgen;
     /** Every kept file by its cleaned path inside the zip (for example {@code assets/ruby/textures/item/ruby.png}). */
     public final Map<String, byte[]> files;
     public final byte[] icon;
@@ -78,6 +82,7 @@ public final class ModPackage {
     private ModPackage(ModManifest manifest, List<ModItems.ItemDef> items, ModContent content, List<ModEvents.Binding> events,
                        List<ModModels.Rule> models, List<ModProjectiles.Def> projectiles, ModTags.Declared tags,
                        ModInterop.Def interop, List<ModLoot.Pool> loot, List<ModSpawns.Rule> spawns, ModRender.Def render,
+                       List<ModEntities.Def> entities, ModWorldgen.Def worldgen,
                        Map<String, byte[]> files, byte[] icon, List<String> problems, List<String> warnings, List<String> kinds, List<String> ignoredLists, int totalBytes, byte[] source) {
         this.manifest = manifest;
         this.items = Collections.unmodifiableList(items);
@@ -90,6 +95,8 @@ public final class ModPackage {
         this.loot = Collections.unmodifiableList(loot);
         this.spawns = Collections.unmodifiableList(spawns);
         this.render = render;
+        this.entities = Collections.unmodifiableList(entities);
+        this.worldgen = worldgen;
         this.files = Collections.unmodifiableMap(files);
         this.icon = icon;
         this.problems = Collections.unmodifiableList(problems);
@@ -114,8 +121,8 @@ public final class ModPackage {
 
     private static ModPackage failed(List<String> problems, List<String> warnings, int total, byte[] source) {
         return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null,
-            null, new ArrayList<>(), new ArrayList<>(), null, new LinkedHashMap<>(), null, problems, warnings,
-            new ArrayList<>(), new ArrayList<>(), total, source);
+            null, new ArrayList<>(), new ArrayList<>(), null, new ArrayList<>(), null, new LinkedHashMap<>(), null,
+            problems, warnings, new ArrayList<>(), new ArrayList<>(), total, source);
     }
 
     /**
@@ -356,6 +363,33 @@ public final class ModPackage {
             if (!render.isEmpty()) warnings.add("render.json is read and checked, but this version does not change the sky, fog or block colours yet.");
         }
 
+        // Mobs. Read and checked; the game's entity registry is not touched by this version.
+        List<ModEntities.Def> entities = new ArrayList<>();
+        if (files.containsKey("entities.json")) {
+            ModEntities.Result parsed = ModEntities.parse(manifest.id, text(files.get("entities.json")));
+            entities.addAll(parsed.entities());
+            problems.addAll(parsed.problems());
+            warnings.addAll(parsed.warnings());
+            if (!entities.isEmpty()) warnings.add("entities.json is read and checked, but this version cannot add a new mob type to the game yet.");
+            for (ModEntities.Def def : entities) {
+                String texture = def.textureFile(manifest.id);
+                if (texture != null && !files.containsKey(texture)) {
+                    warnings.add("mob \"" + def.id() + "\": " + texture
+                        + " is missing, so it would draw with the game's missing texture if it spawned.");
+                }
+            }
+        }
+
+        // World generation. Read and checked; the chunk generator is not hooked by this version.
+        ModWorldgen.Def worldgen = null;
+        if (files.containsKey("worldgen.json")) {
+            ModWorldgen.Result parsed = ModWorldgen.parse(manifest.id, text(files.get("worldgen.json")));
+            worldgen = parsed.worldgen();
+            problems.addAll(parsed.problems());
+            warnings.addAll(parsed.warnings());
+            if (!worldgen.isEmpty()) warnings.add("worldgen.json is read and checked, but this version does not add ores or plants to new chunks yet.");
+        }
+
         // Language files must be valid, or they are dropped rather than breaking the game's language loading.
         List<String> badLang = new ArrayList<>();
         for (Map.Entry<String, byte[]> entry : files.entrySet()) {
@@ -380,6 +414,8 @@ public final class ModPackage {
         if (!loot.isEmpty()) kinds.add("loot");
         if (!spawns.isEmpty()) kinds.add("spawn");
         if (render != null && !render.isEmpty()) kinds.add("render");
+        if (!entities.isEmpty()) kinds.add("entity");
+        if (worldgen != null && !worldgen.isEmpty()) kinds.add("worldgen");
         for (ModItems.ItemDef item : items) {
             if (item.tool() != null && !kinds.contains("tool")) kinds.add("tool");
             if (item.armor() != null && !kinds.contains("armor")) kinds.add("armor");
@@ -424,9 +460,9 @@ public final class ModPackage {
             }
         }
 
-        if (!problems.isEmpty()) return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null, null, new ArrayList<>(), new ArrayList<>(), null, new LinkedHashMap<>(), null, problems, warnings, new ArrayList<>(), ignored, total, zip);
+        if (!problems.isEmpty()) return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null, null, new ArrayList<>(), new ArrayList<>(), null, new ArrayList<>(), null, new LinkedHashMap<>(), null, problems, warnings, new ArrayList<>(), ignored, total, zip);
         return new ModPackage(manifest, items, content, events, models, projectiles, tags, interop, loot, spawns, render,
-            files, icon, problems, warnings, kinds, ignored, total, zip);
+            entities, worldgen, files, icon, problems, warnings, kinds, ignored, total, zip);
     }
 
     // ---- textures ----
@@ -556,6 +592,7 @@ public final class ModPackage {
             case "loot": return "loot.json";
             case "spawn": return "spawns.json";
             case "render": return "render.json";
+            case "worldgen": return "worldgen.json";
             case "tool": case "armor": return "items.json";
             case "server": return "info.json";
             default: return "items.json";
@@ -571,7 +608,8 @@ public final class ModPackage {
         return path.equals("info.json") || path.equals("fabric.mod.json") || path.equals("items.json") || path.equals("content.json")
             || path.equals("events.json") || path.equals("models.json") || path.equals("projectiles.json")
             || path.equals("tags.json") || path.equals("interop.json") || path.equals("loot.json")
-            || path.equals("spawns.json") || path.equals("render.json")
+            || path.equals("spawns.json") || path.equals("render.json") || path.equals("entities.json")
+            || path.equals("worldgen.json")
             || FUTURE_LISTS.contains(path) || (!path.contains("/") && path.endsWith(".png"));
     }
 

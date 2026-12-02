@@ -28,6 +28,10 @@ final class ModFeatureTests {
         packaging();
         newActions();
         permissionsAndAudit();
+        bundles();
+        entities();
+        worldgen();
+        applicationHelpers();
     }
 
     // ---- tools ----
@@ -450,6 +454,181 @@ final class ModFeatureTests {
         ModAudit.Check broken = ModAudit.check(text("not a zip"));
         check(!broken.ok() && broken.text().contains("NOT LOADABLE"),
             "a file that is not a zip is refused: " + broken.text());
+    }
+
+    // ---- mod bundles and share links ----
+
+    static void bundles() {
+        String hashA = "a".repeat(64);
+        String hashB = "b".repeat(64);
+        ModBundle.Bundle bundle = ModBundle.create("Camp", "A small pack", List.of(
+            new ModBundle.Member("ruby", "Ruby", "1.0.0", hashA, 1200L, "https://example.com/ruby.zip"),
+            new ModBundle.Member("ember", "Ember", "2.0.0", hashB, 800L, "")));
+        check(bundle.ok() && bundle.members().size() == 2, "a bundle is built: " + bundle.problems());
+        check(!bundle.installable(), "a bundle with a member that has no URL is not one-click installable");
+
+        String link = ModBundle.link(bundle);
+        check(link != null && link.startsWith(ModBundle.PREFIX), "a bundle has a link");
+        ModBundle.Bundle read = ModBundle.fromLink(link);
+        check(read.ok() && read.name().equals("Camp") && read.members().size() == 2, "the link reads back: " + read.problems());
+        check(read.members().get(0).sha256().equals(hashA) && read.members().get(0).url().startsWith("https://"),
+            "the link keeps the hash and URL");
+        check(read.members().get(1).url().isEmpty(), "a member without a URL stays without one");
+
+        ModBundle.Bundle reparsed = ModBundle.parse(ModBundle.toJson(bundle));
+        check(reparsed.ok() && reparsed.members().get(1).id().equals("ember"), "the .vbvpack JSON reads back");
+
+        ModBundle.Bundle badHash = ModBundle.create("Bad", "", List.of(
+            new ModBundle.Member("ruby", "Ruby", "1.0.0", "abc", 10L, "")));
+        check(!badHash.ok(), "a bad SHA-256 is refused");
+        ModBundle.Bundle badUrl = ModBundle.create("Bad", "", List.of(
+            new ModBundle.Member("ruby", "Ruby", "1.0.0", hashA, 10L, "http://example.com/ruby.zip")));
+        check(!badUrl.ok(), "a plain http download is refused");
+        ModBundle.Bundle duplicate = ModBundle.create("Bad", "", List.of(
+            new ModBundle.Member("ruby", "Ruby", "1.0.0", hashA, 10L, ""),
+            new ModBundle.Member("ruby", "Ruby again", "1.0.1", hashB, 10L, "")));
+        check(!duplicate.ok(), "a duplicate id is refused");
+        check(!ModBundle.fromLink("https://example.com").ok(), "a non-pack link is refused");
+
+        Map<String, String> held = Map.of("ruby", hashA);
+        List<ModBundle.Match> matches = ModBundle.match(bundle, held, Map.of("ruby", "1.0.0"));
+        check(matches.get(0).state() == ModBundle.State.PRESENT, "an identical file is present");
+        check(matches.get(1).state() == ModBundle.State.MISSING, "an absent mod is missing");
+        check(ModBundle.match(bundle, Map.of("ruby", hashB)).get(0).state() == ModBundle.State.DIFFERENT_FILE,
+            "a different file with the same id is noticed");
+        check(ModBundle.match(bundle, Map.of("ruby", hashB), Map.of("ruby", "0.9.0")).get(0).state()
+                == ModBundle.State.DIFFERENT_VERSION,
+            "an older installed version is named as a version difference");
+        check(ModBundle.match(bundle, Map.of("ruby", hashB), Map.of("ruby", "1.0.0")).get(0).state()
+                == ModBundle.State.DIFFERENT_FILE,
+            "the same version with different bytes is named as a file difference");
+
+        check(ModBundle.sha256("abc".getBytes(StandardCharsets.UTF_8))
+                .equals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+            "SHA-256 matches the standard vector for abc");
+        check(ModBundle.sha256(new byte[0])
+                .equals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+            "SHA-256 matches the empty vector");
+
+        List<ModBundle.Member> many = new ArrayList<>();
+        for (int i = 0; i < 60; i++) {
+            many.add(new ModBundle.Member("mod" + i, "A name long enough to make the link too big for a chat message " + i,
+                "1.0.0", hashA, 10L, ""));
+        }
+        ModBundle.Bundle huge = ModBundle.create("Huge", "", many);
+        check(ModBundle.link(huge) == null, "a pack too large for a link says so instead of producing one");
+    }
+
+    // ---- mobs and world generation ----
+
+    static void entities() {
+        String info = "{\"schema\":1,\"id\":\"ruby\",\"name\":\"Ruby\",\"version\":\"1.0.0\",\"provides\":[\"entity\"]}";
+        String def = "{\"entities\":[{\"id\":\"ember_hound\",\"name\":\"Ember Hound\",\"category\":\"monster\","
+            + "\"body\":\"quadruped\",\"texture\":\"entity/ember_hound\",\"size\":{\"width\":0.6,\"height\":0.85},"
+            + "\"attributes\":{\"health\":20,\"attack_damage\":4,\"speed\":0.3,\"follow_range\":24},"
+            + "\"goals\":[\"float\",{\"melee_attack\":{\"speed\":1.2}},\"look_at_player\"],"
+            + "\"targets\":[\"hurt_by\",{\"nearest\":[\"minecraft:player\"]}],"
+            + "\"flags\":{\"fire_immune\":true},\"sounds\":{\"ambient\":\"minecraft:entity.wolf.growl\"},"
+            + "\"spawn_egg\":{\"base\":\"#7A2E1B\",\"spots\":\"#F2A33A\"}}]}";
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        files.put("info.json", text(info));
+        files.put("entities.json", text(def));
+        files.put("assets/ruby/textures/entity/ember_hound.png", PNG);
+        ModPackage pkg = ModPackage.read(zipBytes(files));
+        check(pkg.ok(), "a mod with a mob reads: " + pkg.problems);
+        check(pkg.entities.size() == 1 && pkg.kinds.contains("entity"), "the mob is kept as an entity kind");
+        ModEntities.Def mob = pkg.entities.get(0);
+        check(mob.id().equals("ember_hound") && mob.category().equals("monster") && mob.health() == 20.0D,
+            "the mob's identity and stats are read");
+        check(mob.goals().size() == 3 && mob.goals().get(1).type().equals("melee_attack")
+            && Math.abs(mob.goals().get(1).speed() - 1.2D) < 1.0E-6, "goals and their settings are read");
+        check(mob.targets().size() == 2 && mob.targets().get(1).entities().equals(List.of("minecraft:player")),
+            "targets are read");
+        check(mob.flags().fireImmune() && mob.egg().base() == 0x7A2E1B, "flags and the spawn-egg colours are read");
+        check(mob.textureFile("ruby").equals("assets/ruby/textures/entity/ember_hound.png"), "the texture path is derived");
+
+        Map<String, byte[]> noTexture = new LinkedHashMap<>(files);
+        noTexture.remove("assets/ruby/textures/entity/ember_hound.png");
+        ModPackage missing = ModPackage.read(zipBytes(noTexture));
+        check(missing.ok() && TestKit.any(missing.warnings, "is missing"), "a missing mob texture is a warning");
+
+        ModEntities.Result badBody = ModEntities.parse("ruby", "{\"entities\":[{\"id\":\"x\",\"body\":\"dragon\"}]}");
+        check(!badBody.problems().isEmpty(), "an unknown body is refused");
+        ModEntities.Result badGoal = ModEntities.parse("ruby", "{\"entities\":[{\"id\":\"x\",\"goals\":[\"fly_away\"]}]}");
+        check(!badGoal.problems().isEmpty(), "an unknown goal is refused");
+        ModEntities.Result badTarget = ModEntities.parse("ruby", "{\"entities\":[{\"id\":\"x\",\"targets\":[{\"nearest\":[]}]}]}");
+        check(!badTarget.problems().isEmpty(), "an empty nearest target is refused");
+
+        ModManifest.Result declared = ModManifest.parse(ModManifest.Format.VBV,
+            "{\"schema\":1,\"id\":\"ruby\",\"name\":\"Ruby\",\"version\":\"1.0.0\",\"provides\":[\"worldgen\"]}");
+        check(declared.ok(), "worldgen is a known content kind");
+    }
+
+    static void worldgen() {
+        String json = "{\"ores\":[{\"block\":\"ruby_ore\",\"replace\":[\"#minecraft:stone_ore_replaceables\"],"
+            + "\"size\":6,\"per_chunk\":4,\"y\":[-48,32],\"biomes\":[\"#minecraft:is_overworld\"]}],"
+            + "\"patches\":[{\"block\":\"ruby_flower\",\"on\":[\"minecraft:grass_block\"],"
+            + "\"per_chunk\":0.15,\"tries\":24,\"spread\":6,\"biomes\":[\"minecraft:plains\"]}]}";
+        ModWorldgen.Result parsed = ModWorldgen.parse("ruby", json);
+        check(parsed.problems().isEmpty(), "worldgen parses: " + parsed.problems());
+        check(parsed.worldgen().ores().size() == 1 && parsed.worldgen().patches().size() == 1, "ores and patches are kept");
+        ModWorldgen.Ore ore = parsed.worldgen().ores().get(0);
+        check(ore.block().equals("ruby:ruby_ore") && ore.replace().equals(List.of("#minecraft:stone_ore_replaceables")),
+            "the block and a tag replace list are read");
+        check(ore.size() == 6 && ore.perChunk() == 4 && ore.yMin() == -48 && ore.yMax() == 32, "the ore numbers are read");
+
+        List<ModWorldgen.Placement> first = ModWorldgen.place(parsed.worldgen(), 4242L, 3, -7);
+        List<ModWorldgen.Placement> again = ModWorldgen.place(parsed.worldgen(), 4242L, 3, -7);
+        check(!first.isEmpty() && first.equals(again), "ore placement is deterministic for a chunk");
+        boolean inBounds = true;
+        for (ModWorldgen.Placement placement : first) {
+            if (placement.x() < 0 || placement.x() > 15 || placement.z() < 0 || placement.z() > 15
+                || placement.y() < -48 || placement.y() > 32) inBounds = false;
+        }
+        check(inBounds, "every ore position stays inside the chunk and the y range");
+        check(first.size() <= parsed.worldgen().ores().get(0).size() * parsed.worldgen().ores().get(0).perChunk(),
+            "a vein never places more blocks than it asks for");
+        check(!ModWorldgen.place(parsed.worldgen(), 4242L, 4, -7).equals(first), "another chunk gets another arrangement");
+
+        ModWorldgen.Result badY = ModWorldgen.parse("ruby", "{\"ores\":[{\"block\":\"ore\",\"y\":[10,0]}]}");
+        check(!badY.problems().isEmpty(), "an inverted y range is refused");
+        ModWorldgen.Result badBlock = ModWorldgen.parse("ruby", "{\"ores\":[{\"block\":\"Not A Block\"}]}");
+        check(!badBlock.problems().isEmpty(), "an invalid block id is refused");
+
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        files.put("info.json", text("{\"schema\":1,\"id\":\"ruby\",\"name\":\"Ruby\",\"version\":\"1.0.0\",\"provides\":[\"worldgen\"]}"));
+        files.put("worldgen.json", text(json));
+        ModPackage pkg = ModPackage.read(zipBytes(files));
+        check(pkg.ok() && pkg.worldgen != null && pkg.kinds.contains("worldgen"), "a worldgen mod reads: " + pkg.problems);
+        check(TestKit.any(pkg.warnings, "does not add ores"), "the details warn that worldgen is not applied yet");
+    }
+
+    static void applicationHelpers() {
+        ModPackage one = ModPackage.read(zip(Map.of(
+            "info.json", "{\"schema\":1,\"id\":\"ruby\",\"name\":\"Ruby\",\"version\":\"1.0.0\"}",
+            "tags.json", "{\"items\":{\"gems\":[\"ruby\",\"ruby_shard\"]}}")));
+        ModPackage two = ModPackage.read(zip(Map.of(
+            "info.json", "{\"schema\":1,\"id\":\"sapphire\",\"name\":\"Sapphire\",\"version\":\"1.0.0\"}",
+            "interop.json", "{\"provide\":{\"tags\":{\"gems\":[\"sapphire\"]}}}")));
+        check(one.ok() && two.ok(), "the tag mods read: " + one.problems + two.problems);
+        ModTags.Index index = ModTags.build(List.of(one, two));
+        List<String> expanded = index.expand("items", "#ruby:gems");
+        check(expanded.equals(List.of("ruby:ruby", "ruby:ruby_shard")),
+            "a tag expands to its members in order: " + expanded);
+        check(index.expand("items", "#vbvinterop:gems").equals(List.of("sapphire:sapphire")),
+            "an interop tag expands too: " + index.expand("items", "#vbvinterop:gems"));
+        check(index.expand("items", "minecraft:diamond").equals(List.of("minecraft:diamond")),
+            "a plain id is its own expansion");
+        check(index.expand("items", "#ruby:missing").isEmpty(), "an unknown tag expands to nothing");
+
+        ModLoot.Result loot = ModLoot.parse("ruby", "{\"loot\":["
+            + "{\"table\":\"minecraft:chests/simple_dungeon\",\"pool\":{\"rolls\":1,\"entries\":[{\"type\":\"minecraft:item\",\"name\":\"ruby:ruby\"}]}},"
+            + "{\"table\":\"minecraft:chests/simple_dungeon\",\"pool\":{\"rolls\":1,\"entries\":[{\"type\":\"minecraft:item\",\"name\":\"ruby:ruby_shard\"}]}},"
+            + "{\"table\":\"ruby:chests/camp\",\"pool\":{\"rolls\":1,\"entries\":[{\"type\":\"minecraft:item\",\"name\":\"ruby:ruby\"}]}}]}");
+        check(loot.problems().isEmpty(), "the loot pools parse: " + loot.problems());
+        Map<String, List<com.google.gson.JsonObject>> byTable = ModLoot.byTable(loot.pools());
+        check(byTable.size() == 2 && byTable.get("minecraft:chests/simple_dungeon").size() == 2,
+            "pools are grouped by table without dropping duplicates");
     }
 
     // ---- helpers ----

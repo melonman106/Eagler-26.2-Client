@@ -29,7 +29,8 @@ fi
 # The readers the game uses, plus the audit itself; nothing here imports a game class.
 PURE=(ModVersion FabricFaker CommandGuard ModEvents EventDispatcher ModManifest ModContent ModItems ModPackage
   ModAssets ModModels ModProjectiles ModFiles ModStore ModView ModFolderSource ModFolderSync ModServers ModsList
-  RequiredMods ModTools ModArmor ModTags ModLoot ModSpawns ModRender ModInterop ModMapData ModServerMessages ModAudit)
+  RequiredMods ModTools ModArmor ModTags ModLoot ModSpawns ModRender ModEntities ModWorldgen ModInterop ModMapData
+  ModServerMessages ModAudit)
 files=()
 for name in "${PURE[@]}"; do files+=("$src/$name.java"); done
 javac -nowarn -cp "$gson" -d "$out" "${files[@]}"
