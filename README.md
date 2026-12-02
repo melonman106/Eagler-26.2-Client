@@ -145,6 +145,8 @@ limits, and `VBV/examples/` for three example mods (items; Fabric-style; events)
 
 A resource pack that ships a `respackopts.json5` (the [Respackopts](https://modrinth.com/mod/respackopts) format, version 8 or newer) gets its options on a **Pack options** button in **Options → Resource Packs**: toggles, choices, sliders, numbers, texts, categories and presets. The pack's `.rpo` files then switch files or folders on and off, swap in fallbacks and fill `${placeholders}` in text files according to the choices, and the choices are kept in the browser (`vbv/rpo/`). Packs without a `respackopts.json5` are never touched. The condition language is a documented subset written from the public docs, and `Shaders`-capability packs and format 1–7 packs are not handled yet. See [`docs/respackopts.md`](docs/respackopts.md) for the format, the language, the limits and what differs from the original. The game-free core is covered by plain-JVM tests; it has not been run in the game yet.
 
+OptiFine-style **shader packs** do not work yet. The reader for them (zip, includes, options, `shaders.properties`) is built and tested on a plain JVM, and the staged plan for running a real pack such as Complementary Reimagined is in [`docs/shader-packs.md`](docs/shader-packs.md). Shader packs are never stored in this repository.
+
 An example pack that uses every kind of option is in `VBV/examples/packs/respackopts_demo`; `python3 VBV/examples/build_example_packs.py` builds it into a zip you can import.
 
 ---
@@ -757,7 +759,7 @@ Eagler-26.2-Client/
 │   └── LoadingScreen/        loading-screen art
 │
 ├── cloudflare/vbv-friends/   Friends and voice-chat Worker (D1, Realtime) and its tests
-├── docs/                     importable-mods.md, punchy.md, respackopts.md
+├── docs/                     importable-mods.md, punchy.md, respackopts.md, shader-packs.md
 ├── ModsPack/                 resource packs imported during compilation
 ├── mods/                     Litematica / MaLiLib sources (experimental)
 │
@@ -772,7 +774,7 @@ Eagler-26.2-Client/
 - `VBV/test/` — Plain-JVM checks for the parts that use no game classes.
 - `VBV/panorama/` — Optional panorama assets.
 - `cloudflare/vbv-friends/` — The Friends / voice Cloudflare Worker.
-- `docs/` — Longer write-ups for importable mods, Punchy packs and resource pack options.
+- `docs/` — Longer write-ups for importable mods, Punchy packs, resource pack options and the (unfinished) shader pack work.
 - `ModsPack/` — Resource-pack client modifications imported during compilation.
 - `.github/workflows/` — Automated compilation, deployment and test workflows.
 
