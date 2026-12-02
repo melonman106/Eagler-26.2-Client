@@ -18,7 +18,8 @@ import net.minecraft.network.chat.Component;
  *
  * <p>Mods are registered once, when the game starts, so installing one cannot make it active in the running session:
  * after a download the screen offers the reload that loads it. Joining the server again then sends the normal mods
- * list, which is what a server checks.</p>
+ * list, which is what a server checks. The same screen is used by the Imported Mods screen's <b>Pack</b> button for a
+ * mod pack opened from the clipboard, with its own heading and a note about the pack instead of a server.</p>
  */
 public final class VBVRequiredModsScreen extends Screen {
     private static final int ROW = 30;
@@ -76,7 +77,8 @@ public final class VBVRequiredModsScreen extends Screen {
     private String initialStatus() {
         if (!downloads.isEmpty()) {
             int count = downloads.size();
-            return count + (count == 1 ? " mod is" : " mods are") + " missing (" + kib(RequiredMods.downloadBytes(downloads)) + ").";
+            return count + (count == 1 ? " mod is" : " mods are") + " missing or out of date ("
+                + kib(RequiredMods.downloadBytes(downloads)) + ").";
         }
         for (RequiredMods.Check check : checks) {
             if (check.state() == RequiredMods.State.NOT_ACTIVE) {
@@ -259,8 +261,8 @@ public final class VBVRequiredModsScreen extends Screen {
             graphics.text(font, fit(check.entry().name() + "  (" + check.entry().id() + ")", panelW - 12), left + 6, y + 4, WHITE, true);
             String line = switch (check.state()) {
                 case PRESENT -> "Ready (" + check.installedVersion() + ").";
-                case MISSING -> "Not installed (" + kib(check.entry().size()) + ").";
-                case OUTDATED, NOT_ACTIVE -> check.detail();
+                case MISSING -> "Not installed (" + kib(check.entry().size()) + " from " + host(check.entry().url()) + ").";
+                case OUTDATED, NOT_ACTIVE -> check.detail().isEmpty() ? "Installed, but not usable here." : check.detail();
             };
             graphics.text(font, fit(line, panelW - 12), left + 6, y + 15, color(check.state()), false);
         }
@@ -293,6 +295,15 @@ public final class VBVRequiredModsScreen extends Screen {
 
     private static String kib(long bytes) {
         return ((bytes + 1023L) / 1024L) + " KiB";
+    }
+
+    /** Where a download comes from, so a pack opened from the clipboard cannot hide its host. */
+    private static String host(String url) {
+        if (url == null || !url.startsWith("https://")) return "an unknown host";
+        String rest = url.substring("https://".length());
+        int slash = rest.indexOf('/');
+        String host = slash < 0 ? rest : rest.substring(0, slash);
+        return host.isEmpty() ? "an unknown host" : host;
     }
 
     private String fit(String text, int maxWidth) {

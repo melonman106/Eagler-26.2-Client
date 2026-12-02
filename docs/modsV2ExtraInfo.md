@@ -81,7 +81,7 @@ rather than only from subclasses of mod blocks and items. The mod's own blocks, 
 
 ```text
 my_mod.zip
-├── entities.json        mobs                       (accepted-and-ignored today; becomes real)
+├── entities.json        mobs                       (parsed, validated, and shown in Imported Mods; registration later)
 ├── events.json          event bindings, mainly for vanilla targets (mod items/blocks/mobs may also carry "events" inline)
 ├── spawns.json          natural spawn rules (mod and vanilla mobs)
 ├── loot.json            extra loot pools / new loot tables

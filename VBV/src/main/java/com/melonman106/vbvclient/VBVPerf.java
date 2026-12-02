@@ -344,8 +344,7 @@ public final class VBVPerf {
         refreshSummary(System.currentTimeMillis());
         int accent = VBVTheme.accentLight();
         String line1 = fps + " FPS   " + one(avgMs) + " ms   worst " + Math.round(worstMs) + " ms";
-        String line2 = "Goal 60 FPS (display ~" + displayFps + " Hz) | spikes (30s): " + spikes50
-            + " over 50ms, " + spikes100 + " over 100ms";
+        String line2 = "Spikes (30s): " + spikes50 + " over 50ms, " + spikes100 + " over 100ms";
         String line3 = null;
         if (VBVEntityCulling.isEnabled() && VBVEntityCulling.lastEntitiesSeen() + VBVEntityCulling.lastBlockEntitiesSeen() > 0) {
             line3 = "Culled " + VBVEntityCulling.lastEntitiesCulled() + "/" + VBVEntityCulling.lastEntitiesSeen()

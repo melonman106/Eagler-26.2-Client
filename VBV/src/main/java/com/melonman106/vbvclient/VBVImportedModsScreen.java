@@ -244,29 +244,32 @@ public final class VBVImportedModsScreen extends Screen {
         rightX = leftWidth + 8;
 
         int gap = 4;
-        // Two rows of four. The upper row acts on the mod picked in the list, the lower row on the whole screen.
-        int buttonWidth = Math.max(40, Math.min(110, (width - 8 - gap * 4) / 5));
-        int x = Math.max(4, (width - (buttonWidth * 5 + gap * 4)) / 2);
+        // Two rows: the upper one acts on the mod picked in the list, the lower one on the whole screen. They have
+        // different column counts, so they also need different widths; at a narrow GUI both still fit on screen.
+        int modWidth = Math.max(40, Math.min(120, (width - 8 - gap * 3) / 4));
+        int modX = Math.max(4, (width - (modWidth * 4 + gap * 3)) / 2);
+        int screenWidth = Math.max(24, Math.min(110, (width - 8 - gap * 4) / 5));
+        int screenX = Math.max(4, (width - (screenWidth * 5 + gap * 4)) / 2);
         int modRow = height - 52;
         int y = height - 28;
         toggleButton = addRenderableWidget(Button.builder(Component.literal("Turn off"), button -> toggleSelected())
-            .bounds(x, modRow, buttonWidth, 20).build());
+            .bounds(modX, modRow, modWidth, 20).build());
         removeButton = addRenderableWidget(Button.builder(Component.literal("Remove"), button -> removeSelected())
-            .bounds(x + (buttonWidth + gap), modRow, buttonWidth, 20).build());
+            .bounds(modX + (modWidth + gap), modRow, modWidth, 20).build());
         commandsButton = addRenderableWidget(Button.builder(Component.literal("Allow cmds"), button -> toggleCommands())
-            .bounds(x + (buttonWidth + gap) * 2, modRow, buttonWidth, 20).build());
+            .bounds(modX + (modWidth + gap) * 2, modRow, modWidth, 20).build());
         serversButton = addRenderableWidget(Button.builder(Component.literal("Servers"), button -> openServers())
-            .bounds(x + (buttonWidth + gap) * 3, modRow, buttonWidth, 20).build());
-        importButton = addRenderableWidget(Button.builder(Component.literal("Import .zip"), button -> startImport())
-            .bounds(x, y, buttonWidth, 20).build());
-        safeButton = addRenderableWidget(Button.builder(Component.literal("Safe mode"), button -> toggleSafeMode())
-            .bounds(x + (buttonWidth + gap), y, buttonWidth, 20).build());
-        folderButton = addRenderableWidget(Button.builder(Component.literal("Set folder"), button -> folderAction())
-            .bounds(x + (buttonWidth + gap) * 2, y, buttonWidth, 20).build());
-        packButton = addRenderableWidget(Button.builder(Component.literal("Open pack"), button -> openPackFromClipboard())
-            .bounds(x + (buttonWidth + gap) * 3, y, buttonWidth, 20).build());
+            .bounds(modX + (modWidth + gap) * 3, modRow, modWidth, 20).build());
+        importButton = addRenderableWidget(Button.builder(Component.literal("Import"), button -> startImport())
+            .bounds(screenX, y, screenWidth, 20).build());
+        safeButton = addRenderableWidget(Button.builder(Component.literal("Safe"), button -> toggleSafeMode())
+            .bounds(screenX + (screenWidth + gap), y, screenWidth, 20).build());
+        folderButton = addRenderableWidget(Button.builder(Component.literal("Folder"), button -> folderAction())
+            .bounds(screenX + (screenWidth + gap) * 2, y, screenWidth, 20).build());
+        packButton = addRenderableWidget(Button.builder(Component.literal("Pack"), button -> openPackFromClipboard())
+            .bounds(screenX + (screenWidth + gap) * 3, y, screenWidth, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Back"), button -> VBVNav.open(parent))
-            .bounds(x + (buttonWidth + gap) * 4, y, buttonWidth, 20).build());
+            .bounds(screenX + (screenWidth + gap) * 4, y, screenWidth, 20).build());
         reloadButton = addRenderableWidget(Button.builder(Component.literal("Reload page"), button -> reload())
             .bounds(width - 112, 4, 106, 20).build());
         refresh();
@@ -389,8 +392,14 @@ public final class VBVImportedModsScreen extends Screen {
             RequiredMods.Entry entry = new RequiredMods.Entry(member.id(), member.name(), member.version(),
                 member.url(), member.sha256(), member.size());
             entries.add(entry);
-            checks.add(new RequiredMods.Check(entry, RequiredMods.State.MISSING, match.heldVersion(),
-                "From the pack " + bundle.name()));
+            boolean replaces = match.state() == ModBundle.State.DIFFERENT_VERSION
+                || match.state() == ModBundle.State.DIFFERENT_FILE;
+            String detail = replaces
+                ? "Installed " + (match.heldVersion().isEmpty() ? "version" : match.heldVersion())
+                    + " will be replaced by " + member.version() + " from " + downloadHost(member.url()) + "."
+                : "Not installed; downloaded from " + downloadHost(member.url()) + ".";
+            checks.add(new RequiredMods.Check(entry,
+                replaces ? RequiredMods.State.OUTDATED : RequiredMods.State.MISSING, match.heldVersion(), detail));
         }
         if (entries.isEmpty() && manual.isEmpty()) {
             setNotice("Everything in this pack is already installed.", ModView.Tone.GOOD);
@@ -405,6 +414,15 @@ public final class VBVImportedModsScreen extends Screen {
         RequiredMods.Result required = new RequiredMods.Result(entries, message, List.of());
         VBVNav.open(new VBVRequiredModsScreen(this, required, checks, "This pack needs mods",
             "Only install files from people you trust. The pack chose these files."));
+    }
+
+    /** The host part of a download URL, for showing where a pack would fetch from. */
+    private static String downloadHost(String url) {
+        if (url == null || !url.startsWith("https://")) return "an unknown host";
+        String rest = url.substring("https://".length());
+        int slash = rest.indexOf('/');
+        String host = slash < 0 ? rest : rest.substring(0, slash);
+        return host.isEmpty() ? "an unknown host" : host;
     }
 
     private void openServers() {

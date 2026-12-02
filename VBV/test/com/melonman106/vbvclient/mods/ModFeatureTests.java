@@ -494,8 +494,20 @@ final class ModFeatureTests {
         List<ModBundle.Match> matches = ModBundle.match(bundle, held, Map.of("ruby", "1.0.0"));
         check(matches.get(0).state() == ModBundle.State.PRESENT, "an identical file is present");
         check(matches.get(1).state() == ModBundle.State.MISSING, "an absent mod is missing");
-        check(ModBundle.match(bundle, Map.of("ruby", hashB)).get(0).state() == ModBundle.State.DIFFERENT_FILE,
+        check(ModBundle.match(bundle, Map.of("ruby", hashB), Map.of()).get(0).state() == ModBundle.State.DIFFERENT_FILE,
             "a different file with the same id is noticed");
+        check(!ModBundle.create("Bad", "", List.of(
+                new ModBundle.Member("a".repeat(70), "Long", "1.0.0", hashA, 10L, ""))).ok(),
+            "an overlong id is refused instead of truncated");
+        check(!ModBundle.create("Bad", "", List.of(
+                new ModBundle.Member("ruby", "R", "1".repeat(41), hashA, 10L, ""))).ok(),
+            "an overlong version is refused");
+        check(!ModBundle.create("Bad", "", List.of(
+                new ModBundle.Member("ruby", "R", "1.0.0", "a".repeat(65), 10L, ""))).ok(),
+            "a 65-character hash is refused, not cut down to 64");
+        check(!ModBundle.create("Bad", "", List.of(
+                new ModBundle.Member("ruby", "R", "1.0.0", hashA, 10L, "https://example.com/" + "a".repeat(400)))).ok(),
+            "an overlong URL is refused, not cut down");
         check(ModBundle.match(bundle, Map.of("ruby", hashB), Map.of("ruby", "0.9.0")).get(0).state()
                 == ModBundle.State.DIFFERENT_VERSION,
             "an older installed version is named as a version difference");
@@ -512,7 +524,7 @@ final class ModFeatureTests {
 
         List<ModBundle.Member> many = new ArrayList<>();
         for (int i = 0; i < 60; i++) {
-            many.add(new ModBundle.Member("mod" + i, "A name long enough to make the link too big for a chat message " + i,
+            many.add(new ModBundle.Member("mod" + i, "A pack member with a name long enough to share " + i,
                 "1.0.0", hashA, 10L, ""));
         }
         ModBundle.Bundle huge = ModBundle.create("Huge", "", many);

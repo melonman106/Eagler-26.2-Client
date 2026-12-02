@@ -132,23 +132,24 @@ public final class ModBundle {
                 continue;
             }
             JsonObject object = element.getAsJsonObject();
-            String id = text(object.get("id"), 64).toLowerCase(Locale.ROOT);
-            if (!ModManifest.ID.matcher(id).matches()) {
-                problems.add(where + ": \"" + id + "\" is not a valid mod id.");
+            String rawId = raw(object.get("id"));
+            String id = rawId.toLowerCase(Locale.ROOT);
+            if (rawId.isEmpty() || rawId.length() > 64 || !ModManifest.ID.matcher(id).matches()) {
+                problems.add(where + ": \"" + rawId + "\" is not a valid mod id (2-64 characters, starting with a letter).");
                 continue;
             }
             if (!seen.add(id)) {
                 problems.add(where + ": the id \"" + id + "\" appears twice.");
                 continue;
             }
-            String version = text(object.get("version"), 40);
-            if (version.isEmpty()) {
-                problems.add(where + " (" + id + "): \"version\" is required.");
+            String version = raw(object.get("version"));
+            if (version.isEmpty() || version.length() > 40) {
+                problems.add(where + " (" + id + "): \"version\" is required and must be at most 40 characters.");
                 continue;
             }
-            String hash = text(object.get("sha256"), 64).toLowerCase(Locale.ROOT);
+            String hash = raw(object.get("sha256")).toLowerCase(Locale.ROOT);
             if (!SHA256.matcher(hash).matches()) {
-                problems.add(where + " (" + id + "): \"sha256\" must be 64 hex characters.");
+                problems.add(where + " (" + id + "): \"sha256\" must be exactly 64 hex characters.");
                 continue;
             }
             long size = number(object.get("size"));
@@ -156,12 +157,16 @@ public final class ModBundle {
                 problems.add(where + " (" + id + "): \"size\" must be between 1 and " + MAX_SIZE + " bytes.");
                 continue;
             }
-            String url = text(object.get("url"), 400);
-            if (!url.isEmpty() && !safeUrl(url)) {
-                problems.add(where + " (" + id + "): \"url\" must be an https:// address without spaces.");
+            String url = raw(object.get("url"));
+            if (url.length() > 400 || (!url.isEmpty() && !safeUrl(url))) {
+                problems.add(where + " (" + id + "): \"url\" must be an https:// address of at most 400 characters, without spaces.");
                 continue;
             }
-            String display = text(object.get("name"), 64);
+            String display = raw(object.get("name"));
+            if (display.length() > 64) {
+                problems.add(where + " (" + id + "): \"name\" must be at most 64 characters.");
+                continue;
+            }
             if (display.isEmpty()) display = id;
             total += size;
             members.add(new Member(id, display, version, hash, size, url));
@@ -221,6 +226,8 @@ public final class ModBundle {
 
     /** The pack as a link, or null when it would be longer than {@link #MAX_LINK}. */
     public static String link(Bundle bundle) {
+        // Never hand out a link the client would refuse to read back.
+        if (bundle == null || !bundle.ok()) return null;
         String encoded = encode(("" + toJson(bundle)).getBytes(StandardCharsets.UTF_8));
         if (encoded == null || PREFIX.length() + encoded.length() > MAX_LINK) return null;
         return PREFIX + encoded;
@@ -241,26 +248,9 @@ public final class ModBundle {
     /**
      * Compares a pack with what is installed.
      *
-     * @param heldHashes installed mod id to the SHA-256 of its zip, lower case
+     * @param heldHashes   installed mod id to the SHA-256 of its zip, lower case
+     * @param heldVersions installed mod id to its version, used to tell an old version from a different file
      */
-    public static List<Match> match(Bundle bundle, Map<String, String> heldHashes) {
-        List<Match> out = new ArrayList<>();
-        if (bundle == null) return out;
-        for (Member member : bundle.members()) {
-            String held = heldHashes == null ? null : heldHashes.get(member.id());
-            if (held == null) {
-                out.add(new Match(member, State.MISSING, ""));
-            } else if (held.equalsIgnoreCase(member.sha256())) {
-                out.add(new Match(member, State.PRESENT, member.version()));
-            } else {
-                // Only the hash is known here, not a version; the caller can fill the version in if it has one.
-                out.add(new Match(member, State.DIFFERENT_FILE, ""));
-            }
-        }
-        return out;
-    }
-
-    /** Comparisons that know the installed versions as well as the hashes. */
     public static List<Match> match(Bundle bundle, Map<String, String> heldHashes, Map<String, String> heldVersions) {
         List<Match> out = new ArrayList<>();
         if (bundle == null) return out;
@@ -368,6 +358,11 @@ public final class ModBundle {
         int slash = rest.indexOf('/');
         String host = slash < 0 ? rest : rest.substring(0, slash);
         return !host.isEmpty() && host.indexOf('@') < 0;
+    }
+
+    /** A field exactly as written, trimmed but never shortened: truncating a hash or an id would change its meaning. */
+    private static String raw(JsonElement element) {
+        return element == null || element.isJsonNull() || !element.isJsonPrimitive() ? "" : element.getAsString().trim();
     }
 
     private static String text(JsonElement element, int max) {
