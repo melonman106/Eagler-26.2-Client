@@ -147,6 +147,7 @@ public final class VBVConfigStore {
         VBVCem.setAnimationsEnabled(bool("cem.animations", true));
         VBVCem.setAnimationRange(integer("cem.animRange", 48, 0, 512));
         VBVCtm.setEnabled(bool("ctm.enabled", true));
+        VBVPolytone.setEnabled(bool("polytone.enabled", true));
         VBVPanoramaOverlay.selectById(read("panorama.selected", VBVPanoramaOverlay.DEFAULT_ID));
         // A still backdrop costs one blit; a moving one costs a decode and an upload on every frame.
         // Low-end machines start still and can turn Motion back on in Extras > Panoramas.
@@ -196,6 +197,7 @@ public final class VBVConfigStore {
             VBVCem.setEnabled(false);
             VBVCem.setAnimationsEnabled(false);
             VBVCtm.setEnabled(false);
+            VBVPolytone.setEnabled(false);
             VBVLod.setLevel(VBVLod.OFF);
             VBVWorldMap.setTerrainCaptureEnabled(false);
             VBVPanoramaOverlay.setMotion(false);
@@ -324,6 +326,7 @@ public final class VBVConfigStore {
         write("cem.animations", VBVCem.isAnimationsEnabled());
         write("cem.animRange", VBVCem.animationRange());
         write("ctm.enabled", VBVCtm.isEnabled());
+        write("polytone.enabled", VBVPolytone.isEnabled());
         write("chatHeads.enabled", VBVChatHeads.enabled);
         write("panorama.selected", VBVPanoramaOverlay.selectedId());
         write("panorama.motion", VBVPanoramaOverlay.isMotion());

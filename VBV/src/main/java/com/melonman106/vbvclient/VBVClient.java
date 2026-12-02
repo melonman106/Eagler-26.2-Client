@@ -73,6 +73,14 @@ public final class VBVClient {
         // ModsPack/. This entry only lists it in the Mods screen (there is nothing to configure here).
         reg("3d-skin-layers-pack", "3D Skin Layers", "1.5.3", "AlphaLeoli",
             "AlphaLeoli's 3D Skin Layers resource pack, bundled in ModsPack: gives every drawn pixel of the jacket, sleeves, pants and hat its own 3D cube through the pack's custom entity models.", "vbvclient:textures/mods/3d-skin-layers.png");
+        // OptiFine and Polytone are not separate mods here: the client reads their pack formats
+        // itself. The entries only say what is supported, so the list matches what is installed.
+        reg("vbv-optifine", "OptiFine", "compatibility", "sp614x (format), VBV (implementation)",
+            "Built-in compatibility for OptiFine-format resource packs: custom entity models (.jem/.jpm), connected textures and custom sky layers. This is not the OptiFine mod; shaders, emissive textures, random entity variants and CIT are not supported.",
+            "vbvclient:textures/mods/optifine.png");
+        reg("vbv-polytone", "Polytone", "port", "MehVahdJukaar (format), VBV (port)",
+            "Resource-pack colours from Polytone's format: block colormaps, the four biome colour functions, map.* palette overrides and per-block map colours. Lightmaps, custom sky, sounds, particles, GUI edits and biome variant textures are not ported.",
+            "vbvclient:textures/mods/polytone.png");
         registerFabricCallbacks();
         VBVGeneratedPackMods.register();
     }

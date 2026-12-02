@@ -74,6 +74,11 @@ jobs:
         shell: bash
         run: bash VBV/test/run-shaderpack-core-tests.sh
 
+      # Core only: the game glue is compiled by the pinned Eagler build, not by this job.
+      - name: Run the Polytone colour checks
+        shell: bash
+        run: bash VBV/test/run-polytone-core-tests.sh
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

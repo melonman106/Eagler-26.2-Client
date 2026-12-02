@@ -133,6 +133,7 @@ public final class VBVModsScreen extends Screen {
             else if ("vbv-first-person-animations".equals(selected.id())) VBVNav.open(new VBVFirstPersonAnimationsConfigScreen(this));
             else if ("custom-crosshair".equals(selected.id())) VBVNav.open(new VBVCrosshairScreen(this));
             else if ("vbv-screenshot-manager".equals(selected.id())) VBVNav.open(new VBVScreenshotsScreen(this));
+            else if ("vbv-polytone".equals(selected.id())) VBVNav.open(new VBVPolytoneScreen(this));
             else if (java.util.Arrays.asList("gamma-utils", "zoomify", "betterf3", "mouse-tweaks", "jade", "custom-crosshair", "shulkerboxtooltip", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads").contains(selected.id()))
                 VBVNav.open(new VBVFeatureConfigScreen(this, selected.id(), selected.name()));
         }).bounds(width - 26, RIGHT_PANE_Y, 20, 20)
@@ -243,6 +244,7 @@ public final class VBVModsScreen extends Screen {
             || "ukus-armor-hud".equals(id)
             || "vbv-first-person-animations".equals(id)
             || "vbv-screenshot-manager".equals(id)
+            || "vbv-polytone".equals(id)
             || "custom-crosshair".equals(id)
             || java.util.Arrays.asList("gamma-utils", "zoomify", "betterf3", "mouse-tweaks", "jade", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads").contains(id);
     }

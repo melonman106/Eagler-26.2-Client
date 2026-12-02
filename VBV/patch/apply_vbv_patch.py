@@ -42,6 +42,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_chat_heads_skin_layers.py",
     "patch_custom_sky_hooks.py",
     "patch_ctm_hooks.py",
+    "patch_polytone_hooks.py",
     "patch_boot_hooks.py",
     "patch_loading_theme.py",
     "patch_perf_hooks.py",
@@ -90,6 +91,7 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(chat_skin_layers)",
     "subprocess.run([sys.executable, str(custom_sky_hooks)",
     "subprocess.run([sys.executable, str(ctm_hooks)",
+    "subprocess.run([sys.executable, str(polytone_hooks)",
     "subprocess.run([sys.executable, str(loading_theme)",
     "subprocess.run([sys.executable, str(boot_hooks)",
     "subprocess.run([sys.executable, str(screenshot_storage)",
@@ -526,6 +528,13 @@ if custom_sky_hooks.is_file():
 ctm_hooks = PATCH_DIR / "patch_ctm_hooks.py"
 if ctm_hooks.is_file():
     subprocess.run([sys.executable, str(ctm_hooks), *sys.argv[1:]], check=True)
+
+# Polytone pack colours: block colormaps replace a face's tint, colors.json biome_colors replace the four
+# biome colour functions, and map.* / map_color feed the world map. Inert with no Polytone files in a
+# pack, or when Polytone is switched off in the Mods screen.
+polytone_hooks = PATCH_DIR / "patch_polytone_hooks.py"
+if polytone_hooks.is_file():
+    subprocess.run([sys.executable, str(polytone_hooks), *sys.argv[1:]], check=True)
 
 # Boot pages: the launch countdown and the early-load splash that prints "Unpacking assets..." are
 # rebuilt in the same dark VBV style as the in-game loading screen. Markup and CSS only.

@@ -34,9 +34,9 @@ The client includes custom compatibility support for OptiFine-style Custom Entit
 - `is_swinging_right_arm` / `is_swinging_left_arm` follow EMF's meaning (swinging **or** using an item with that arm), which Fresh Animations needs to pose a blocking shield arm and item-use arms.
 - Toggling custom models rebuilds the resource pack; press **F3+T** to apply.
 
-What is still not supported: first-person hand animations from OptiFine-style packs (Punchy packs are handled separately, below), `.properties` variant rules (random entities), emissive `_e` textures, CIT, colormaps and the other non-model OptiFine features. `nbt()` only answers the paths packs are known to use.
+What is still not supported: first-person hand animations from OptiFine-style packs (Punchy packs are handled separately, below), `.properties` variant rules (random entities), emissive `_e` textures, CIT and most other non-model OptiFine features. Some colormap colouring is available through the Polytone port below, which reads Polytone's pack format rather than OptiFine's root `color.properties`. `nbt()` only answers the paths packs are known to use.
 
-Note: This is a custom Eaglercraft implementation, not the original OptiFine mod. Compatibility depends on the entity model formats and features supported by the implementation.
+Note: This is a custom Eaglercraft implementation, not the original OptiFine mod. Compatibility depends on the entity model formats and features supported by the implementation. The Mods screen lists it as **OptiFine** so the pack-format support is visible beside the other client mods; it is not a separate download.
 
 ### Connected textures
 Resource packs can replace full block faces with OptiFine / MCPatcher **Connected Textures**. A pack puts `assets/minecraft/optifine/ctm/<folder>/<name>.properties` (older packs use `mcpatcher/ctm/`) next to the 47 tile PNGs it lists; the properties choose the blocks or sprites, the tiles, the faces and how neighbours connect.
@@ -50,6 +50,15 @@ Resource packs can replace the sky with OptiFine / MCPatcher **Custom Sky** laye
 - Read: `source` (`~/`, `./`, `namespace:` and bare paths), `blend` (all nine modes), `startFadeIn` / `endFadeIn` / `startFadeOut` / `endFadeOut`, `rotate`, `speed`, `axis`, `days` / `daysLoop`, `weather`, and MCPatcher's `fade=false`.
 - Not read yet: `biomes`, `heights`, `transition`, custom `sun.properties` / `moon_phases.properties`, animated sky textures (only the first frame is used), and the Nether (which has no vanilla sky pass to replace).
 - The properties parser is covered by plain-JVM tests (`VBV/test/run-sky-core-tests.sh`); the skybox itself has not been checked against a pack in-game yet, so report anything that looks rotated or mirrored together with the pack name.
+
+### Polytone pack colours (partial port)
+Resource packs can recolour block models, the four biome colour functions and the map through [Polytone](https://modrinth.com/mod/polytone)'s pack format. The client reads the files itself and applies the colour parts; it is not the Fabric mod.
+- **Block colormaps**: `assets/<namespace>/polytone/block_modifiers/<block>.json` with a `colormap` (a reference, an inline sampler, a single colour, or a compound keyed by tint index), or just `<block>.png` beside no JSON. Faces whose model has a `tintindex` take the sampled colour, including tint indexes the block has no vanilla tint source for.
+- **Biome colours**: `colors.json` / `color.properties` under `assets/<namespace>/polytone/`; `biome_colors` can replace the grass, foliage, dry foliage and water functions with a colour or a colormap reference. Water's own surface colour follows a colormap only when its sampler does not need a position.
+- **Map colours**: `map.*` palette entries and a block modifier's `map_color` are applied by the client's world map and minimap.
+- **Samplers** support numbers, arithmetic, `sin cos tan abs floor ceil round sqrt pow min max clamp lerp`, `o.x` / `o.y` / `o.z`, `o.temperature` / `o.downfall`, `o.blockStateValue('age')` and the bare `temperature`, `downfall`, `zero`, `one` and `y_level` samplers. Random and noise functions, `biome_id`, `color_modifier` and non-`original` fallbacks are rejected with a note instead of guessed.
+- **Not ported**: lightmaps, custom sky, biome variant textures, sounds, particles, GUI edits, item modifiers, block sounds and spawn egg colours. Target tags and nested modifier folders are not read. **Mods > Polytone** has the switch and a report of what loaded and what was skipped; press **F3+T** after changing packs.
+- The parser and sampler maths are covered by `VBV/test/run-polytone-core-tests.sh` (149 checks); the game hooks were checked against the pinned Eagler source but the feature has not been run in a game yet. See [`docs/polytone.md`](docs/polytone.md) for the formats and the full limit list.
 
 ### Punchy resource packs
 The client can play the first-person hand animations of **Punchy** resource packs such as HyperPunchy. Switch it on under **Options > Modded Settings > Hand Position...**; while it is on and a pack is loaded it replaces the client's own hand animations.

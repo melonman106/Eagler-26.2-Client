@@ -16,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.MapColor;
 
 /**
  * Lightweight client-side explored-chunk map.
@@ -235,7 +236,10 @@ public final class VBVWorldMap {
                 }
                 BlockPos sample = new BlockPos(x, y, z);
                 BlockState state = minecraft.level.getBlockState(sample);
-                int color = state.getMapColor(minecraft.level, sample).col;
+                // Polytone's map_color / map.* overrides are applied here, so the world map and
+                // minimap follow a pack's palette as well.
+                MapColor mapColor = state.getMapColor(minecraft.level, sample);
+                int color = VBVPolytone.mapColor(state.getBlock(), mapColor.id, mapColor.col);
                 if (color == 0) color = 0x303030;
                 int shade = Math.max(0x70, Math.min(0xFF, 188 + (y - 64) / 2));
                 int r = ((color >> 16) & 255) * shade / 255;

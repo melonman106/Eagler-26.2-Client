@@ -31,6 +31,7 @@ public final class VBVModToggles {
             case "vbv-inventory-sorter":
             case "chatheads":
             case "vbv-first-person-animations":
+            case "vbv-polytone":
                 return true;
             default:
                 return false;
@@ -58,6 +59,7 @@ public final class VBVModToggles {
             case "vbv-inventory-sorter": return VBVInventorySorter.enabled;
             case "chatheads": return VBVChatHeads.enabled;
             case "vbv-first-person-animations": return VBVFirstPersonAnimations.isEnabled();
+            case "vbv-polytone": return VBVPolytone.isEnabled();
             default: return true;
         }
     }
@@ -85,6 +87,7 @@ public final class VBVModToggles {
             case "vbv-inventory-sorter": VBVInventorySorter.enabled = enabled; break;
             case "chatheads": VBVChatHeads.enabled = enabled; break;
             case "vbv-first-person-animations": VBVFirstPersonAnimations.setEnabled(enabled); break;
+            case "vbv-polytone": VBVPolytone.setEnabled(enabled); break;
             default: return;
         }
         // The screen can be closed without going through a config page, so write the choice now.
