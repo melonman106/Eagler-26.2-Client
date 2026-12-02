@@ -1,0 +1,97 @@
+package com.melonman106.vbvclient;
+
+/**
+ * Turns a mod in the Mods screen on or off.
+ *
+ * <p>It flips the same switch the mod's own config page uses, so the two can never disagree: turning
+ * Armor HUD off here leaves its config page showing Off, and turning it back on there is seen here.
+ * A mod with nothing to switch off (the client entry itself, the bundled pack and the screenshot
+ * manager, which only adds a screen) reports {@link #canToggle(String)} false, so the button is
+ * hidden for it rather than pretending to do something.</p>
+ */
+public final class VBVModToggles {
+    private VBVModToggles() {}
+
+    /** True when this mod has a runtime switch, so the Mods screen should offer it. */
+    public static boolean canToggle(String id) {
+        if (id == null) return false;
+        switch (id) {
+            case "ukus-armor-hud":
+            case "simple-hud-enhanced":
+            case "mouse-tweaks":
+            case "appleskin":
+            case "gamma-utils":
+            case "zoomify":
+            case "betterf3":
+            case "vbv-minimap":
+            case "jade":
+            case "shulkerboxtooltip":
+            case "custom-crosshair":
+            case "vbv-potion-hud":
+            case "vbv-inventory-sorter":
+            case "chatheads":
+            case "vbv-first-person-animations":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /** Whether the mod is on now. Unknown or always-on mods read as on. */
+    public static boolean isEnabled(String id) {
+        if (id == null) return true;
+        switch (id) {
+            case "ukus-armor-hud": return VBVArmorHudConfig.enabled;
+            case "simple-hud-enhanced": return VBVSimpleHudConfig.enabled;
+            // Mouse Tweaks is on when any of its three helpers is on, since that is when it changes anything.
+            case "mouse-tweaks": return VBVMouseTweaks.isWheelTweakEnabled()
+                || VBVMouseTweaks.isQuickMoveEnabled() || VBVMouseTweaks.isDragEvenlyEnabled();
+            case "appleskin": return VBVAppleSkin.isEnabled();
+            case "gamma-utils": return VBVExtraFeatures.isGammaFeatureEnabled();
+            case "zoomify": return VBVExtraFeatures.isZoomEnabled();
+            case "betterf3": return VBVExtraFeatures.isBetterF3Enabled();
+            case "vbv-minimap": return VBVMiniMap.enabled;
+            case "jade": return VBVJadeHud.enabled;
+            case "shulkerboxtooltip": return VBVShulkerViewer.enabled;
+            case "custom-crosshair": return VBVCrosshairConfig.enabled;
+            case "vbv-potion-hud": return VBVPotionHud.enabled;
+            case "vbv-inventory-sorter": return VBVInventorySorter.enabled;
+            case "chatheads": return VBVChatHeads.enabled;
+            case "vbv-first-person-animations": return VBVFirstPersonAnimations.isEnabled();
+            default: return true;
+        }
+    }
+
+    /** Switches the mod on or off, turns its feature off at once and saves the choice. */
+    public static void setEnabled(String id, boolean enabled) {
+        if (!canToggle(id)) return;
+        switch (id) {
+            case "ukus-armor-hud": VBVArmorHudConfig.enabled = enabled; break;
+            case "simple-hud-enhanced": VBVSimpleHudConfig.enabled = enabled; break;
+            case "mouse-tweaks":
+                VBVMouseTweaks.setWheelTweakEnabled(enabled);
+                VBVMouseTweaks.setQuickMoveEnabled(enabled);
+                VBVMouseTweaks.setDragEvenlyEnabled(enabled);
+                break;
+            case "appleskin": VBVAppleSkin.setEnabled(enabled); break;
+            case "gamma-utils": VBVExtraFeatures.setGammaFeatureEnabled(enabled); break;
+            case "zoomify": VBVExtraFeatures.setZoomEnabled(enabled); break;
+            case "betterf3": VBVExtraFeatures.setBetterF3Enabled(enabled); break;
+            case "vbv-minimap": VBVMiniMap.enabled = enabled; break;
+            case "jade": VBVJadeHud.enabled = enabled; break;
+            case "shulkerboxtooltip": VBVShulkerViewer.enabled = enabled; break;
+            case "custom-crosshair": VBVCrosshairConfig.enabled = enabled; break;
+            case "vbv-potion-hud": VBVPotionHud.enabled = enabled; break;
+            case "vbv-inventory-sorter": VBVInventorySorter.enabled = enabled; break;
+            case "chatheads": VBVChatHeads.enabled = enabled; break;
+            case "vbv-first-person-animations": VBVFirstPersonAnimations.setEnabled(enabled); break;
+            default: return;
+        }
+        // The screen can be closed without going through a config page, so write the choice now.
+        try {
+            VBVConfigStore.saveAll();
+        } catch (Throwable ignored) {
+            // A blocked browser store only means the choice lasts until the page is closed.
+        }
+    }
+}

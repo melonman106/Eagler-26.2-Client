@@ -27,6 +27,7 @@ public final class VBVAppleSkin {
 
     private VBVAppleSkin() {}
     public static boolean isEnabled() { return enabled; }
+    public static void setEnabled(boolean value) { enabled = value; }
     public static void toggleEnabled() { enabled = !enabled; }
     public static boolean isFoodPreview() { return foodPreview; }
     public static void setFoodPreview(boolean value) { foodPreview = value; }

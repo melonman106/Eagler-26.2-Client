@@ -31,6 +31,14 @@ public final class VBVEntityCulling {
     private static final double NEAR_DISTANCE_SQR = NEAR_DISTANCE * NEAR_DISTANCE;
     /** Beyond this the ray walk would be long; just draw it. */
     private static final double FAR_DISTANCE_SQR = 96.0 * 96.0;
+    /**
+     * The view-cone test runs at any distance, because it is only three multiplies. It uses the widest
+     * half-angle any screen can show (about 82 degrees, which covers a 32:9 window at maximum FOV) plus
+     * the object's own radius, so it can only remove something that cannot be on screen.
+     */
+    private static final double CONE_LIMIT = 0.14;
+    /** Close objects are left alone: at arm's length the cone is not worth the doubt. */
+    private static final double CONE_NEAR_SQR = 16.0 * 16.0;
     /** Very large entities (dragon, big modded mobs) are never culled. */
     private static final double MAX_CULLED_SIZE = 6.0;
     /** Sample points sit this far outside the box so a sliver of visible edge keeps it alive. */
@@ -54,11 +62,13 @@ public final class VBVEntityCulling {
     private static int frame;
     private static int stepsLeft;
     /**
-     * Camera forward on the ground plane, refreshed once per frame. Anything entirely behind it
-     * cannot be on screen at all, whatever the blocks between say, so it is culled before the ray
-     * walk. This catches the near range the block test skips and costs two multiplies.
+     * Camera forward, refreshed once per frame. Anything outside the view cone cannot be on screen at
+     * all, whatever the blocks between say, so it is culled before the ray walk. This catches the near
+     * range the block test skips and, unlike a plain "behind" test, also everything far above or below
+     * the crosshair while looking level, which is most of a crowded farm or village.
      */
     private static double viewX;
+    private static double viewY;
     private static double viewZ;
     private static boolean viewValid;
 
@@ -123,9 +133,10 @@ public final class VBVEntityCulling {
             Minecraft mc = Minecraft.getInstance();
             if (mc != null && mc.player != null) {
                 net.minecraft.world.phys.Vec3 look = mc.player.getViewVector(1.0F);
-                double length = Math.sqrt(look.x * look.x + look.z * look.z);
+                double length = Math.sqrt(look.x * look.x + look.y * look.y + look.z * look.z);
                 if (length > 0.1) {
                     viewX = look.x / length;
+                    viewY = look.y / length;
                     viewZ = look.z / length;
                     viewValid = true;
                 }
@@ -165,7 +176,7 @@ public final class VBVEntityCulling {
             if (distanceSqr < NEAR_DISTANCE_SQR || distanceSqr > FAR_DISTANCE_SQR) {
                 return true;
             }
-            if (behind(camX, camZ, cx, cz, box)) {
+            if (outsideView(camX, camY, camZ, cx, cy, cz, box)) {
                 entitiesCulled++;
                 return false;
             }
@@ -207,14 +218,15 @@ public final class VBVEntityCulling {
                 return true;
             }
             BlockPos pos = blockEntity.getBlockPos();
+            AABB box = new AABB(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0);
+            // The cone test is free and works at any distance, so it runs before the distance gate.
+            if (outsideView(camX, camY, camZ, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, box)) {
+                blockEntitiesCulled++;
+                return false;
+            }
             double distanceSqr = distanceSqr(camX, camY, camZ, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
             if (distanceSqr < NEAR_DISTANCE_SQR || distanceSqr > FAR_DISTANCE_SQR) {
                 return true;
-            }
-            AABB box = new AABB(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0);
-            if (behind(camX, camZ, pos.getX() + 0.5, pos.getZ() + 0.5, box)) {
-                blockEntitiesCulled++;
-                return false;
             }
             long key = pos.asLong();
             Cached cached = BLOCK_ENTITIES.get(key);
@@ -331,19 +343,27 @@ public final class VBVEntityCulling {
     }
 
     /**
-     * True when the whole box is behind the camera's ground-plane direction. The box radius is its
-     * own half diagonal, so a box that is only partly behind the camera is kept: like the block
-     * test, this only ever removes something that cannot be on screen.
+     * True when the whole box is outside the camera's view cone. The box's own radius is added to the
+     * cone, so a box that is only partly inside is kept: like the block test, this only ever removes
+     * something that cannot be on screen.
      */
-    private static boolean behind(double camX, double camZ, double cx, double cz, AABB box) {
+    private static boolean outsideView(double camX, double camY, double camZ,
+                                       double cx, double cy, double cz, AABB box) {
         if (!viewValid) {
             return false;
         }
         double dx = cx - camX;
+        double dy = cy - camY;
         double dz = cz - camZ;
+        double distanceSqr = dx * dx + dy * dy + dz * dz;
+        if (distanceSqr < CONE_NEAR_SQR) {
+            return false;
+        }
+        double distance = Math.sqrt(distanceSqr);
         double half = 0.5 * Math.sqrt(
             box.getXsize() * box.getXsize() + box.getYsize() * box.getYsize() + box.getZsize() * box.getZsize());
-        return dx * viewX + dz * viewZ < -half - MARGIN;
+        double along = dx * viewX + dy * viewY + dz * viewZ;
+        return along / distance + (half + MARGIN) / distance < CONE_LIMIT;
     }
 
     private static double distanceSqr(double ax, double ay, double az, double bx, double by, double bz) {

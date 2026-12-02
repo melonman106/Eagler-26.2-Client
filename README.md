@@ -113,6 +113,8 @@ The client uses Java source injection to integrate the modifications directly in
 
 Additional resource-pack-based client modifications are imported from the `ModsPack/` directory. The bundled 3D Skin Layers pack is listed in the Mods screen without a config screen; its player models are read through the custom entity model pipeline.
 
+Every listed mod that has a runtime feature can be turned off and back on from the Mods screen: the square button with the crossed-out icon sits beside the square Config button, and while a mod is off its Config page stays visible but cannot be opened. The switch is the same one the mod's own config page uses, so the two always agree, and the choice is saved like any other setting.
+
 These features are registered through the native `VBVClient` system and displayed through the VBV Mods interface.
 
 **Important:** These are native implementations and ports, not arbitrary Fabric mod JARs running inside the browser.
@@ -419,6 +421,16 @@ counts, and the heap state. **Copy** puts the same text on the clipboard.
   backdrop and the FPS meter on. Every value is an
   ordinary setting that can be raised again afterwards; nothing here is permanent. The older
   **Performance Preset** name still applies the same profile.
+- **20 Chunk Mode** (Modded Settings) is the profile for a long view in a tab with a small heap
+  (Chromium gives this page about 2 GB). It applies the engine's web `FAST` graphics preset for the
+  fill-rate options, then sets the render distance back to **20**, so the view gets longer, never
+  shorter: clouds, particles, ambient occlusion, entity shadows, biome blend and the vignette are the
+  cheap-wins, and the optional client extras that double the work are trimmed on top. Far-terrain
+  LOD, connected textures, long-range custom-model animation, the minimap and explored-map sampling
+  are off, its LOD cache is dropped, entity culling and the heap watchdog stay on, and Auto Quality
+  is switched off so the 20 chunks are not quietly walked back down. Sky, textures, HUDs and the
+  simulation distance are not touched; the FPS meter is off until you switch it back on. Every value
+  is an ordinary setting, so anything can be raised again afterwards.
 - **Memory** figures come from the browser (`performance.memory`) when it exposes them, because
   `Runtime.maxMemory()` is constant-folded to a meaningless donor value inside TeaVM. Chrome gives
   this tab about 2 GB of heap on an 8 GB machine, the embedded asset pack lives in that same heap, and
@@ -434,8 +446,11 @@ always starts two chunks inside the real render distance, so the far terrain sta
 distance you pick - including 30. The mesh has a quad budget that follows the frame rate: below
 about 45 FPS it drops to 70k quads (and below 30 FPS to 40k) and stops rebuilding until the camera
 has moved 96 blocks, so the far terrain costs least when the machine can least afford it.
-- **Entity Culling** also drops anything that is entirely behind the camera, before the block ray
-walk, which catches the near range the block test skips.
+- **Entity Culling** also drops anything outside the camera's view cone, before the block ray walk:
+  this covers the near range the block test skips, and everything far above, below or behind the
+  crosshair. The cone uses the widest half-angle a screen can show (about 82°, enough for a 32:9
+  window at maximum FOV) plus the object's own radius, so it never removes something on screen; the
+  ray-walk distance limit stays at 96 blocks because a longer walk would cost more than it saves.
 - **Custom models** refresh far rigs every second or third frame and put the last pose back on the
 frames in between, so distant animated mobs cost less without snapping to the vanilla pose.
 - **FPS meter** adds the chunk build / upload / terrain draw phases, the LOD mesh size and rebuild

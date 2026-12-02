@@ -68,13 +68,13 @@ for a,b in (("ShulkerBoxTooltips.jpeg","shulkerboxtooltip.png"),("Viabackportvis
   if check.read(8)!=PNG_SIGNATURE:raise RuntimeError(f"Mod icon {b} is not a valid PNG")
 # The Config button's knob icons are copied byte for byte: the button samples them at their own
 # pixel size, so cropping or rescaling the uploaded pixel art here would only blur it.
-for icon_name,installed_name in (("mod_configuration.png","mod-configuration.png"),("mod_configuration_hover.png","mod-configuration-hover.png")):
+for icon_name,installed_name in (("mod_configuration.png","mod-configuration.png"),("mod_configuration_hover.png","mod-configuration-hover.png"),("mod_disabled.png","mod-disabled.png")):
  src=icon_root/icon_name
  if not src.is_file():continue
  shutil.copy2(src,icon_dst/installed_name)
  with open(icon_dst/installed_name,"rb") as check:
   if check.read(8)!=PNG_SIGNATURE:raise RuntimeError(f"Mod icon {installed_name} is not a valid PNG")
-print("[VBV icons] Mod icons are normalized to real 64x64 PNG files, including JPEG uploads; the Config knob icons are copied unedited.")
+print("[VBV icons] Mod icons are normalized to real 64x64 PNG files, including JPEG uploads; the Config knob and turn-off icons are copied unedited.")
 mc_candidates=java_files_named("Minecraft.java")
 if not mc_candidates:raise RuntimeError("Minecraft.java not found")
 minecraft=next((p for p in mc_candidates if p.as_posix().endswith("/net/minecraft/client/Minecraft.java")),mc_candidates[0]);mc=minecraft.read_text(encoding="utf-8")

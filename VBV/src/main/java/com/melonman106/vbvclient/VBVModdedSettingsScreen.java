@@ -22,6 +22,7 @@ public final class VBVModdedSettingsScreen extends Screen {
     private Button cemButton;
     private Button cemAnimButton;
     private Button ctmButton;
+    private Button autoQualityButton;
     private int lodDescY;
     private int descMax = 5;
     private int headingY = 14;
@@ -123,14 +124,30 @@ public final class VBVModdedSettingsScreen extends Screen {
             if (cemButton != null) cemButton.setMessage(cemLabel());
             if (cemAnimButton != null) cemAnimButton.setMessage(cemAnimLabel());
             if (ctmButton != null) ctmButton.setMessage(ctmLabel());
+            if (autoQualityButton != null) autoQualityButton.setMessage(autoQualityLabel());
         }).bounds(right, y, half, btnH).build());
+
+        // A long view and a small heap: the profile keeps 20 chunks and drops the optional extras
+        // that cost the most, without touching sky, particles, shadows or the render distance itself.
+        y += btnH + gap;
+        addRenderableWidget(Button.builder(longViewLabel(), button -> {
+            VBVPerf.applyLongViewMode();
+            button.setMessage(longViewLabel());
+            if (meterButton != null) meterButton.setMessage(meterLabel());
+            if (lodButton != null) lodButton.setMessage(lodLabel());
+            if (cemButton != null) cemButton.setMessage(cemLabel());
+            if (cemAnimButton != null) cemAnimButton.setMessage(cemAnimLabel());
+            if (ctmButton != null) ctmButton.setMessage(ctmLabel());
+            if (cullingButton != null) cullingButton.setMessage(cullingLabel());
+            if (autoQualityButton != null) autoQualityButton.setMessage(autoQualityLabel());
+        }).bounds(left, y, rowW, btnH).build());
 
         // Diagnostics shows what the client actually loaded (models, layers, LOD mesh) and the
         // automatic quality governor can be switched off here without hunting through menus.
         y += btnH + gap;
         addRenderableWidget(Button.builder(Component.literal("Diagnostics..."),
             button -> VBVNav.open(new VBVDiagnosticsScreen(this))).bounds(left, y, half, btnH).build());
-        addRenderableWidget(Button.builder(autoQualityLabel(), button -> {
+        autoQualityButton = addRenderableWidget(Button.builder(autoQualityLabel(), button -> {
             VBVAdaptive.toggle();
             VBVConfigStore.saveAll();
             button.setMessage(autoQualityLabel());
@@ -155,6 +172,11 @@ public final class VBVModdedSettingsScreen extends Screen {
 
     private static Component cemAnimLabel() {
         return Component.literal("Anim: " + VBVCem.animationsLabel());
+    }
+
+    private static Component longViewLabel() {
+        return Component.literal(VBVPerf.isLongViewMode()
+            ? "20 Chunk Mode: ON (extras off, view kept)" : "20 Chunk Mode (long view, small heap)");
     }
 
     private static Component lowEndLabel() {

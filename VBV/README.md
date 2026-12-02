@@ -33,7 +33,7 @@ The intended workflow is to port one small mod feature at a time, add only the A
 
 ## Existing client features
 
-- Native mod viewer and mod details screens, available from the main menu and the in-game Escape menu.
+- Native mod viewer and mod details screens, available from the main menu and the in-game Escape menu. The Mods screen turns a mod off and on again from a square button beside Config; a turned-off mod cannot open its Config page, and the button flips the same switch the config page does.
 - `V` opens the Mods screen; `M` opens the explored-chunk world map.
 - Uku's Armor HUD, Simple HUD Enhanced, AppleSkin-style hunger information, Gamma Utils, Zoomify, and other native client features.
 - Embedded resource-pack assets are copied into Minecraft's actual `assets/<namespace>/...` resource tree.
@@ -62,7 +62,8 @@ The client project preserves normal 26.2 textures rather than replacing them wit
 - Jade, AppleSkin, BetterF3, Gamma, Mouse Tweaks, ShulkerBoxTooltip, Simple HUD, first-person animation and Armor HUD settings are persisted through the Eagler runtime storage API. Uku's Armor HUD screen layout is unchanged.
 - Server profiles can be listed, applied and deleted. Their saved render-distance setting is applied when the matching server is joined; the profile editor supports up to 128 chunks.
 - The U2 render-distance option ceiling is raised to 128. Actual server view distance and browser/GPU memory limits can still impose a lower effective distance.
-- Options > Modded Settings > **Entity Culling** skips drawing entities and block entities (chests, signs, banners...) that are fully hidden behind solid blocks. Entities closer than 10 blocks or farther than 96 blocks, beacon beams and end portals are never culled, results are cached for 6 frames, and the ray work is capped per frame. If the culler ever throws it switches itself off for the session.
+- Options > Modded Settings > **Entity Culling** skips drawing entities and block entities (chests, signs, banners...) that are fully hidden behind solid blocks, and anything outside the camera's view cone (about 82° plus the object's radius, so only what cannot be on screen). Entities closer than 10 blocks or farther than 96 blocks, beacon beams and end portals are never culled, results are cached for 6 frames, and the ray work is capped per frame. If the culler ever throws it switches itself off for the session.
+- **20 Chunk Mode** (same screen) is the long-view profile for a small heap: it applies the engine's web `FAST` graphics preset, sets the render distance to **20** (the preset never lowers it), turns far-terrain LOD, CTM, long-range custom-model animation, the minimap and explored-map sampling off, drops the LOD cache, keeps entity culling and the heap watchdog on, and switches Auto Quality off so the 20 chunks stay 20. Sky, textures and the simulation distance are left alone.
 - **FPS Meter** (same screen) draws an FPS readout with a frame-time graph and a spike log on the HUD, plus a `Models:` line (how many entities ran their animation formulas this frame, how many were beyond the range, and the milliseconds they cost); **Copy Perf Report** copies average/1%-low FPS and the worst spikes to the clipboard, so lag can be reported with numbers.
 
 ## Custom entity models (OptiFine `.jem` / `.jpm`)

@@ -26,6 +26,10 @@ public final class VBVPerf {
     private static boolean meter;
     /** Set once the aggressive low-end profile is applied; the automatic governor uses it as a latch. */
     private static boolean lowEndMode;
+    /** Chunks the long-view profile asks for. The option ceiling is raised to 128 by the build patch. */
+    public static final int LONG_VIEW_CHUNKS = 20;
+    /** Set once the 20-chunk profile is applied, so its button says so until another profile runs. */
+    private static boolean longViewMode;
 
     /** Draggable screen offset, set from the HUD Editor. */
     public static int offsetX;
@@ -124,6 +128,66 @@ public final class VBVPerf {
         return lowEndMode;
     }
 
+    public static boolean isLongViewMode() {
+        return longViewMode;
+    }
+
+    /**
+     * The 20-chunk profile: a long view kept, with the optional work that costs the most switched off.
+     *
+     * <p>It exists for a tab with a small heap (a browser gives this page about 2 GB). Twenty chunks is
+     * roughly 1700 loaded columns, so the budget goes to real terrain and nothing is spent twice: the
+     * engine's own web {@code FAST} graphics preset is applied (clouds, particles, ambient occlusion,
+     * entity shadows, biome blend and the vignette are the fill-rate costs that scale with a long
+     * view), while the render distance is then set back to 20, which the preset does not touch. The
+     * far-terrain LOD is off (it would draw a second copy of the world beyond the 20 chunks and keep
+     * its own cache), connected textures and custom-model animations are trimmed, and the minimap and
+     * explored-map sampling stop. No setting here is one-way, and the render distance is never lowered.</p>
+     *
+     * <p>Auto Quality is switched off so the 20 chunks are not quietly walked back down; the LOD cache
+     * is dropped because it is the largest cache the client owns and it refills if LOD is turned on
+     * again. The heap watchdog stays on, so a tab that is genuinely out of memory still sheds the far
+     * terrain cache instead of dying.</p>
+     */
+    public static void applyLongViewMode() {
+        longViewMode = true;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft != null && minecraft.options != null) {
+            try {
+                // The web FAST preset is what the engine can draw cheaply; it covers the fill-rate
+                // options (clouds, particles, AO, entity shadows, biome blend, vignette, menu blur)
+                // and leaves the view distance to us. Set the distance after it, so nothing about
+                // this profile can shrink the 20 chunks the player asked for.
+                minecraft.options.graphicsPreset().set(net.minecraft.client.GraphicsPreset.FAST);
+                minecraft.options.renderDistance().set(LONG_VIEW_CHUNKS);
+                minecraft.options.save();
+            } catch (Throwable ignored) {
+                // An option write that fails must not stop the rest of the profile.
+            }
+        }
+        // One copy of the world only: the far-terrain mesh beyond the real chunks is extra quads and
+        // a second terrain cache, which is exactly what a 20-chunk view cannot afford in a 2 GB tab.
+        VBVLod.setLevel(VBVLod.OFF);
+        VBVLodCache.clear();
+        // Both are spent while chunk meshes are built; neither changes the view.
+        VBVCtm.setEnabled(false);
+        VBVCem.setAnimationRange(32);
+        // The minimap and the explored-map sampler both cost per-frame/per-chunk work.
+        VBVMiniMap.enabled = false;
+        VBVWorldMap.setTerrainCaptureEnabled(false);
+        VBVEntityCulling.setEnabled(true);
+        VBVMemory.setEnabled(true);
+        // Keep the 20 chunks: the governor would trade distance for frame rate.
+        VBVAdaptive.setEnabled(false);
+        // The meter's graph is a HUD cost the player can turn back on when measuring.
+        meter = false;
+        try {
+            VBVConfigStore.saveAll();
+        } catch (Throwable ignored) {
+            // Settings are applied in memory; a blocked store only affects the next launch.
+        }
+    }
+
     /**
      * The strongest performance profile, below the engine's own web FAST preset. It exists for
      * machines that sit in single-digit FPS, where the far-terrain LOD mesh and custom entity models
@@ -132,6 +196,8 @@ public final class VBVPerf {
      */
     public static void applyLowEndMode() {
         lowEndMode = true;
+        // The two profiles are alternatives; the buttons should not both claim to be on.
+        longViewMode = false;
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft != null && minecraft.options != null) {
             try {

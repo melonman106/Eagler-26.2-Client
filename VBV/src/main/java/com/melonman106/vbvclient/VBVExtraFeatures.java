@@ -164,6 +164,10 @@ public final class VBVExtraFeatures {
     public static void toggleDebugShowSystem() { VBVBetterF3.toggleSystem(); }
     public static void toggleDebugCompact() { VBVBetterF3.toggleCompact(); }
     public static boolean isGammaFeatureEnabled() { return gammaFeatureEnabled; }
+    /** Switches Gamma Utils on or off, stopping an active gamma boost when it goes off. */
+    public static void setGammaFeatureEnabled(boolean value) {
+        if (value != gammaFeatureEnabled) toggleGammaFeature();
+    }
     public static double gammaLevel() { return gammaLevel; }
     public static void toggleGammaFeature() {
         gammaFeatureEnabled = !gammaFeatureEnabled;
@@ -171,12 +175,21 @@ public final class VBVExtraFeatures {
     }
     public static void cycleGammaLevel() { gammaLevel = gammaLevel < 1.5D ? 2.0D : gammaLevel < 3.0D ? 4.0D : gammaLevel < 6.0D ? 8.0D : 1.0D; }
     public static boolean isZoomEnabled() { return zoomEnabled; }
+    /** Switches Zoomify on or off, ending a zoom that is held when it goes off. */
+    public static void setZoomEnabled(boolean value) {
+        if (value != zoomEnabled) toggleZoomEnabled();
+    }
     public static boolean isZoomToggleMode() { return zoomToggleMode; }
     public static int zoomFov() { return zoomFov; }
     public static void toggleZoomEnabled() { zoomEnabled = !zoomEnabled; if (!zoomEnabled && zooming) stopZoom(Minecraft.getInstance()); }
     public static void toggleZoomMode() { zoomToggleMode = !zoomToggleMode; }
     public static void cycleZoomFov() { zoomFov = zoomFov == 30 ? 35 : zoomFov == 35 ? 40 : 30; if (zooming) Minecraft.getInstance().options.fov().set(zoomFov); }
     public static boolean isBetterF3Enabled() { return betterF3Enabled; }
+    /** Switches BetterF3 on or off; turning it off also hides the debug overlay it replaces. */
+    public static void setBetterF3Enabled(boolean value) {
+        betterF3Enabled = value;
+        if (!value) debugHudEnabled = false;
+    }
     public static boolean isDebugHudEnabled() { return debugHudEnabled; }
     public static void toggleBetterF3Enabled() { betterF3Enabled = !betterF3Enabled; if (!betterF3Enabled) debugHudEnabled = false; }
     public static void toggleDebugHud() { debugHudEnabled = !debugHudEnabled; }

@@ -36,6 +36,8 @@ public final class VBVModsScreen extends Screen {
     private static final Identifier CONFIG_ICON = Identifier.parse("vbvclient:textures/mods/mod-configuration.png");
     /** The brightened config knob drawn while the Config button is hovered. */
     private static final Identifier CONFIG_ICON_HOVER = Identifier.parse("vbvclient:textures/mods/mod-configuration-hover.png");
+    /** The crossed-out icon on the square button that turns the selected mod on or off. */
+    private static final Identifier DISABLE_ICON = Identifier.parse("vbvclient:textures/mods/mod-disabled.png");
 
     private final Screen parent;
     private final List<VBVModInfo> all = new ArrayList<>();
@@ -53,7 +55,10 @@ public final class VBVModsScreen extends Screen {
     private EditBox searchBox;
     private Button sortButton;
     private Button configButton;
+    private Button disableButton;
     private Button favoriteButton;
+    /** Whether the selected mod has a config page, so Config stays visible (greyed out) while it is off. */
+    private boolean selectedConfigurable;
     private final Set<String> favorites = new HashSet<>();
     private String rememberedId = "";
     private int paneWidth;
@@ -115,8 +120,14 @@ public final class VBVModsScreen extends Screen {
             ascending = !ascending; button.setMessage(Component.literal(sortLabel())); refilter();
         }).bounds(filtersX, 45, sortWidth, 20).build();
         addRenderableWidget(sortButton);
+        // The turn-off button and the config button are both small squares, so the knob and the
+        // crossed-out icon read as icons rather than as buttons with a hidden label.
+        disableButton = Button.builder(Component.empty(), button -> toggleSelectedMod())
+            .bounds(width - 50, RIGHT_PANE_Y, 20, 20)
+            .tooltip(Tooltip.create(Component.literal("Turn off"))).build();
+        addRenderableWidget(disableButton);
         configButton = Button.builder(Component.empty(), button -> {
-            if (selected == null) return;
+            if (selected == null || !selectedConfigurable || !configButton.active) return;
             if ("simple-hud-enhanced".equals(selected.id())) VBVNav.open(new VBVSimpleHudConfigScreen(this));
             else if ("ukus-armor-hud".equals(selected.id())) VBVNav.open(new VBVArmorHudConfigScreen(this));
             else if ("vbv-first-person-animations".equals(selected.id())) VBVNav.open(new VBVFirstPersonAnimationsConfigScreen(this));
@@ -124,7 +135,7 @@ public final class VBVModsScreen extends Screen {
             else if ("vbv-screenshot-manager".equals(selected.id())) VBVNav.open(new VBVScreenshotsScreen(this));
             else if (java.util.Arrays.asList("gamma-utils", "zoomify", "betterf3", "mouse-tweaks", "jade", "custom-crosshair", "shulkerboxtooltip", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads").contains(selected.id()))
                 VBVNav.open(new VBVFeatureConfigScreen(this, selected.id(), selected.name()));
-        }).bounds(width - 54, RIGHT_PANE_Y, 50, 20)
+        }).bounds(width - 26, RIGHT_PANE_Y, 20, 20)
             .tooltip(Tooltip.create(Component.literal("Config"))).build();
         addRenderableWidget(configButton);
         favoriteButton = Button.builder(Component.literal("*"), button -> toggleFavorite())
@@ -215,18 +226,51 @@ public final class VBVModsScreen extends Screen {
 
     private void select(VBVModInfo info) {
         selected = info; descScroll = 0;
-        if (configButton != null) configButton.visible = info != null && (
-            "simple-hud-enhanced".equals(info.id())
-            || "ukus-armor-hud".equals(info.id())
-            || "vbv-first-person-animations".equals(info.id())
-            || "vbv-screenshot-manager".equals(info.id())
-            || "custom-crosshair".equals(info.id())
-            || java.util.Arrays.asList("gamma-utils", "zoomify", "betterf3", "mouse-tweaks", "jade", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads").contains(info.id()));
+        selectedConfigurable = info != null && hasConfig(info.id());
+        if (configButton != null) configButton.visible = selectedConfigurable;
         if (info != null) {
             rememberedId = info.id();
             VBVConfigStore.setModsSelected(info.id());
         }
         updateFavoriteButton();
+        updateDisableButton();
+        rebuildDescription();
+    }
+
+    /** The mods whose own screen is opened by Config; the rest have nothing to configure. */
+    private static boolean hasConfig(String id) {
+        return "simple-hud-enhanced".equals(id)
+            || "ukus-armor-hud".equals(id)
+            || "vbv-first-person-animations".equals(id)
+            || "vbv-screenshot-manager".equals(id)
+            || "custom-crosshair".equals(id)
+            || java.util.Arrays.asList("gamma-utils", "zoomify", "betterf3", "mouse-tweaks", "jade", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads").contains(id);
+    }
+
+    /**
+     * The square button beside Config: it shows the crossed-out icon and switches the selected mod
+     * off, or back on. Mods that are always on hide it. Config is only usable while the mod is on,
+     * so a turned-off mod cannot open a page whose changes would not be applied.
+     */
+    private void updateDisableButton() {
+        boolean canToggle = selected != null && VBVModToggles.canToggle(selected.id());
+        if (disableButton != null) {
+            disableButton.visible = canToggle;
+            if (canToggle) {
+                boolean on = VBVModToggles.isEnabled(selected.id());
+                disableButton.setTooltip(Tooltip.create(Component.literal(on
+                    ? "Turn " + selected.name() + " off" : "Turn " + selected.name() + " on")));
+            }
+        }
+        if (configButton != null && configButton.visible) {
+            configButton.active = selected != null && VBVModToggles.isEnabled(selected.id());
+        }
+    }
+
+    private void toggleSelectedMod() {
+        if (selected == null || !VBVModToggles.canToggle(selected.id())) return;
+        VBVModToggles.setEnabled(selected.id(), !VBVModToggles.isEnabled(selected.id()));
+        updateDisableButton();
         rebuildDescription();
     }
 
@@ -262,6 +306,13 @@ public final class VBVModsScreen extends Screen {
         if (favorites.contains(selected.id())) {
             addLine("", 0xFFAAAAAA);
             addLine("Favourite", VBVTheme.accent());
+        }
+        if (VBVModToggles.canToggle(selected.id())) {
+            addLine("", 0xFFAAAAAA); addLine("State", 0xFFFFFFFF);
+            addWrapped(VBVModToggles.isEnabled(selected.id())
+                ? "On. Turn it off with the button beside Config; its Config page closes while it is off."
+                : "Off. Its feature is not running; press the same button again to bring it back. Config stays closed while it is off.",
+                wrapWidth, VBVModToggles.isEnabled(selected.id()) ? 0xFFAAAAAA : 0xFFFFB070);
         }
         addLine("", 0xFFAAAAAA); addLine("Type", 0xFFFFFFFF);
         addWrapped(importedIds.contains(selected.id()) ? "Imported mod (managed under Imported Mods...)"
@@ -350,10 +401,22 @@ public final class VBVModsScreen extends Screen {
         // Draw the icon on top of the button's own background; the label is empty so only the knob shows.
         // The uploaded pixel art is sampled whole at its own size, and the brightened knob shows on hover.
         if (configButton != null && configButton.visible) {
-            Identifier icon = configButton.isMouseOver(mouseX, mouseY) ? CONFIG_ICON_HOVER : CONFIG_ICON;
+            Identifier icon = configButton.active && configButton.isMouseOver(mouseX, mouseY) ? CONFIG_ICON_HOVER : CONFIG_ICON;
             int[] size = iconTextureSize(icon);
-            graphics.blit(RenderPipelines.GUI_TEXTURED, icon,
-                configButton.getX() + 17, configButton.getY() + 2, 0, 0, 16, 16, size[0], size[1], size[0], size[1]);
+            int cx = configButton.getX() + 2;
+            int cy = configButton.getY() + 2;
+            graphics.blit(RenderPipelines.GUI_TEXTURED, icon, cx, cy, 0, 0, 16, 16, size[0], size[1], size[0], size[1]);
+            // A turned-off mod keeps its square Config button visible but dimmed, so it is clear
+            // the page is there and simply cannot be opened until the mod is back on.
+            if (!configButton.active) graphics.fill(cx, cy, cx + 16, cy + 16, 0xA0000000);
+        }
+        if (disableButton != null && disableButton.visible) {
+            int[] size = iconTextureSize(DISABLE_ICON);
+            int dx = disableButton.getX() + 2;
+            int dy = disableButton.getY() + 2;
+            graphics.blit(RenderPipelines.GUI_TEXTURED, DISABLE_ICON, dx, dy, 0, 0, 16, 16, size[0], size[1], size[0], size[1]);
+            // The icon is the same in both states; the dimming (and its tooltip) says the mod is off.
+            if (selected != null && !VBVModToggles.isEnabled(selected.id())) graphics.fill(dx, dy, dx + 16, dy + 16, 0xA0000000);
         }
         String title = "Mods"; graphics.text(font, title, paneWidth / 2 - font.width(title) / 2, 8, 0xFFFFFFFF, true);
         drawCount(graphics); drawPanel(graphics, 0, paneWidth, LIST_TOP, listBottom()); drawList(graphics);
@@ -389,12 +452,14 @@ public final class VBVModsScreen extends Screen {
         if (selected == null) return; int x = rightPaneX;
         drawIcon(graphics, selected, x + 2, RIGHT_PANE_Y, ICON);
         int imageOffset = ICON + 8;
-        int reservedRight = (configButton != null && configButton.visible ? 58 : 4)
-            + (favoriteButton != null && favoriteButton.visible ? 28 : 0);
-        int maxNameWidth = width - (x + imageOffset) - reservedRight;
+        // Badges stop before the leftmost corner button that is actually drawn (favourite, then turn-off,
+        // then Config), so a long name or the badges never run under one of them.
+        int badgeMaxX = width - 4;
+        if (favoriteButton != null && favoriteButton.visible) badgeMaxX = Math.min(badgeMaxX, favoriteButton.getX() - 4);
+        if (disableButton != null && disableButton.visible) badgeMaxX = Math.min(badgeMaxX, disableButton.getX() - 4);
+        if (configButton != null && configButton.visible) badgeMaxX = Math.min(badgeMaxX, configButton.getX() - 4);
+        int maxNameWidth = badgeMaxX - (x + imageOffset);
         String name = ellipsize(String.valueOf(selected.name()), maxNameWidth); graphics.text(font, name, x + imageOffset, RIGHT_PANE_Y + 4, 0xFFFFFFFF, true);
-        int badgeMaxX = width - (configButton != null && configButton.visible ? 58 : 28)
-            - (favoriteButton != null && favoriteButton.visible ? 28 : 0);
         drawBadges(graphics, selected, x + imageOffset + font.width(name) + 2, RIGHT_PANE_Y + 8, badgeMaxX);
         int lineSpacing = font.lineHeight + 1;
         graphics.text(font, String.valueOf(selected.version()), x + imageOffset, RIGHT_PANE_Y + 8 + lineSpacing, 0xFFAAAAAA, true);

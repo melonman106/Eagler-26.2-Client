@@ -329,7 +329,7 @@ jobs:
           grep -q 'return enabled;' "$held_arm_helper"
           test -d eaglercraft-u2/game/src/main/resources/assets/vbvclient/mods
           icon_root="eaglercraft-u2/game/src/main/resources/assets/vbvclient/textures/mods"
-          for icon in viabackportvisuals-client ukus-armor-hud simple-hud-enhanced mouse-tweaks appleskin gamma-utils zoomify betterf3 vbv-minimap jade shulkerboxtooltip modrinth vbv-potion-hud vbv-inventory-sorter vbv-screenshot-manager mod-configuration mod-configuration-hover; do
+          for icon in viabackportvisuals-client ukus-armor-hud simple-hud-enhanced mouse-tweaks appleskin gamma-utils zoomify betterf3 vbv-minimap jade shulkerboxtooltip modrinth vbv-potion-hud vbv-inventory-sorter vbv-screenshot-manager mod-configuration mod-configuration-hover mod-disabled; do
             test -s "$icon_root/$icon.png" || { echo "::error::Required VBV mod icon was not installed: $icon_root/$icon.png"; exit 1; }
           done
           python3 - <<'PY'
@@ -337,7 +337,7 @@ jobs:
           from PIL import Image, ImageOps
           icon_root = Path("eaglercraft-u2/game/src/main/resources/assets/vbvclient/textures/mods")
           pack_root = Path("eaglercraft-u2/game/src/main/resources/assets/vbvclient/mods")
-          files = {path for path in icon_root.glob("*.png") if path.name not in ("warn.png", "mod-configuration.png", "mod-configuration-hover.png")} if icon_root.exists() else set()
+          files = {path for path in icon_root.glob("*.png") if path.name not in ("warn.png", "mod-configuration.png", "mod-configuration-hover.png", "mod-disabled.png")} if icon_root.exists() else set()
           if pack_root.exists(): files.update(path for path in pack_root.rglob("*.png") if path.name == "pack.png")
           for path in sorted(files):
               with Image.open(path) as source: image = source.convert("RGBA")
@@ -345,8 +345,8 @@ jobs:
               canvas = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
               canvas.alpha_composite(image, ((64 - image.width) // 2, (64 - image.height) // 2))
               canvas.save(path, format="PNG", optimize=True)
-          # The Config knob icons are drawn at their uploaded size, so they must stay byte-identical.
-          for source_name, installed_name in (("mod_configuration.png", "mod-configuration.png"), ("mod_configuration_hover.png", "mod-configuration-hover.png")):
+          # The Config knob and turn-off icons are drawn at their uploaded size, so they must stay byte-identical.
+          for source_name, installed_name in (("mod_configuration.png", "mod-configuration.png"), ("mod_configuration_hover.png", "mod-configuration-hover.png"), ("mod_disabled.png", "mod-disabled.png")):
               source = Path("VBV/PackIcons") / source_name
               installed = icon_root / installed_name
               if not installed.is_file() or installed.read_bytes() != source.read_bytes():
