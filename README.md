@@ -74,7 +74,7 @@ The client can play the first-person hand animations of **Punchy** resource pack
 - Potion HUD with effect icons, amplifiers and remaining time; while it is enabled it replaces the vanilla effect icons.
 - Inventory Sorter for the 27 backpack slots, or the open chest, barrel, ender chest or shulker box; partial stacks of the same item are merged into full stacks (normal pick-up clicks, hotbar untouched).
 - Screenshot Manager: F2 captures are written into the storage folder's `Screenshots/` directory.
-- Chat Heads: each player message shows the sender's head in the panel's left margin. Only the messages that get a face move right, and only by their own lines; the chat panel, its background, the scrollbar and messages without a sender stay exactly where vanilla draws them. The same faces are listed in the Tab player list, which vanilla only fills while an online-mode server is connected.
+- Chat Heads: each player message shows the sender's head in chat
 - BetterF3-style debug information.
 - Mouse Tweaks.
 - Minimap and explored-chunk world map.
