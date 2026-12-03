@@ -1,0 +1,101 @@
+package com.melonman106.vbvclient;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+/**
+ * OptiFine-format resource-pack settings. Connected textures and custom entity
+ * models used to live in Modded Settings; they belong with the OptiFine entry in
+ * the Mods list, where a pack's OptiFine features are described.
+ */
+public final class VBVOptifineScreen extends Screen {
+    private final Screen parent;
+
+    public VBVOptifineScreen(Screen parent) {
+        super(Component.literal("OptiFine"));
+        this.parent = parent;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        int cx = width / 2;
+        int w = Math.min(300, width - 24);
+        int y = 58;
+
+        addRenderableWidget(Button.builder(modelsLabel(), button -> {
+            VBVCem.toggle();
+            VBVConfigStore.saveAll();
+            button.setMessage(modelsLabel());
+        }).bounds(cx - w / 2, y, w, 20).build());
+        y += 26;
+
+        addRenderableWidget(Button.builder(animationLabel(), button -> {
+            VBVCem.cycleAnimations();
+            VBVConfigStore.saveAll();
+            button.setMessage(animationLabel());
+        }).bounds(cx - w / 2, y, w, 20).build());
+        y += 26;
+
+        addRenderableWidget(Button.builder(ctmLabel(), button -> {
+            VBVCtm.toggle();
+            VBVConfigStore.saveAll();
+            button.setMessage(ctmLabel());
+        }).bounds(cx - w / 2, y, w, 20).build());
+        y += 32;
+
+        addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
+            .bounds(cx - 100, height - 28, 200, 20).build());
+    }
+
+    private static Component modelsLabel() {
+        return Component.literal("Custom Entity Models (EMF): " + (VBVCem.isEnabled() ? "ON" : "OFF"));
+    }
+
+    private static Component animationLabel() {
+        return Component.literal("Model Anim: " + VBVCem.animationsLabel());
+    }
+
+    private static Component ctmLabel() {
+        return Component.literal("Connected Textures (CTM): " + (VBVCtm.isEnabled() ? "ON" : "OFF"));
+    }
+
+    @Override
+    public void onClose() {
+        VBVConfigStore.saveAll();
+        VBVNav.open(parent);
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        String heading = title.getString();
+        graphics.text(font, heading, width / 2 - font.width(heading) / 2, 14, 0xFFFFFFFF, true);
+        String note = "Models and connected textures are baked during a resource reload: press F3+T after changing them.";
+        int wrap = Math.min(320, width - 24);
+        int left = width / 2 - wrap / 2;
+        int y = 32;
+        for (String line : wrap(note, wrap)) {
+            graphics.text(font, line, left, y, 0xFFAAAAAA, false);
+            y += font.lineHeight + 1;
+        }
+    }
+
+    private java.util.List<String> wrap(String text, int maxWidth) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split(" ")) {
+            String candidate = line.length() == 0 ? word : line + " " + word;
+            if (font.width(candidate) > maxWidth && line.length() > 0) {
+                out.add(line.toString());
+                line = new StringBuilder(word);
+            } else {
+                line = new StringBuilder(candidate);
+            }
+        }
+        if (line.length() > 0) out.add(line.toString());
+        return out;
+    }
+}

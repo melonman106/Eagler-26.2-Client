@@ -29,6 +29,8 @@ public final class VBVPanoramaOverlay {
     public static final String DEFAULT_ID = "panorama_overlay";
     /** Saved value meaning "no overlay, show Minecraft's own panorama". */
     public static final String NONE_ID = "none";
+    /** Saved value for the still image uploaded from Extras &gt; Panoramas. */
+    public static final String CUSTOM_ID = "custom";
 
     // Rewritten at build time by apply_dungeons_home.py (one entry per file in VBV/panorama/).
     private static final String[] IDS = new String[] { "panorama_overlay" };
@@ -55,16 +57,18 @@ public final class VBVPanoramaOverlay {
 
     private VBVPanoramaOverlay() {}
 
-    /** Number of panoramas found in the panorama folder at build time. */
+    /** Number of panoramas found in the panorama folder at build time, plus an uploaded still. */
     public static int count() {
-        return IDS.length;
+        return IDS.length + (VBVCustomPanorama.available() || VBVCustomPanorama.hasStored() ? 1 : 0);
     }
 
     public static String name(int index) {
+        if (index == IDS.length) return "Custom upload";
         return NAMES[index];
     }
 
     public static int frameCount(int index) {
+        if (index == IDS.length) return 1;
         return COUNTS[index];
     }
 
@@ -74,12 +78,17 @@ public final class VBVPanoramaOverlay {
     }
 
     public static String selectedId() {
+        if (selected == IDS.length) return CUSTOM_ID;
         return selected >= 0 && selected < IDS.length ? IDS[selected] : NONE_ID;
     }
 
     public static void selectById(String id) {
         if (NONE_ID.equals(id)) {
             select(-1);
+            return;
+        }
+        if (CUSTOM_ID.equals(id) && (VBVCustomPanorama.available() || VBVCustomPanorama.hasStored())) {
+            select(IDS.length);
             return;
         }
         for (int i = 0; i < IDS.length; i++) {
@@ -104,7 +113,7 @@ public final class VBVPanoramaOverlay {
     }
 
     public static void select(int index) {
-        int next = index >= 0 && index < IDS.length ? index : -1;
+        int next = index >= 0 && index <= IDS.length ? index : -1;
         if (next == selected) {
             return;
         }
@@ -115,6 +124,7 @@ public final class VBVPanoramaOverlay {
 
     /** First frame of a panorama, used as its thumbnail in the Extras screen. */
     public static Identifier preview(int index) {
+        if (index == IDS.length) return VBVCustomPanorama.texture();
         return frame(index, 0);
     }
 
@@ -134,6 +144,11 @@ public final class VBVPanoramaOverlay {
      * it would only cost menu frame time.
      */
     public static boolean render(GuiGraphicsExtractor graphics, int width, int height) {
+        if (selected == IDS.length) {
+            if (!VBVCustomPanorama.available()) return false;
+            VBVCustomPanorama.render(graphics, width, height);
+            return true;
+        }
         if (selected < 0 || selected >= IDS.length || COUNTS[selected] <= 0) {
             return false;
         }

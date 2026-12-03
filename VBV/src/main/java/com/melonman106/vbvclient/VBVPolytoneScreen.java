@@ -18,6 +18,7 @@ public final class VBVPolytoneScreen extends Screen {
 
     private final Screen parent;
     private Button toggle;
+    private boolean wasEnabled;
 
     public VBVPolytoneScreen(Screen parent) {
         super(Component.literal("Polytone"));
@@ -27,6 +28,7 @@ public final class VBVPolytoneScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        wasEnabled = VBVPolytone.isEnabled();
         int cx = width / 2;
         int buttonWidth = Math.min(220, width - 24);
         toggle = addRenderableWidget(Button.builder(toggleLabel(), button -> {
@@ -45,7 +47,10 @@ public final class VBVPolytoneScreen extends Screen {
     @Override
     public void onClose() {
         VBVConfigStore.saveAll();
+        boolean changed = wasEnabled != VBVPolytone.isEnabled();
         VBVNav.open(parent);
+        // Turning the feature on or off only changes the next resource scan.
+        if (changed) minecraft.reloadResourcePacks();
     }
 
     @Override

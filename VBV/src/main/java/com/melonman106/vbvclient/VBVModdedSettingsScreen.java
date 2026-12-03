@@ -19,9 +19,6 @@ public final class VBVModdedSettingsScreen extends Screen {
     private Button lodButton;
     private Button cullingButton;
     private Button meterButton;
-    private Button cemButton;
-    private Button cemAnimButton;
-    private Button ctmButton;
     private Button autoQualityButton;
     private int lodDescY;
     private int descMax = 5;
@@ -62,9 +59,7 @@ public final class VBVModdedSettingsScreen extends Screen {
         int half = (rowW - 4) / 2;
         int right = left + half + 4;
         addRenderableWidget(Button.builder(Component.literal("Mod Settings..."),
-            button -> VBVNav.open(new VBVModsScreen(this))).bounds(left, y, half, btnH).build());
-        addRenderableWidget(Button.builder(Component.literal("Hand Position..."),
-            button -> VBVNav.open(new VBVFirstPersonAnimationsConfigScreen(this))).bounds(right, y, half, btnH).build());
+            button -> VBVNav.open(new VBVModsScreen(this))).bounds(left, y, rowW, btnH).build());
         y += btnH + gap;
         addRenderableWidget(Button.builder(Component.literal("Menu Colour..."),
             button -> VBVNav.open(new VBVLauncherScreen(this, VBVLauncherScreen.Tab.APPEARANCE))).bounds(left, y, half, btnH).build());
@@ -86,33 +81,6 @@ public final class VBVModdedSettingsScreen extends Screen {
             button.setMessage(Component.literal("Copied!"));
         }).bounds(right, y, half, btnH).build());
         y += btnH + gap;
-        // Three short buttons so the CEM/CTM row still fits on a small window. Models and CTM are
-        // both baked into the resource reload, so a change shows after F3+T; the README says so.
-        int third = (rowW - 8) / 3;
-        int thirdMid = left + third + 4;
-        int thirdRight = thirdMid + third + 4;
-        cemButton = Button.builder(cemLabel(), button -> {
-            VBVCem.toggle();
-            VBVConfigStore.saveAll();
-            button.setMessage(cemLabel());
-        }).bounds(left, y, third, btnH).build();
-        addRenderableWidget(cemButton);
-        // The animation formulas of a custom model apply immediately, no resource reload needed.
-        cemAnimButton = Button.builder(cemAnimLabel(), button -> {
-            VBVCem.cycleAnimations();
-            VBVConfigStore.saveAll();
-            button.setMessage(cemAnimLabel());
-        }).bounds(thirdMid, y, third, btnH).build();
-        addRenderableWidget(cemAnimButton);
-        // Connected textures replace full block faces; their tiles are added to the block atlas
-        // during a resource reload, so turning this on takes effect after F3+T.
-        ctmButton = Button.builder(ctmLabel(), button -> {
-            VBVCtm.toggle();
-            VBVConfigStore.saveAll();
-            button.setMessage(ctmLabel());
-        }).bounds(thirdRight, y, third, btnH).build();
-        addRenderableWidget(ctmButton);
-        y += btnH + gap;
         addRenderableWidget(Button.builder(Component.literal("Keybinds..."),
             button -> VBVNav.open(new VBVKeybindConfigScreen(this))).bounds(left, y, half, btnH).build());
         addRenderableWidget(Button.builder(lowEndLabel(), button -> {
@@ -121,9 +89,6 @@ public final class VBVModdedSettingsScreen extends Screen {
             // The profile changes several rows' settings, so keep their labels in step with it.
             if (meterButton != null) meterButton.setMessage(meterLabel());
             if (lodButton != null) lodButton.setMessage(lodLabel());
-            if (cemButton != null) cemButton.setMessage(cemLabel());
-            if (cemAnimButton != null) cemAnimButton.setMessage(cemAnimLabel());
-            if (ctmButton != null) ctmButton.setMessage(ctmLabel());
             if (autoQualityButton != null) autoQualityButton.setMessage(autoQualityLabel());
         }).bounds(right, y, half, btnH).build());
 
@@ -135,9 +100,6 @@ public final class VBVModdedSettingsScreen extends Screen {
             button.setMessage(longViewLabel());
             if (meterButton != null) meterButton.setMessage(meterLabel());
             if (lodButton != null) lodButton.setMessage(lodLabel());
-            if (cemButton != null) cemButton.setMessage(cemLabel());
-            if (cemAnimButton != null) cemAnimButton.setMessage(cemAnimLabel());
-            if (ctmButton != null) ctmButton.setMessage(ctmLabel());
             if (cullingButton != null) cullingButton.setMessage(cullingLabel());
             if (autoQualityButton != null) autoQualityButton.setMessage(autoQualityLabel());
         }).bounds(left, y, rowW, btnH).build());
@@ -160,18 +122,6 @@ public final class VBVModdedSettingsScreen extends Screen {
 
     private static Component cullingLabel() {
         return Component.literal("Entity Culling: " + (VBVEntityCulling.isEnabled() ? "ON" : "OFF"));
-    }
-
-    private static Component cemLabel() {
-        return Component.literal("Models: " + (VBVCem.isEnabled() ? "ON" : "OFF"));
-    }
-
-    private static Component ctmLabel() {
-        return Component.literal("CTM: " + (VBVCtm.isEnabled() ? "ON" : "OFF"));
-    }
-
-    private static Component cemAnimLabel() {
-        return Component.literal("Anim: " + VBVCem.animationsLabel());
     }
 
     private static Component longViewLabel() {

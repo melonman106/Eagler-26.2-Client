@@ -33,6 +33,9 @@ public final class VBVClient {
 
     public static synchronized void init() {
         if (!MODS.isEmpty()) return;
+        // The start-up profile screen is skipped, so read Eagler's saved name before any
+        // login path can read it. Otherwise the first login sees an empty username.
+        net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();
         VBVConfigStore.loadAll();
 
         reg(MOD_ID, "ViaBackportVisuals Client", VERSION, "melonman106",
@@ -73,6 +76,8 @@ public final class VBVClient {
         // ModsPack/. This entry only lists it in the Mods screen (there is nothing to configure here).
         reg("3d-skin-layers-pack", "3D Skin Layers", "1.5.3", "AlphaLeoli",
             "AlphaLeoli's 3D Skin Layers resource pack, bundled in ModsPack: gives every drawn pixel of the jacket, sleeves, pants and hat its own 3D cube through the pack's custom entity models.", "vbvclient:textures/mods/3d-skin-layers.png");
+        reg("punchy", "Punchy", "port", "Punchy team (pack format), VBV (port)",
+            "First-person arm and item animations from Punchy resource packs: the pack's animation clips and item rules replace the vanilla hand pose, with adjustable item offsets.", "vbvclient:textures/mods/punchy.png");
         // OptiFine and Polytone are not separate mods here: the client reads their pack formats
         // itself. The entries only say what is supported, so the list matches what is installed.
         reg("vbv-optifine", "OptiFine", "compatibility", "sp614x (format), VBV (implementation)",
@@ -118,6 +123,7 @@ public final class VBVClient {
             VBVFriends.tick(client);
             VBVVoice.tick(client);
             VBVInventorySorter.tick(client);
+            VBVPolytone.tick();
             VBVWorldMap.tick();
         });
     }

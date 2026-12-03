@@ -54,6 +54,10 @@ public final class VBVDungeonsTitleScreen extends TitleScreen {
     private int extrasX;
     private int extrasY;
     private int extrasW;
+    private int storagePromptY;
+    private boolean storagePromptShown;
+    /** No / dismiss lasts for this launch; a connected folder hides the prompt by itself. */
+    private static boolean storagePromptDismissed;
 
     private final ZenithItem[] items = new ZenithItem[ITEM_COUNT];
     private final Runnable[] actions = new Runnable[ITEM_COUNT];
@@ -79,6 +83,9 @@ public final class VBVDungeonsTitleScreen extends TitleScreen {
 
         // First renderable: the vignette sits above the panorama but underneath every row.
         addRenderableOnly((graphics, mouseX, mouseY, a) -> renderAtmosphere(graphics));
+        // The storage invitation is part of the background layer, so its buttons stay clickable.
+        storagePromptShown = !storagePromptDismissed && !VBVStorage.connected();
+        addRenderableOnly((graphics, mouseX, mouseY, a) -> renderStoragePrompt(graphics));
 
         String[] labels = { "PLAY", "SINGLEPLAYER", "MODS", "OPTIONS", "EXTRAS" };
         actions[0] = () -> VBVNav.openMultiplayer(this);
@@ -109,6 +116,23 @@ public final class VBVDungeonsTitleScreen extends TitleScreen {
         // covers the in-game HUD or another menu; the release check starts once the real menu is up.
         addRenderableWidget(VBVNotifications.createButton(this, width - 26, 4));
         VBVNotifications.onMainMenuShown();
+
+        if (storagePromptShown) {
+            int panelW = Math.min(300, width - 20);
+            int panelX = (width - panelW) / 2;
+            storagePromptY = Math.max(96, height - 92);
+            addRenderableWidget(Button.builder(Component.literal("YES"), button -> {
+                storagePromptDismissed = true;
+                storagePromptShown = false;
+                VBVStorage.chooseFolder();
+                rebuildWidgets();
+            }).bounds(panelX + 16, storagePromptY + 28, 92, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("NO"), button -> {
+                storagePromptDismissed = true;
+                storagePromptShown = false;
+                rebuildWidgets();
+            }).bounds(panelX + panelW - 108, storagePromptY + 28, 92, 20).build());
+        }
 
         layoutWidth = width;
         layoutHeight = height;
@@ -284,6 +308,20 @@ public final class VBVDungeonsTitleScreen extends TitleScreen {
         // The panel is an overlay, not a widget: route its clicks before the menu rows see them.
         if (VBVNotifications.clickPanel(click.x(), click.y())) return true;
         return super.mouseClicked(click, doubleClick);
+    }
+
+    /** A one-time invitation when no storage folder has been chosen yet. */
+    private void renderStoragePrompt(GuiGraphicsExtractor graphics) {
+        if (!storagePromptShown) return;
+        int panelW = Math.min(300, width - 20);
+        int panelX = (width - panelW) / 2;
+        graphics.fill(panelX, storagePromptY, panelX + panelW, storagePromptY + 58, VBVTheme.panel(0xE8));
+        graphics.fill(panelX, storagePromptY, panelX + 2, storagePromptY + 58, VBVTheme.accent());
+        String title = "Would you like to add some storage?";
+        graphics.text(font, title, panelX + (panelW - font.width(title)) / 2, storagePromptY + 7, 0xFFFFFFFF, true);
+        String note = "Choose a folder for worlds, packs and screenshots.";
+        graphics.text(font, note, panelX + (panelW - font.width(note)) / 2, storagePromptY + 19,
+            VBVUi.TEXT_DIM, false);
     }
 
     /** Left-hand vignette and top/bottom shading so the menu reads on any panorama. */

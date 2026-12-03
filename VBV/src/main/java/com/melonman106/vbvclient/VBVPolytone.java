@@ -72,6 +72,8 @@ public final class VBVPolytone {
 
     private static volatile boolean enabled = true;
     private static volatile Data data = Data.EMPTY;
+    private static ClientLevel lastLevel;
+    private static boolean scannedForLevel;
 
     private VBVPolytone() {}
 
@@ -116,6 +118,26 @@ public final class VBVPolytone {
 
     // ------------------------------------------------------------------------------------------------
     // Resource reload.
+
+    /**
+     * Rescans when a world is first joined. The resource-reload hook normally does this, but a
+     * world can be entered before the dispatcher has seen its first reload; this makes the first
+     * join use the selected packs' colours too.
+     */
+    public static void tick() {
+        Minecraft minecraft = Minecraft.getInstance();
+        ClientLevel level = minecraft == null ? null : minecraft.level;
+        if (level == null) {
+            lastLevel = null;
+            scannedForLevel = false;
+            return;
+        }
+        if (scannedForLevel && level == lastLevel) return;
+        lastLevel = level;
+        scannedForLevel = true;
+        ResourceManager manager = minecraft.getResourceManager();
+        if (manager != null) reload(manager);
+    }
 
     /**
      * Reads every selected pack's Polytone files. Called from the patched

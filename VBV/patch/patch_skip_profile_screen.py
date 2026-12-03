@@ -41,8 +41,11 @@ if next_at < 0:
 
 replacement = (
     "         } else {\n"
-    "            // VBV_SKIP_PROFILE: straight to the title screen. The profile and skin editor is\n"
-    "            // still one click away on the title screen, so nothing is lost by not opening it here."
+    "            // VBV_SKIP_PROFILE: straight to the title screen. Read the saved profile first,\n"
+    "            // otherwise the first login can see an empty username until the editor is opened.\n"
+    "            net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();\n"
+    "            // The profile and skin editor is still one click away on the title screen, so\n"
+    "            // nothing is lost by not opening it here."
 )
 text = text[:line_start] + replacement + text[next_at + len(NEXT_BRANCH):]
 

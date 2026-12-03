@@ -130,7 +130,8 @@ public final class VBVModsScreen extends Screen {
             if (selected == null || !selectedConfigurable || !configButton.active) return;
             if ("simple-hud-enhanced".equals(selected.id())) VBVNav.open(new VBVSimpleHudConfigScreen(this));
             else if ("ukus-armor-hud".equals(selected.id())) VBVNav.open(new VBVArmorHudConfigScreen(this));
-            else if ("vbv-first-person-animations".equals(selected.id())) VBVNav.open(new VBVFirstPersonAnimationsConfigScreen(this));
+            else if ("punchy".equals(selected.id())) VBVNav.open(new VBVPunchyConfigScreen(this));
+            else if ("vbv-optifine".equals(selected.id())) VBVNav.open(new VBVOptifineScreen(this));
             else if ("custom-crosshair".equals(selected.id())) VBVNav.open(new VBVCrosshairScreen(this));
             else if ("vbv-screenshot-manager".equals(selected.id())) VBVNav.open(new VBVScreenshotsScreen(this));
             else if ("vbv-polytone".equals(selected.id())) VBVNav.open(new VBVPolytoneScreen(this));
@@ -242,7 +243,8 @@ public final class VBVModsScreen extends Screen {
     private static boolean hasConfig(String id) {
         return "simple-hud-enhanced".equals(id)
             || "ukus-armor-hud".equals(id)
-            || "vbv-first-person-animations".equals(id)
+            || "punchy".equals(id)
+            || "vbv-optifine".equals(id)
             || "vbv-screenshot-manager".equals(id)
             || "vbv-polytone".equals(id)
             || "custom-crosshair".equals(id)
@@ -394,6 +396,9 @@ public final class VBVModsScreen extends Screen {
     @Override public void onClose() {
         VBVConfigStore.setModsScroll(listScroll);
         if (selected != null) VBVConfigStore.setModsSelected(selected.id());
+        // Flush every pending mod switch here as well as on the switch itself. Saving the whole
+        // store on close makes a toggle durable before the player walks away from this screen.
+        VBVConfigStore.saveAll();
         VBVNav.open(parent);
     }
 
@@ -485,21 +490,35 @@ public final class VBVModsScreen extends Screen {
      * leave the Mod Menu with an empty icon slot.
      */
     private void drawIcon(GuiGraphicsExtractor graphics, VBVModInfo info, int x, int y, int size) {
-        int h = String.valueOf(info.id()).hashCode();
-        int r = 60 + (h & 0x9F), g = 60 + ((h >> 8) & 0x9F), b = 60 + ((h >> 16) & 0x9F);
-        graphics.fill(x, y, x + size, y + size, 0xFF000000 | (r << 16) | (g << 8) | b);
-        String name = String.valueOf(info.name());
-        String letter = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT);
-        graphics.text(font, letter, x + (size - font.width(letter)) / 2, y + (size - font.lineHeight) / 2 + 1, 0xFFFFFFFF, true);
         try {
             String path = String.valueOf(info.iconPath());
             Identifier icon = path.contains(":") ? Identifier.parse(path) : Identifier.withDefaultNamespace(path);
             int[] dims = importedIds.contains(info.id()) ? ModBootstrap.iconSize(info.id()) : null;
             int tw = dims != null ? dims[0] : 64;
             int th = dims != null ? dims[1] : 64;
-            graphics.blit(RenderPipelines.GUI_TEXTURED, icon, x, y, 0, 0, size, size, tw, th, tw, th);
+            // Draw only the icon itself. The old letter badge was painted underneath every icon,
+            // so transparent art (AppleSkin, Uku's Armor HUD, ...) showed a coloured square.
+            if (iconExists(icon)) {
+                graphics.blit(RenderPipelines.GUI_TEXTURED, icon, x, y, 0, 0, size, size, tw, th, tw, th);
+                return;
+            }
         } catch (RuntimeException ignored) {
-            // The guaranteed letter badge remains visible.
+            // Fall through to the readable letter badge.
+        }
+        int h = String.valueOf(info.id()).hashCode();
+        int r = 60 + (h & 0x9F), g = 60 + ((h >> 8) & 0x9F), b = 60 + ((h >> 16) & 0x9F);
+        graphics.fill(x, y, x + size, y + size, 0xFF000000 | (r << 16) | (g << 8) | b);
+        String name = String.valueOf(info.name());
+        String letter = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT);
+        graphics.text(font, letter, x + (size - font.width(letter)) / 2, y + (size - font.lineHeight) / 2 + 1, 0xFFFFFFFF, true);
+    }
+
+    /** True when the icon is a real resource; missing icons still need the letter fallback. */
+    private static boolean iconExists(Identifier icon) {
+        try {
+            return Minecraft.getInstance().getResourceManager().getResource(icon).isPresent();
+        } catch (RuntimeException ignored) {
+            return false;
         }
     }
     /** The texture's own pixel size, so the Config knob art is drawn as uploaded instead of being rescaled to 64x64. */

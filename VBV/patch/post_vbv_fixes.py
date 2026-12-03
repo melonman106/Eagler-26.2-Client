@@ -60,7 +60,7 @@ def install_icon(src,dst,crop=False):
   canvas.alpha_composite(icon,((64-icon.width)//2,(64-icon.height)//2))
   icon=canvas
  icon.save(dst,"PNG")
-for a,b in (("ShulkerBoxTooltips.jpeg","shulkerboxtooltip.png"),("Viabackportvisuals-client.png","viabackportvisuals-client.png"),("PotionHud.png","vbv-potion-hud.png"),("InventorySorter.png","vbv-inventory-sorter.png"),("ScreenshotManager.png","vbv-screenshot-manager.png"),("crosshair.png","crosshair.png"),("chat.png","chatheads.png"),("skin.png","3d-skin-layers.png"),("optifine.jpeg","optifine.png"),("polytone.png","polytone.png")):
+for a,b in (("ShulkerBoxTooltips.jpeg","shulkerboxtooltip.png"),("Viabackportvisuals-client.png","viabackportvisuals-client.png"),("PotionHud.png","vbv-potion-hud.png"),("InventorySorter.png","vbv-inventory-sorter.png"),("ScreenshotManager.png","vbv-screenshot-manager.png"),("crosshair.png","crosshair.png"),("chat.png","chatheads.png"),("skin.png","3d-skin-layers.png"),("optifine.jpeg","optifine.png"),("Punchy.jpeg","punchy.png"),("polytone.png","polytone.png"),("AppleSkin.png","appleskin.png"),("AmourHud.png","ukus-armor-hud.png"),("BetterF3.png","betterf3.png"),("gamma.png","gamma-utils.png"),("Jade.png","jade.png"),("Minimap.png","vbv-minimap.png"),("MouseTweaks.jpg","mouse-tweaks.png"),("Zoomify.png","zoomify.png")):
  src=icon_root/a
  if not src.is_file():continue
  install_icon(src,icon_dst/b)

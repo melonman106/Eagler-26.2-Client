@@ -20,7 +20,7 @@ import net.minecraft.resources.Identifier;
  *   <li><b>Friends</b> - your friends list (Cloudflare Worker + D1) and who is online.</li>
  *   <li><b>Party</b> - party status and manager.</li>
  *   <li><b>Storage</b> - the browser-folder storage settings.</li>
- *   <li><b>Appearance</b> - accent colour and hand position.</li>
+ *   <li><b>Appearance</b> - accent colour.</li>
  * </ul>
  *
  * Resource packs and the Modrinth browser moved to Options &gt; Resource Packs.
@@ -147,7 +147,7 @@ public final class VBVLauncherScreen extends Screen {
         perRow = Math.max(1, (contentW + cardGap) / (cardW + cardGap));
         thumbH = cardW * 9 / 16;
         cardH = thumbH + 16;
-        cardsTop = contentY + 18;
+        cardsTop = contentY + 34;
         visibleRows = Math.max(1, (contentBottom - cardsTop + cardGap) / (cardH + cardGap));
         int totalRows = (total + perRow - 1) / perRow;
         scrollRow = Math.max(0, Math.min(scrollRow, Math.max(0, totalRows - visibleRows)));
@@ -166,6 +166,8 @@ public final class VBVLauncherScreen extends Screen {
                     VBVConfigStore.saveAll();
                     button.setMessage(Component.literal(motionLabel()));
                 }));
+            addRenderableWidget(new VBVUi.ThemedButton(contentX + contentW - 86, contentY + 17, 86, 13,
+                "UPLOAD PNG", VBVUi.Style.SMALL, button -> VBVCustomPanorama.startUpload()));
         }
         layoutCards();
     }
@@ -184,6 +186,16 @@ public final class VBVLauncherScreen extends Screen {
             card.setWidth(cardW);
             card.setHeight(cardH);
             card.visible = row >= 0 && row < visibleRows;
+        }
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        VBVCustomPanorama.tick();
+        if (VBVCustomPanorama.consumeChanged()) {
+            // The card list gained a panorama; rebuild the tab so it shows up immediately.
+            rebuildWidgets();
         }
     }
 
@@ -207,6 +219,10 @@ public final class VBVLauncherScreen extends Screen {
         int headerW = contentW - (contentW >= 200 ? 90 : 0);
         graphics.text(font, VBVUi.fit(font, "MENU BACKDROP  -  " + active.toUpperCase(), headerW), contentX, contentY + 2,
             0xFFFFFFFF, true);
+        if (VBVCustomPanorama.available()) {
+            graphics.text(font, VBVUi.fit(font, VBVCustomPanorama.status(), headerW), contentX, contentY + 20,
+                VBVUi.TEXT_DIM, false);
+        }
         int totalRows = (cards.size() + perRow - 1) / perRow;
         if (totalRows > visibleRows) {
             graphics.text(font, "Scroll for more", contentX, contentBottom - 8, VBVUi.TEXT_DISABLED, false);
@@ -422,11 +438,6 @@ public final class VBVLauncherScreen extends Screen {
         if (previewW >= 90) {
             addRenderableWidget(new VBVUi.ThemedButton(previewX, customY, previewW, 26, "PLAY", VBVUi.Style.PRIMARY, b -> { }));
             addRenderableWidget(new VBVUi.ThemedButton(previewX, customY + 30, previewW, 20, "OPTIONS", VBVUi.Style.MENU, b -> { }));
-        }
-        int handY = customY + 3 * rowH + 6;
-        if (handY + 22 <= contentBottom) {
-            addRenderableWidget(new VBVUi.ThemedButton(contentX, handY, Math.min(contentW, 260), 22, "HAND POSITION",
-                VBVUi.Style.MENU, b -> VBVNav.open(new VBVFirstPersonAnimationsConfigScreen(this))));
         }
     }
 

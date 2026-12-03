@@ -5,7 +5,8 @@ import java.util.List;
 /**
  * One pack's options while the player is editing them. Changes are made on the values at once, written to storage a
  * moment after the last change (and when a screen closes), and the resources are reloaded once when the player leaves
- * the pack's top screen, only if the pack is switched on and something that needs a reload changed.
+ * the pack's top screen if something that needs a reload changed. The reload does not depend on the selected flag:
+ * the pack may have been switched on after this session opened.
  */
 public final class RpoSession {
     /** Ticks (20 a second) to wait after the last change before writing it. */
@@ -94,9 +95,13 @@ public final class RpoSession {
         return saveError;
     }
 
-    /** True when leaving should reload the resource packs: the pack is on and an option that needs it changed. */
+    /**
+     * True when leaving should reload the resource packs. A changed option is enough: the pack may
+     * have been switched on from the resource-pack screen after this session was opened, and the
+     * old selected flag would then suppress the reload that makes the setting visible.
+     */
     public boolean reloadNeeded() {
-        return needsReload && selected;
+        return needsReload;
     }
 
     /** Called when the reload was started, so entering the pack's options again does not reload twice. */

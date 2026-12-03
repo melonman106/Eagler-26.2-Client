@@ -40,7 +40,8 @@ RENDERER_MISSING_ANCHOR = (
 RENDERER_MISSING_HOOK = (
     "      if (tintIndex >= this.tintSources.size()) {\n"
     "         // VBV_POLYTONE: a block modifier may give this tint index a colormap even when the\n"
-    "         // block has no vanilla tint source for it.\n"
+    "         // block has no vanilla tint source for it. Keep the real index: compound colormaps\n"
+    "         // use it to choose the texture, and passing -1 would only use the whole-face entry.\n"
     f"         return {VBV}.tint(level, state, pos, tintIndex, -1);\n"
     "      } else {\n"
 )
