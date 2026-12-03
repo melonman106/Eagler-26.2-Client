@@ -1,8 +1,9 @@
 package com.melonman106.vbvclient;
 
 /**
- * Plain-JVM checks for the frame-budget and heap-fit maths. Neither class imports a game type, so this runs without the
- * Minecraft tree: {@code VBV/test/run-vbv-core-tests.sh}.
+ * Plain-JVM checks for the game-free cores: frame-budget and heap-fit maths, and the settings-text escaping.
+ * None of those classes imports a game type, so this runs without the Minecraft tree:
+ * {@code VBV/test/run-vbv-core-tests.sh}.
  */
 public final class PerfCoreTests {
     private static int checks;
@@ -14,6 +15,7 @@ public final class PerfCoreTests {
         frames();
         summaries();
         heap();
+        configText();
         System.out.println(checks + " checks, " + failures + " failed");
         if (failures > 0) System.exit(1);
     }
@@ -118,5 +120,18 @@ public final class PerfCoreTests {
             "an unreported heap cap is not treated as zero");
         check(VBVHeapPlan.report(0, 12, 2, 10).contains("Heap fit"), "the report has a heap-fit line");
         check(VBVHeapPlan.report(2048, 20, 4, 0).contains("fits"), "the report says when it fits");
+    }
+
+    static void configText() {
+        check("a\nb".equals(VBVConfigText.decode(VBVConfigText.encode("a\nb"))),
+            "a multi-line config value survives a save/load");
+        check("back\\slash".equals(VBVConfigText.decode(VBVConfigText.encode("back\\slash"))),
+            "a backslash in a config value survives a save/load");
+        check("plain".equals(VBVConfigText.encode("plain")), "a plain config value is written unchanged");
+        check("a\\nb".equals(VBVConfigText.encode("a\nb")), "a newline is escaped onto one line");
+        check("a\nb".equals(VBVConfigText.decode("a\\nb")), "an escaped newline decodes back");
+        check("x\\qy".equals(VBVConfigText.decode("x\\qy")), "an unknown escape is preserved, not dropped");
+        check("a\nb\nc".equals(VBVConfigText.decode(VBVConfigText.encode("a\nb\nc"))),
+            "the Modrinth installed list keeps every project id");
     }
 }

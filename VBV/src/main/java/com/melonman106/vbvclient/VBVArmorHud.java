@@ -28,7 +28,6 @@ public final class VBVArmorHud {
     private static final int OFFHAND_OFFSET = 29;
     private static final int ATTACK_INDICATOR_OFFSET = 23;
     private static final int WARNING_SIZE = 8;
-    private static boolean renderErrorLogged;
 
     private static final EquipmentSlot[] SLOT_IDS = {
         EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
@@ -46,15 +45,39 @@ public final class VBVArmorHud {
 
     private static final Random RANDOM = new Random();
 
+    /**
+     * A bad frame skips the HUD and retries with a growing delay. The saved switch is never
+     * touched, so an HUD error cannot make the mod look like it switched itself off.
+     */
+    private static boolean renderFailed;
+    private static long retryAfterMillis;
+    private static int failures;
+
     private VBVArmorHud() {}
 
     public static void render(GuiGraphicsExtractor graphics) {
+        if (renderFailed) {
+            if (System.currentTimeMillis() < retryAfterMillis) return;
+            renderFailed = false;
+        }
         try {
             renderInner(graphics);
+            failures = 0;
         } catch (Throwable t) {
-            // A HUD bug must never take down the client; stop retrying every frame.
-            VBVArmorHudConfig.enabled = false;
+            // A HUD bug must never take down the client, but it must recover on its own too.
+            renderFailed = true;
+            failures = Math.min(5, failures + 1);
+            long delay = Math.min(60_000L, 2000L << failures);
+            retryAfterMillis = System.currentTimeMillis() + delay;
+            System.err.println("[VBV Armor HUD] rendering failed, retrying in " + (delay / 1000) + " s: " + t);
         }
+    }
+
+    /** Clears the failure so switching the HUD on again retries it immediately. */
+    public static void clearFailure() {
+        renderFailed = false;
+        retryAfterMillis = 0L;
+        failures = 0;
     }
 
     private static void renderInner(GuiGraphicsExtractor graphics) {

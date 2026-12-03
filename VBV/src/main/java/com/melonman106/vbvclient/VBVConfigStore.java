@@ -10,20 +10,34 @@ public final class VBVConfigStore {
     private static final String STORAGE_KEY = "vbv_feature_config_v2";
     private static final Map<String, String> VALUES = new HashMap<>();
     private static boolean loaded;
+    /** A session that could not read the store must not write its defaults over the saved ones. */
+    private static boolean loadFailed;
     private VBVConfigStore() {}
 
     private static void ensureLoaded() {
         if (loaded) return;
-        loaded = true;
         try {
             byte[] bytes = EagRuntime.getStorage(STORAGE_KEY);
-            if (bytes == null || bytes.length == 0) return;
-            String raw = new String(bytes, StandardCharsets.UTF_8);
-            for (String line : raw.split("\\n")) {
-                int split = line.indexOf('=');
-                if (split > 0) VALUES.put(line.substring(0, split), line.substring(split + 1));
+            Map<String, String> parsed = new HashMap<>();
+            if (bytes != null && bytes.length > 0) {
+                String raw = new String(bytes, StandardCharsets.UTF_8);
+                for (String line : raw.split("\\n")) {
+                    int split = line.indexOf('=');
+                    if (split > 0) parsed.put(line.substring(0, split), VBVConfigText.decode(line.substring(split + 1)));
+                }
             }
+            VALUES.putAll(parsed);
+            // Only now is the store known: an empty map is a new profile, not a read failure.
+            loaded = true;
         } catch (Throwable ignored) {
+            // Browser storage was not ready (or the bytes were unreadable). Leave loaded false so
+            // a later read retries; marking it loaded here made the store look empty, and the next
+            // saveAll() then overwrote every saved switch with its default. Until the session has
+            // actually read the store, flush() keeps its defaults in memory instead of on disk.
+            if (!loadFailed) {
+                loadFailed = true;
+                System.err.println("[VBV Config] browser storage could not be read; settings are kept for this session only");
+            }
         }
     }
 
@@ -40,10 +54,13 @@ public final class VBVConfigStore {
 
     private static void flush() {
         ensureLoaded();
+        // The in-memory values started from defaults when the read failed; writing them would
+        // replace the player's saved switches. Keep them for this session instead.
+        if (loadFailed) return;
         try {
             StringBuilder raw = new StringBuilder();
             for (Map.Entry<String, String> entry : VALUES.entrySet()) {
-                raw.append(entry.getKey()).append('=').append(entry.getValue()).append('\n');
+                raw.append(entry.getKey()).append('=').append(VBVConfigText.encode(entry.getValue())).append('\n');
             }
             EagRuntime.setStorage(STORAGE_KEY, raw.toString().getBytes(StandardCharsets.UTF_8));
         } catch (Throwable ignored) {

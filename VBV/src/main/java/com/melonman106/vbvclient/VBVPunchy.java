@@ -66,6 +66,8 @@ public final class VBVPunchy {
     public static final int OFFSET_MAX = 40;
 
     private static boolean enabled = false;
+    /** A render error pauses Punchy for this session without changing the player's saved switch. */
+    private static boolean renderFaulted;
     private static int offsetX = 0;
     private static int offsetY = 0;
     private static int offsetZ = 0;
@@ -99,15 +101,16 @@ public final class VBVPunchy {
 
     public static void setEnabled(boolean value) {
         enabled = value;
+        if (value) renderFaulted = false;
     }
 
     public static void toggle() {
-        enabled = !enabled;
+        setEnabled(!enabled);
     }
 
     /** True when the renderer should use Punchy: switched on and a pack with clips and rules is loaded. */
     public static boolean isActive() {
-        return enabled && loaded;
+        return enabled && loaded && !renderFaulted;
     }
 
     public static String status() {
@@ -134,6 +137,8 @@ public final class VBVPunchy {
 
     /** Called from the entity renderer dispatcher's reload (every resource reload): reads the pack's Punchy files. */
     public static void reload(ResourceManager manager) {
+        // A new pack may not hit whatever the last render choked on, so give it a fresh try.
+        renderFaulted = false;
         try {
             PunchyLibrary lib = new PunchyLibrary();
             PunchyRules ruleSet = new PunchyRules();
@@ -220,7 +225,7 @@ public final class VBVPunchy {
     public static boolean submit(ItemInHandRenderer renderer, AbstractClientPlayer player, InteractionHand hand,
                                  HumanoidArm arm, ItemStack stack, PoseStack poseStack,
                                  SubmitNodeCollector collector, int light) {
-        if (!enabled || !loaded) return false;
+        if (!enabled || !loaded || renderFaulted) return false;
         try {
             if (!stack.isEmpty() && stack.has(DataComponents.MAP_ID)) return false;
             if (player.isInvisible()) return false;
@@ -286,10 +291,11 @@ public final class VBVPunchy {
             }
             return true;
         } catch (Exception error) {
-            // Never break the frame: fall back to vanilla and stay off until the next reload.
-            System.err.println(LOG + "rendering failed, switching Punchy off: " + error);
-            enabled = false;
-            status = "Switched off after an error: " + error;
+            // Never break the frame: fall back to vanilla for this session. The saved switch is
+            // left on; saving it off here made Punchy look like it disabled itself.
+            System.err.println(LOG + "rendering failed, pausing Punchy until the next reload: " + error);
+            renderFaulted = true;
+            status = "Paused after a render error (reload resources to retry): " + error;
             return false;
         }
     }

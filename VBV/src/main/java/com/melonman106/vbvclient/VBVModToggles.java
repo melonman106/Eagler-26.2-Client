@@ -72,7 +72,10 @@ public final class VBVModToggles {
     public static void setEnabled(String id, boolean enabled) {
         if (!canToggle(id)) return;
         switch (id) {
-            case "ukus-armor-hud": VBVArmorHudConfig.enabled = enabled; break;
+            case "ukus-armor-hud":
+                VBVArmorHudConfig.enabled = enabled;
+                if (enabled) VBVArmorHud.clearFailure();
+                break;
             case "simple-hud-enhanced": VBVSimpleHudConfig.enabled = enabled; break;
             case "mouse-tweaks":
                 VBVMouseTweaks.setWheelTweakEnabled(enabled);

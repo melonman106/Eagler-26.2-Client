@@ -41,7 +41,7 @@ Note: This is a custom Eaglercraft implementation, not the original OptiFine mod
 ### Connected textures
 Resource packs can replace full block faces with OptiFine / MCPatcher **Connected Textures**. A pack puts `assets/minecraft/optifine/ctm/<folder>/<name>.properties` (older packs use `mcpatcher/ctm/`) next to the 47 tile PNGs it lists; the properties choose the blocks or sprites, the tiles, the faces and how neighbours connect.
 - Read: standard `method=ctm` (the 47-tile, 8-way layout), `tiles=0-46` as ranges, numbers or paths, `matchBlocks` (including `property=value` lists), `matchTiles`, `faces` (`all`, `sides`, `top`, `bottom`, `north`, `south`, `east`, `west`), `connect=block|state`, and the `block_<name>.properties` shorthand for `matchBlocks`.
-- The tiles are stitched into the block atlas when the resource pack reloads, and each rendered full block face picks its tile from the eight surrounding blocks. Switch it off under **Options > Modded Settings > CTM**; turning it on or changing a pack applies after **F3+T**.
+- The tiles are stitched into the block atlas when the resource pack reloads, and each rendered full block face picks its tile from the eight surrounding blocks. Switch it off under **Mods > OptiFine > Connected Textures (CTM)**; turning it on or changing a pack applies after **F3+T**.
 - Not read: `ctm_compact`, overlays, `horizontal`, `vertical`, `top`, `random`, `repeat` and `fixed` methods, `biomes`, `heights`, block entity `name`, `innerSeams`, and texture-of-texture matching for `connect=tile` (it is approximated by block identity). Rules that need those are skipped and reported in the log.
 - The properties parser and the 47-tile table are covered by plain-JVM tests (`VBV/test/run-ctm-core-tests.sh`); the face rendering has not been checked in-game against a connected-textures pack yet, so report anything that looks like the wrong edge tile together with the pack name.
 
@@ -61,9 +61,9 @@ Resource packs can recolour block models, the four biome colour functions and th
 - The parser and sampler maths are covered by `VBV/test/run-polytone-core-tests.sh` (149 checks); the game hooks were checked against the pinned Eagler source but the feature has not been run in a game yet. See [`docs/polytone.md`](docs/polytone.md) for the formats and the full limit list.
 
 ### Punchy resource packs
-The client can play the first-person hand animations of **Punchy** resource packs such as HyperPunchy. Switch it on under **Options > Modded Settings > Hand Position...**; while it is on and a pack is loaded it replaces the client's own hand animations.
+The client can play the first-person hand animations of **Punchy** resource packs such as HyperPunchy. Switch it on under **Mods > Punchy**; while it is on and a pack is loaded it replaces the client's own hand animations.
 - Reads the pack's `punchy/animations`, `punchy/compat` and (optionally) `punchy/geo/player.geo.json`, and plays the right clip for attacking, mining, eating, drawing a bow, blocking and equipping items.
-- It has not been run in the game yet: the maths and rules are covered by plain-JVM tests, but how the arm and held item sit still needs checking in the game (the Hand Position rows nudge the item). Mining is detected approximately, and the `interaction` / `inspect` rules and the pack's camera shake are not used yet.
+- It has not been run in the game yet: the maths and rules are covered by plain-JVM tests, but how the arm and held item sit still needs checking in the game (the item offsets on the Punchy page nudge it). Mining is detected approximately, and the `interaction` / `inspect` rules and the pack's camera shake are not used yet.
 - See [`docs/punchy.md`](docs/punchy.md) for the files it reads, what triggers what and the known limits.
 
 ### Main Features
@@ -328,7 +328,7 @@ proportion at any window size or GUI scale (a lower GUI scale just makes the tex
   moves through it, with the asset count and unpack time written to the log. The page that appears before the game starts (the browser
   page and WebAssembly download) is not part of it.
 - **Extras** has a sidebar: Panoramas, Hero (skin and name), Friends, Party, Storage and Appearance
-  (accent colour, hand position).
+  (accent colour).
 - **Options > Resource Packs** now has a **Modrinth** icon in the top-right corner (the Modrinth mark from
   `VBV/PackIcons/modrinth.png`) that opens the Modrinth pack browser. The footer keeps only
   *Import Pack...* and *Done*. Resource packs are no longer listed in the Mods menu; they still work

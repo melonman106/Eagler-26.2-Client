@@ -66,6 +66,8 @@ public final class VBVLauncherScreen extends Screen {
     private int cardsTop;
     private int visibleRows = 1;
     private int scrollRow;
+    /** Last known stored-panorama state, so the card list can be rebuilt when it changes. */
+    private boolean customStored;
 
     private final List<Hint> hints = new ArrayList<>();
 
@@ -111,6 +113,7 @@ public final class VBVLauncherScreen extends Screen {
             case STORAGE -> buildStorage();
             case APPEARANCE -> buildAppearance();
         }
+        customStored = VBVCustomPanorama.hasStored();
     }
 
     private void switchTab(Tab next) {
@@ -193,8 +196,14 @@ public final class VBVLauncherScreen extends Screen {
     public void tick() {
         super.tick();
         VBVCustomPanorama.tick();
+        boolean storedNow = VBVCustomPanorama.hasStored();
         if (VBVCustomPanorama.consumeChanged()) {
             // The card list gained a panorama; rebuild the tab so it shows up immediately.
+            customStored = storedNow;
+            rebuildWidgets();
+        } else if (tab == Tab.PANORAMAS && storedNow != customStored) {
+            // Storage became readable after the tab was built and it holds an upload.
+            customStored = storedNow;
             rebuildWidgets();
         }
     }
@@ -219,8 +228,11 @@ public final class VBVLauncherScreen extends Screen {
         int headerW = contentW - (contentW >= 200 ? 90 : 0);
         graphics.text(font, VBVUi.fit(font, "MENU BACKDROP  -  " + active.toUpperCase(), headerW), contentX, contentY + 2,
             0xFFFFFFFF, true);
-        if (VBVCustomPanorama.available()) {
-            graphics.text(font, VBVUi.fit(font, VBVCustomPanorama.status(), headerW), contentX, contentY + 20,
+        // Any meaningful status, including a failed upload, belongs on screen; nothing is
+        // reported while no custom panorama exists at all.
+        String customStatus = VBVCustomPanorama.status();
+        if (!customStatus.isEmpty()) {
+            graphics.text(font, VBVUi.fit(font, customStatus, headerW), contentX, contentY + 20,
                 VBVUi.TEXT_DIM, false);
         }
         int totalRows = (cards.size() + perRow - 1) / perRow;
@@ -261,7 +273,15 @@ public final class VBVLauncherScreen extends Screen {
                 graphics.text(f, label, x + (w - f.width(label)) / 2, y + (th - f.lineHeight) / 2, VBVUi.TEXT_DIM, true);
             } else {
                 Identifier preview = VBVPanoramaOverlay.preview(panorama);
-                graphics.blit(RenderPipelines.GUI_TEXTURED, preview, x, y, 0, 0, w, th, w, th, w, th);
+                if (preview == null) {
+                    // The upload is saved but its texture could not be shown; the header says why.
+                    graphics.fillGradient(x, y, x + w, y + th, 0xFF2B3A52, 0xFF121822);
+                    String label = "CUSTOM";
+                    graphics.text(f, label, x + (w - f.width(label)) / 2, y + (th - f.lineHeight) / 2,
+                        VBVUi.TEXT_DIM, true);
+                } else {
+                    graphics.blit(RenderPipelines.GUI_TEXTURED, preview, x, y, 0, 0, w, th, w, th, w, th);
+                }
             }
             int edge = active ? VBVTheme.accent() : (lit ? 0xFFFFFFFF : 0xFF808080);
             graphics.outline(x, y, w, th, edge);

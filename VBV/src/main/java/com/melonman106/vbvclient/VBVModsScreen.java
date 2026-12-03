@@ -485,9 +485,9 @@ public final class VBVModsScreen extends Screen {
     }
 
     /**
-     * Draw the real 64x64 mod icon when the resource is available. A deterministic
-     * letter badge is drawn underneath first so a missing/bad resource can never
-     * leave the Mod Menu with an empty icon slot.
+     * Draw the real mod icon when the resource exists. A missing or unreadable icon falls back to
+     * a deterministic letter badge, but nothing is painted underneath a valid icon: transparent
+     * art (AppleSkin, Uku's Armor HUD, ...) must show through instead of a coloured square.
      */
     private void drawIcon(GuiGraphicsExtractor graphics, VBVModInfo info, int x, int y, int size) {
         try {

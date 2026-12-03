@@ -11,7 +11,11 @@ import net.minecraft.network.chat.Component;
  * available to the renderer but Punchy is the mod-facing control now.
  */
 public final class VBVPunchyConfigScreen extends Screen {
+    /** Rows stay 24 px apart so five controls, the status line and Done fit a 240 px GUI. */
+    private static final int ROW = 24;
     private final Screen parent;
+    /** Top of the status line, set by {@link #init()}. */
+    private int statusY;
 
     public VBVPunchyConfigScreen(Screen parent) {
         super(Component.literal("Punchy"));
@@ -21,28 +25,33 @@ public final class VBVPunchyConfigScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        int rowH = Math.max(22, Math.min(28, (height - 96) / 5));
-        int y = Math.max(48, height / 2 - rowH * 2);
+        int y = controlsTop();
 
         addRenderableWidget(Button.builder(toggleLabel(), button -> {
             VBVPunchy.toggle();
             VBVConfigStore.saveAll();
             button.setMessage(toggleLabel());
         }).bounds(width / 2 - 130, y, 260, 20).build());
-        y += rowH;
+        y += ROW;
 
-        addAxisRow(y, "Side (X)", 0); y += rowH;
-        addAxisRow(y, "Height (Y)", 1); y += rowH;
-        addAxisRow(y, "Depth (Z)", 2); y += rowH;
+        addAxisRow(y, "Side (X)", 0); y += ROW;
+        addAxisRow(y, "Height (Y)", 1); y += ROW;
+        addAxisRow(y, "Depth (Z)", 2); y += ROW;
 
         addRenderableWidget(Button.builder(Component.literal("Reset item position"), button -> {
             VBVPunchy.resetOffsets();
             VBVConfigStore.saveAll();
             VBVNav.open(new VBVPunchyConfigScreen(parent));
         }).bounds(width / 2 - 130, y, 260, 20).build());
+        statusY = y + 28;
 
         addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
             .bounds(width / 2 - 50, height - 28, 100, 20).build());
+    }
+
+    /** First control row: low enough for the heading and note, leaving room for status and Done. */
+    private int controlsTop() {
+        return Math.max(52, height / 2 - 60);
     }
 
     private void addAxisRow(int y, String label, int axis) {
@@ -91,12 +100,14 @@ public final class VBVPunchyConfigScreen extends Screen {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         String heading = title.getString();
         graphics.text(font, heading, width / 2 - font.width(heading) / 2, 14, 0xFFFFFFFF, true);
-        String note = "Put a Punchy pack in your resource packs, then press F3+T.";
+        String note = VBVUi.fit(font, "Put a Punchy pack in your resource packs, then press F3+T.", width - 16);
         graphics.text(font, note, width / 2 - font.width(note) / 2, 30, 0xFFAAAAAA, false);
-        String status = "Loaded: " + VBVPunchy.status();
-        graphics.text(font, status, width / 2 - font.width(status) / 2, height - 52,
+        // An error message can be long; ellipsize it instead of running off both edges.
+        String status = VBVUi.fit(font, "Loaded: " + VBVPunchy.status(), width - 16);
+        graphics.text(font, status, width / 2 - font.width(status) / 2, statusY,
             VBVPunchy.isActive() ? 0xFF7BE07B : 0xFFAAAAAA, true);
-        String units = "Units are 1/100 block. Depth + = closer, Height + = higher.";
-        graphics.text(font, units, width / 2 - font.width(units) / 2, height - 40, 0xFFAAAAAA, false);
+        String units = VBVUi.fit(font, "Units are 1/100 block. Depth + = closer, Height + = higher.", width - 16);
+        graphics.text(font, units, width / 2 - font.width(units) / 2, statusY + font.lineHeight + 2,
+            0xFFAAAAAA, false);
     }
 }

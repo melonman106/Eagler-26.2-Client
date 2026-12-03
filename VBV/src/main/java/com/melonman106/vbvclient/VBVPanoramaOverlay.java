@@ -59,7 +59,9 @@ public final class VBVPanoramaOverlay {
 
     /** Number of panoramas found in the panorama folder at build time, plus an uploaded still. */
     public static int count() {
-        return IDS.length + (VBVCustomPanorama.available() || VBVCustomPanorama.hasStored() ? 1 : 0);
+        // Reading the stored bytes is enough for the card list. Decoding/uploading the texture
+        // here would schedule GPU work just because a screen asked how many cards there are.
+        return IDS.length + (VBVCustomPanorama.hasStored() ? 1 : 0);
     }
 
     public static String name(int index) {
@@ -87,7 +89,7 @@ public final class VBVPanoramaOverlay {
             select(-1);
             return;
         }
-        if (CUSTOM_ID.equals(id) && (VBVCustomPanorama.available() || VBVCustomPanorama.hasStored())) {
+        if (CUSTOM_ID.equals(id) && VBVCustomPanorama.hasStored()) {
             select(IDS.length);
             return;
         }
@@ -122,9 +124,13 @@ public final class VBVPanoramaOverlay {
         cachedPanorama = -1;
     }
 
-    /** First frame of a panorama, used as its thumbnail in the Extras screen. */
+    /**
+     * First frame of a panorama, used as its thumbnail in the Extras screen. The uploaded still
+     * returns null while its texture is unavailable, so the card can draw a placeholder instead
+     * of asking the texture manager for a resource that does not exist.
+     */
     public static Identifier preview(int index) {
-        if (index == IDS.length) return VBVCustomPanorama.texture();
+        if (index == IDS.length) return VBVCustomPanorama.available() ? VBVCustomPanorama.texture() : null;
         return frame(index, 0);
     }
 
@@ -145,7 +151,12 @@ public final class VBVPanoramaOverlay {
      */
     public static boolean render(GuiGraphicsExtractor graphics, int width, int height) {
         if (selected == IDS.length) {
-            if (!VBVCustomPanorama.available()) return false;
+            if (!VBVCustomPanorama.available()) {
+                // A saved image that can no longer be decoded must not leave "Custom upload"
+                // selected with nothing drawn; fall back to the vanilla panorama.
+                if (!VBVCustomPanorama.hasStored()) select(-1);
+                return false;
+            }
             VBVCustomPanorama.render(graphics, width, height);
             return true;
         }

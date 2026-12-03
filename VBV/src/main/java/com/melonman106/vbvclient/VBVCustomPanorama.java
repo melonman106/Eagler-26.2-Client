@@ -21,12 +21,23 @@ public final class VBVCustomPanorama {
     private static final String STORAGE_KEY = "vbv.custom_panorama";
     private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("vbvclient", "panorama/custom");
     private static final int MAX_BYTES = 8 * 1024 * 1024;
+    /** A failed texture upload is retried at most this many times, three seconds apart. */
+    private static final int MAX_LOAD_ATTEMPTS = 3;
+    private static final long RETRY_DELAY_MILLIS = 3000L;
 
+    private static boolean stored;
+    private static byte[] storedBytes;
+    /** True once the image is registered with the texture manager. */
     private static boolean loaded;
     private static boolean available;
     private static boolean waiting;
     private static boolean changed;
-    private static String status = "No custom panorama uploaded";
+    private static int loadAttempts;
+    private static long retryAfterMillis;
+    /** When an empty storage read may be checked again, so a slow start cannot hide an upload. */
+    private static long nextStorageCheckMillis;
+    /** Empty while nothing has been uploaded; otherwise the last result, shown in the tab header. */
+    private static String status = "";
 
     private VBVCustomPanorama() {}
 
@@ -88,75 +99,128 @@ public final class VBVCustomPanorama {
             status = "That PNG is larger than 8 MB";
             return;
         }
-        try {
-            NativeImage image = NativeImage.read(new ByteArrayInputStream(bytes));
-            if (image.getWidth() <= 0 || image.getHeight() <= 0) {
-                image.close();
-                status = "That PNG has no pixels";
-                return;
-            }
-            Minecraft minecraft = Minecraft.getInstance();
-            if (minecraft == null) {
-                image.close();
-                status = "The game is not ready yet";
-                return;
-            }
-            // Replacing a registered texture: release the old one first so repeated uploads do
-            // not leave a texture behind in the manager.
-            if (available) {
-                try {
-                    minecraft.getTextureManager().release(TEXTURE);
-                } catch (RuntimeException ignored) {
-                    // It may already be gone.
-                }
-            }
-            // DynamicTexture keeps the image for later uploads and closes it with the texture.
-            // Do not close it here, or a texture reload would read a freed image.
-            DynamicTexture texture = new DynamicTexture(() -> "VBV custom panorama", image);
-            minecraft.getTextureManager().register(TEXTURE, texture);
-            EagRuntime.setStorage(STORAGE_KEY, bytes);
-            loaded = true;
-            available = true;
-            changed = true;
-            status = "Custom panorama uploaded";
-        } catch (Throwable t) {
-            status = "That file is not a readable PNG: " + t.getMessage();
+        NativeImage image = decode(bytes, "That file is not a readable PNG");
+        if (image == null) return;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft == null) {
+            image.close();
+            status = "The game is not ready yet";
+            return;
         }
+        // Save first: if browser storage refuses the image, the menu must not show a backdrop
+        // that silently disappears on the next launch.
+        try {
+            EagRuntime.setStorage(STORAGE_KEY, bytes);
+        } catch (Throwable t) {
+            image.close();
+            status = "The PNG could not be saved (browser storage may be full); try a smaller image.";
+            return;
+        }
+        stored = true;
+        storedBytes = bytes;
+        loadAttempts = 0;
+        // Rebuild the card list now, even if the texture itself cannot be shown: the header then
+        // reports why instead of the saved upload being invisible until the screen is reopened.
+        changed = true;
+        if (!registerTexture(minecraft, image, "The PNG was saved but could not be shown: ")) {
+            available = false;
+            // Leave loaded false so the saved bytes get another chance instead of the upload
+            // working for one frame and then vanishing.
+            loaded = false;
+            return;
+        }
+        loaded = true;
+        available = true;
+        // The image is owned by the registered texture now; the saved bytes are in storage.
+        storedBytes = null;
+        status = "Custom panorama uploaded";
     }
 
+    /**
+     * Decodes the saved image the first time a menu actually draws it. The tab lists the card from
+     * the stored bytes alone, so a slow start cannot burn the retries before the GPU is ready.
+     */
     private static void ensureLoaded() {
         if (loaded) return;
-        try {
-            byte[] bytes = EagRuntime.getStorage(STORAGE_KEY);
-            if (bytes == null || bytes.length == 0 || bytes.length > MAX_BYTES) {
-                loaded = true;
-                return;
-            }
-            Minecraft minecraft = Minecraft.getInstance();
-            // The config store loads before the texture manager exists on some launches; retry
-            // the decode when the menu is actually drawn instead of giving up permanently.
-            if (minecraft == null) return;
-            NativeImage image = NativeImage.read(new ByteArrayInputStream(bytes));
-            DynamicTexture texture = new DynamicTexture(() -> "VBV custom panorama", image);
-            minecraft.getTextureManager().register(TEXTURE, texture);
-            loaded = true;
-            available = true;
-            status = "Custom panorama loaded";
-        } catch (Throwable t) {
-            loaded = true;
+        if (!hasStored()) return;
+        if (loadAttempts >= MAX_LOAD_ATTEMPTS) return;
+        long now = System.currentTimeMillis();
+        if (now < retryAfterMillis) return;
+        loadAttempts++;
+        retryAfterMillis = now + RETRY_DELAY_MILLIS;
+        NativeImage image = decode(storedBytes, "The saved custom panorama could not be decoded");
+        if (image == null) {
+            // Corrupt or unsupported bytes will not decode on a later frame either.
+            stored = false;
+            storedBytes = null;
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft == null) {
+            image.close();
+            // Not an attempt: the texture manager does not exist yet. Retry on the next draw.
+            loadAttempts = Math.max(0, loadAttempts - 1);
+            retryAfterMillis = 0L;
+            return;
+        }
+        if (!registerTexture(minecraft, image, "The saved custom panorama could not be shown: ")) {
             available = false;
-            status = "The saved custom panorama could not be loaded: " + t.getMessage();
+            return;
+        }
+        loaded = true;
+        available = true;
+        storedBytes = null;
+        status = "Custom panorama loaded";
+    }
+
+    /** Decodes one PNG and rejects an empty one; sets the status and returns null on failure. */
+    private static NativeImage decode(byte[] bytes, String failure) {
+        NativeImage image;
+        try {
+            image = NativeImage.read(new ByteArrayInputStream(bytes));
+        } catch (Throwable t) {
+            status = failure + ": " + t;
+            return null;
+        }
+        if (image.getWidth() > 0 && image.getHeight() > 0) return image;
+        image.close();
+        status = failure + ": the image has no pixels";
+        return null;
+    }
+
+    /** Registers the decoded image, closing it on failure. The texture manager closes the old one. */
+    private static boolean registerTexture(Minecraft minecraft, NativeImage image, String failure) {
+        DynamicTexture texture = null;
+        try {
+            texture = new DynamicTexture(() -> "VBV custom panorama", image);
+            minecraft.getTextureManager().register(TEXTURE, texture);
+            return true;
+        } catch (Throwable t) {
+            if (texture != null) texture.close(); else image.close();
+            status = failure + t.getMessage();
+            return false;
         }
     }
 
     /** True when bytes for a custom panorama have been saved, even before they are decoded. */
     public static boolean hasStored() {
+        if (stored) return true;
+        long now = System.currentTimeMillis();
+        if (now < nextStorageCheckMillis) return false;
+        // Throttle before touching storage, so a blocked API is not called on every frame.
+        nextStorageCheckMillis = now + 5000L;
         try {
             byte[] bytes = EagRuntime.getStorage(STORAGE_KEY);
-            return bytes != null && bytes.length > 0 && bytes.length <= MAX_BYTES;
+            if (bytes != null && bytes.length > 0 && bytes.length <= MAX_BYTES) {
+                stored = true;
+                storedBytes = bytes;
+                nextStorageCheckMillis = 0L;
+                return true;
+            }
         } catch (Throwable ignored) {
-            return false;
+            // Blocked or not ready; the deadline above waits before asking again.
         }
+        return false;
     }
 
     /** Draws the uploaded still, scaled to the menu. */

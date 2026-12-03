@@ -30,7 +30,10 @@ public final class VBVArmorHudConfigScreen extends Screen {
     protected void init() {
         super.init();
         button(0, 0, () -> "Armor HUD: " + onOff(VBVArmorHudConfig.enabled),
-            () -> VBVArmorHudConfig.enabled = !VBVArmorHudConfig.enabled);
+            () -> {
+                VBVArmorHudConfig.enabled = !VBVArmorHudConfig.enabled;
+                if (VBVArmorHudConfig.enabled) VBVArmorHud.clearFailure();
+            });
         button(1, 0, () -> "Anchor: " + VBVArmorHudConfig.ANCHORS[VBVArmorHudConfig.anchor],
             () -> VBVArmorHudConfig.anchor = VBVArmorHudConfig.next(VBVArmorHudConfig.anchor, VBVArmorHudConfig.ANCHORS.length));
         button(0, 1, () -> "Side: " + VBVArmorHudConfig.SIDES[VBVArmorHudConfig.side],
