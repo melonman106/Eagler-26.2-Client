@@ -32,8 +32,8 @@ public final class VBVPolytoneCore {
     public static final int DEFAULT_COLOR = Integer.MIN_VALUE;
     /** Tint indexes above this are so rare that reading them would only cost memory. */
     public static final int MAX_TINT_INDEX = 7;
-    /** A colormap is normally 256x256; anything larger is treated as a bad resource. */
-    public static final int MAX_TEXTURE_SIDE = 4096;
+    /** A colormap is normally 256x256; pack sunset strips reach 9600px before downsampling. */
+    public static final int MAX_TEXTURE_SIDE = 16384;
 
     /** Map colour ids 0..61, in {@code MapColor}'s own order. */
     private static final String[] MATERIALS = {
@@ -256,6 +256,25 @@ public final class VBVPolytoneCore {
         return namespace + ":" + path;
     }
 
+    /**
+     * The id of a Polytone data file: its namespace and file name only, without the directory
+     * that says what kind of file it is. {@code davidparticles:polytone/custom_particles/pollen}
+     * becomes {@code davidparticles:pollen}; {@code polytone/config_entries/rain_fx.json} becomes
+     * {@code minecraft:rain_fx}.
+     */
+    public static String fileId(String location) {
+        if (location == null) return null;
+        String text = location.trim();
+        if (text.isEmpty()) return null;
+        int colon = text.indexOf(':');
+        String namespace = colon < 0 ? "minecraft" : text.substring(0, colon);
+        String path = colon < 0 ? text : text.substring(colon + 1);
+        int slash = path.lastIndexOf('/');
+        if (slash >= 0) path = path.substring(slash + 1);
+        if (path.endsWith(".json")) path = path.substring(0, path.length() - 5);
+        return id(namespace + ":" + path);
+    }
+
     private static boolean valid(String text, boolean path) {
         if (text.isEmpty()) return false;
         for (int i = 0; i < text.length(); i++) {
@@ -328,14 +347,22 @@ public final class VBVPolytoneCore {
         if (json.has("color_modifier")) {
             throw new IllegalArgumentException("color_modifier expressions are not supported");
         }
-        if (json.has("biome_id_mapper")) {
-            throw new IllegalArgumentException("biome_id_mapper is not supported");
-        }
         if (json.has("biomes")) {
             throw new IllegalArgumentException("biome-compound colormaps are not supported");
         }
-        if (json.has("texture_size")) {
-            throw new IllegalArgumentException("texture_size is not supported");
+        Map<String, Double> biomeIds = biomeIds(json.get("biome_id_mapper"));
+        double textureSize = 1.0D;
+        JsonElement mapper = json.get("biome_id_mapper");
+        if (mapper != null && mapper.isJsonObject()) {
+            JsonElement size = mapper.getAsJsonObject().get("texture_size");
+            if (size != null && size.isJsonPrimitive() && size.getAsJsonPrimitive().isNumber()) {
+                textureSize = size.getAsDouble();
+            }
+        } else if (json.has("texture_size")) {
+            JsonElement size = json.get("texture_size");
+            if (size != null && size.isJsonPrimitive() && size.getAsJsonPrimitive().isNumber()) {
+                textureSize = size.getAsDouble();
+            }
         }
         if (json.has("fallback_colormap")) {
             String fallback = axisText(json.get("fallback_colormap"), "fallback_colormap");
@@ -343,8 +370,8 @@ public final class VBVPolytoneCore {
                 throw new IllegalArgumentException("fallback_colormap '" + fallback + "' is not supported");
             }
         }
-        Expr x = expr(axisText(json.get("x_axis"), "temperature"));
-        Expr y = expr(axisText(json.get("y_axis"), "downfall"));
+        Expr x = axisExpr(axisText(json.get("x_axis"), "temperature"), biomeIds, textureSize);
+        Expr y = axisExpr(axisText(json.get("y_axis"), "downfall"), biomeIds, textureSize);
         int defaultColor = DEFAULT_COLOR;
         if (json.has("default_color")) {
             Integer parsed = colorElement(json.get("default_color"));
@@ -352,6 +379,28 @@ public final class VBVPolytoneCore {
             defaultColor = parsed;
         }
         return new Colormap(x, y, defaultColor, flag(json, "triangular", false), flag(json, "rounds", true));
+    }
+
+    private static Map<String, Double> biomeIds(JsonElement element) {
+        Map<String, Double> out = new LinkedHashMap<>();
+        if (element == null || !element.isJsonObject()) return out;
+        for (Map.Entry<String, JsonElement> entry : element.getAsJsonObject().entrySet()) {
+            String key = key(entry.getKey());
+            if (key.equals("texture_size")) continue;
+            if (key.indexOf(':') < 0) key = "minecraft:" + key;
+            JsonElement value = entry.getValue();
+            if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
+                out.put(key, value.getAsDouble());
+            }
+        }
+        return out;
+    }
+
+    private static Expr axisExpr(String text, Map<String, Double> biomeIds, double textureSize) {
+        if ("biome_id".equals(key(text)) && !biomeIds.isEmpty()) {
+            return new Expr(new BiomeId(biomeIds, textureSize), true, false, false);
+        }
+        return expr(text);
     }
 
     private static String axisText(JsonElement element, String fallback) {
@@ -441,6 +490,49 @@ public final class VBVPolytoneCore {
         double downfall();
         /** A block state property's numeric value, or NaN when it is absent or not numeric. */
         double property(String name);
+
+        /** Ticks since the world started; time-based pack colormaps read this. */
+        default double gameTime() {
+            return 0.0D;
+        }
+
+        /** Day time in ticks (0..23999); {@code DAY_TIME} in pack expressions. */
+        default double dayTime() {
+            return 0.0D;
+        }
+
+        /** Rain level 0..1, or 0 outside a world. */
+        default double rain() {
+            return 0.0D;
+        }
+
+        /** Sky light 0..15 at the sampled position. */
+        default double skyLight() {
+            return 15.0D;
+        }
+
+        /** The local player's position, which distance/height pack colormaps read. */
+        default double playerX() {
+            return x();
+        }
+
+        default double playerY() {
+            return y();
+        }
+
+        default double playerZ() {
+            return z();
+        }
+
+        /** Render distance in chunks. */
+        default double renderDistance() {
+            return 12.0D;
+        }
+
+        /** The biome id used by a colormap's {@code biome_id_mapper}, or null. */
+        default String biomeId() {
+            return null;
+        }
     }
 
     /** A compiled sampler expression. */
@@ -510,8 +602,29 @@ public final class VBVPolytoneCore {
                 case 3 -> env.temperature();
                 case 4 -> env.downfall();
                 case 5 -> clamp01(env.y() / 128.0D);
+                case 6 -> env.gameTime();
+                case 7 -> env.dayTime();
+                case 8 -> env.rain();
+                case 9 -> env.skyLight();
+                case 10 -> env.playerX();
+                case 11 -> env.playerY();
+                case 12 -> env.playerZ();
+                case 13 -> env.renderDistance();
+                case 14 -> env.x();
+                case 15 -> env.y();
+                case 16 -> env.z();
                 default -> Double.NaN;
             };
+        }
+    }
+
+    /** The column of a {@code biome_id_mapper}: 1 - index/(texture_size - 1). */
+    private record BiomeId(Map<String, Double> ids, double textureSize) implements Node {
+        public double eval(Env env) {
+            String biome = env == null ? null : env.biomeId();
+            if (biome == null) return 0.0D;
+            double index = ids.getOrDefault(key(biome), 0.0D);
+            return 1.0D - index / Math.max(1.0D, textureSize - 1.0D);
         }
     }
 
@@ -527,6 +640,18 @@ public final class VBVPolytoneCore {
         }
     }
 
+    private record Not(Node value) implements Node {
+        public double eval(Env env) {
+            return value.eval(env) == 0.0D ? 1.0D : 0.0D;
+        }
+    }
+
+    private record Ternary(Node condition, Node yes, Node no) implements Node {
+        public double eval(Env env) {
+            return condition.eval(env) != 0.0D ? yes.eval(env) : no.eval(env);
+        }
+    }
+
     private record Binary(int op, Node left, Node right) implements Node {
         public double eval(Env env) {
             double a = left.eval(env);
@@ -537,7 +662,15 @@ public final class VBVPolytoneCore {
                 case 2 -> a * b;
                 case 3 -> a / b;
                 case 4 -> a % b;
-                default -> Math.pow(a, b);
+                case 5 -> Math.pow(a, b);
+                case 6 -> a != 0.0D && b != 0.0D ? 1.0D : 0.0D;
+                case 7 -> a != 0.0D || b != 0.0D ? 1.0D : 0.0D;
+                case 8 -> a == b ? 1.0D : 0.0D;
+                case 9 -> a != b ? 1.0D : 0.0D;
+                case 10 -> a < b ? 1.0D : 0.0D;
+                case 11 -> a <= b ? 1.0D : 0.0D;
+                case 12 -> a > b ? 1.0D : 0.0D;
+                default -> a >= b ? 1.0D : 0.0D;
             };
         }
     }
@@ -555,6 +688,7 @@ public final class VBVPolytoneCore {
     private static final int MAX = 10;
     private static final int CLAMP = 11;
     private static final int LERP = 12;
+    private static final int NOISE = 13;
 
     private record Function(int op, Node[] args) implements Node {
         public double eval(Env env) {
@@ -581,6 +715,7 @@ public final class VBVPolytoneCore {
                 }
                 case CLAMP -> clamp(a, args[1].eval(env), args[2].eval(env));
                 case LERP -> a + (args[1].eval(env) - a) * args[2].eval(env);
+                case NOISE -> noise(a, args.length > 1 ? args[1].eval(env) : 0.0D);
                 default -> Double.NaN;
             };
         }
@@ -605,6 +740,50 @@ public final class VBVPolytoneCore {
         }
 
         private Node expression() {
+            Node condition = or();
+            skipSpace();
+            if (take('?')) {
+                Node yes = expression();
+                skipSpace();
+                if (!take(':')) throw error("missing ':' in a conditional");
+                return new Ternary(condition, yes, expression());
+            }
+            return condition;
+        }
+
+        private Node or() {
+            Node left = and();
+            while (takeWord("||")) left = new Binary(7, left, and());
+            return left;
+        }
+
+        private Node and() {
+            Node left = equality();
+            while (takeWord("&&")) left = new Binary(6, left, equality());
+            return left;
+        }
+
+        private Node equality() {
+            Node left = relational();
+            while (true) {
+                if (takeWord("==")) left = new Binary(8, left, relational());
+                else if (takeWord("!=")) left = new Binary(9, left, relational());
+                else return left;
+            }
+        }
+
+        private Node relational() {
+            Node left = sum();
+            while (true) {
+                if (takeWord(">=")) left = new Binary(13, left, sum());
+                else if (takeWord("<=")) left = new Binary(11, left, sum());
+                else if (takeWord(">")) left = new Binary(12, left, sum());
+                else if (takeWord("<")) left = new Binary(10, left, sum());
+                else return left;
+            }
+        }
+
+        private Node sum() {
             Node left = term();
             while (true) {
                 skipSpace();
@@ -621,14 +800,23 @@ public final class VBVPolytoneCore {
                 if (take('*')) left = new Binary(2, left, unary());
                 else if (take('/')) left = new Binary(3, left, unary());
                 else if (take('%')) left = new Binary(4, left, unary());
+                else if (implicitProduct()) left = new Binary(2, left, unary());
                 else return left;
             }
+        }
+
+        private boolean implicitProduct() {
+            skipSpace();
+            if (at >= text.length()) return false;
+            char c = text.charAt(at);
+            return Character.isDigit(c) || c == '.' || c == '(';
         }
 
         private Node unary() {
             skipSpace();
             if (take('-')) return new Negate(unary());
             if (take('+')) return unary();
+            if (take('!')) return new Not(unary());
             return power();
         }
 
@@ -662,12 +850,25 @@ public final class VBVPolytoneCore {
                 case "e" -> new Constant(Math.E);
                 case "zero" -> new Constant(0.0D);
                 case "one" -> new Constant(1.0D);
+                case "true" -> new Constant(1.0D);
+                case "false" -> new Constant(0.0D);
                 case "o.x" -> positionVariable(0);
                 case "o.y" -> positionVariable(1);
                 case "o.z" -> positionVariable(2);
                 case "o.temperature", "temperature", "o.temp", "temp" -> biomeVariable(3);
                 case "o.downfall", "downfall", "o.humidity", "humidity" -> biomeVariable(4);
                 case "y_level" -> positionVariable(5);
+                case "time", "game_time", "gametime", "g.time" -> gameVariable(6);
+                case "day_time", "daytime", "g.day_time", "g.daytime" -> gameVariable(7);
+                case "rain", "g.rain" -> gameVariable(8);
+                case "sky_light", "skylight", "g.sky_light", "g.skylight" -> gameVariable(9);
+                case "player_x", "g.player_x" -> gameVariable(10);
+                case "player_y", "g.player_y" -> gameVariable(11);
+                case "player_z", "g.player_z" -> gameVariable(12);
+                case "render_distance", "renderdistance", "g.render_distance" -> gameVariable(13);
+                case "pos_x", "g.pos_x" -> gameVariable(14);
+                case "pos_y", "g.pos_y" -> gameVariable(15);
+                case "pos_z", "g.pos_z" -> gameVariable(16);
                 default -> throw error("'" + identifier + "' is not supported");
             };
         }
@@ -679,6 +880,11 @@ public final class VBVPolytoneCore {
 
         private Node positionVariable(int kind) {
             position = true;
+            return new Variable(kind);
+        }
+
+        private Node gameVariable(int kind) {
+            // These are world-global, not position-derived; samplers can still be cached by section.
             return new Variable(kind);
         }
 
@@ -705,6 +911,7 @@ public final class VBVPolytoneCore {
                 case "max" -> MAX;
                 case "clamp" -> CLAMP;
                 case "lerp" -> LERP;
+                case "noise" -> NOISE;
                 default -> throw error("'" + name + "' is not a supported function");
             };
             List<Node> args = new ArrayList<>();
@@ -720,6 +927,7 @@ public final class VBVPolytoneCore {
                 case POW -> 2;
                 case CLAMP, LERP -> 3;
                 case SQRT, ABS, FLOOR, CEIL, ROUND, SIN, COS, TAN -> 1;
+                case NOISE -> -1;
                 default -> -1;
             };
             if (required < 0 && args.isEmpty()) throw error(name + "() needs an argument");
@@ -786,6 +994,13 @@ public final class VBVPolytoneCore {
                 return true;
             }
             return false;
+        }
+
+        private boolean takeWord(String word) {
+            skipSpace();
+            if (!text.regionMatches(false, at, word, 0, word.length())) return false;
+            at += word.length();
+            return true;
         }
 
         private void skipSpace() {
@@ -891,6 +1106,30 @@ public final class VBVPolytoneCore {
 
     private static double clamp(double value, double min, double max) {
         return value < min ? min : Math.min(value, max);
+    }
+
+    /** Deterministic 2-D value noise in 0..1, matching the particle interpreter's sampler. */
+    private static double noise(double x, double y) {
+        int x0 = (int) Math.floor(x);
+        int y0 = (int) Math.floor(y);
+        double fx = x - x0;
+        double fy = y - y0;
+        double sx = fx * fx * (3.0D - 2.0D * fx);
+        double sy = fy * fy * (3.0D - 2.0D * fy);
+        double a = hash(x0, y0);
+        double b = hash(x0 + 1, y0);
+        double c = hash(x0, y0 + 1);
+        double d = hash(x0 + 1, y0 + 1);
+        double top = a + (b - a) * sx;
+        double bottom = c + (d - c) * sx;
+        return top + (bottom - top) * sy;
+    }
+
+    private static double hash(int x, int y) {
+        int h = x * 374761393 + y * 668265263;
+        h = (h ^ (h >>> 13)) * 1274126177;
+        h ^= h >>> 16;
+        return (h & 0x7FFFFFFF) / (double) 0x7FFFFFFF;
     }
 
     /** A flat list of a JSON array's strings, used by callers that read the two top-level lists. */

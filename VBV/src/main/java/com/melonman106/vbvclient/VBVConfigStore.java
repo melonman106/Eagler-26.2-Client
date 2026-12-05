@@ -46,6 +46,18 @@ public final class VBVConfigStore {
         return VALUES.getOrDefault(key, fallback);
     }
 
+    /** A string stored by another feature (pack configs use this). */
+    static String readString(String key, String fallback) {
+        return read(key, fallback);
+    }
+
+    /** Stores a string now, so a pack config survives a reload or a restart. */
+    static void writeString(String key, String value) {
+        if (key == null || value == null) return;
+        write(key, value);
+        flush();
+    }
+
     /** Accepts primitive config values and serializes them consistently. */
     private static void write(String key, Object value) {
         ensureLoaded();

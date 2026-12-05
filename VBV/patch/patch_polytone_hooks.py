@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Polytone resource-pack colours: block colormaps, biome colours and map colours.
+"""Polytone resource-pack support: overlays, colours, attributes, particles and emitters.
 
-Nine edits in four files, all installed or none:
+All hooks (eleven source files) are installed together, or none are:
 
   1. ModelBlockRenderer.computeTintColor (twice) - a block modifier's colormap replaces the tint
      for a tinted quad, including blocks with no vanilla tint source.
@@ -11,13 +11,20 @@ Nine edits in four files, all installed or none:
      and Biome keeps private.
   4. Biome.getWaterColor - the water's own biome colour, which is asked for by biome without a
      position.
-  5. EntityRenderDispatcher.onResourceManagerReload - rescans the selected packs.
+  5. Pack.readPackMetadata - adds the directories selected by polytone_condition, which vanilla
+     never selects because they use format 0/0.
+  6. EnvironmentAttributeProbe.getValue - biome sky/fog/cloud attribute overrides.
+  7. ClientLevel.doAnimateTick and addDestroyBlockEffect - block particle emitters.
+  8. ParticleEngine.makeParticle - custom particle replacement and particle_modifiers.
+  9. Particle and SingleQuadParticle accessors used by the custom particle runtime.
+  10. EntityRenderDispatcher.onResourceManagerReload - rescans the selected packs.
+  11. WeatherAttributes.addLayer - honors a dimension modifier's rain/thunder REMOVE.
 
-The parsers, samplers and the scan live in VBVPolytoneCore / VBVPolytone. With no Polytone files
-in any pack every hook returns the vanilla colour; with the Mods switch off they do nothing at
-all. Every anchor must match exactly once, or the script aborts before writing anything; a second
-run is a no-op. The anchors were checked against the pinned U2 workspace commit in
-02-compile-eagler-vbv.yml.
+The parsers, expression interpreter, samplers and scan live in the VBVPolytone* classes. With no
+Polytone files in any pack every hook returns the vanilla value; with the Mods switch off they do
+nothing at all. Every anchor must match exactly once, or the script aborts before writing
+anything; a second run is a no-op. The anchors were checked against the pinned U2 workspace
+commit in 02-compile-eagler-vbv.yml.
 """
 from pathlib import Path
 import sys
@@ -134,6 +141,164 @@ for anchor, replacement, label in BIOME_EDITS:
 EDITS.append((BIOME, BIOME_DOWNFALL_ANCHOR, BIOME_DOWNFALL_HOOK, "biome downfall"))
 EDITS.append((BIOME, BIOME_WATER_ANCHOR, BIOME_WATER_HOOK, "biome water colour"))
 EDITS.append(RELOAD)
+
+# --- dimension weather removals ---------------------------------------------------------
+WEATHER = "net/minecraft/world/attribute/WeatherAttributes.java"
+WEATHER_ANCHOR = (
+    "      system.addTimeBasedLayer(attribute, (result, cacheTickId) -> {\n"
+    "         float thunderLevel = weatherAccess.thunderLevel();\n"
+)
+WEATHER_HOOK = (
+    "      system.addTimeBasedLayer(attribute, (result, cacheTickId) -> {\n"
+    "         // VBV_POLYTONE: a dimension modifier's rain/thunder layer may REMOVE this attribute.\n"
+    f"         if ({VBV}.weatherRemoved(weatherAccess.level(), attribute)) return result;\n"
+    "         float thunderLevel = weatherAccess.thunderLevel();\n"
+)
+EDITS.append((WEATHER, WEATHER_ANCHOR, WEATHER_HOOK, "dimension weather removals"))
+
+WEATHER_LEVEL_ANCHOR = (
+    "      float rainLevel();\n"
+    "\n"
+    "      float thunderLevel();\n"
+)
+WEATHER_LEVEL_HOOK = (
+    "      Level level();\n"
+    "\n"
+    "      float rainLevel();\n"
+    "\n"
+    "      float thunderLevel();\n"
+)
+EDITS.append((WEATHER, WEATHER_LEVEL_ANCHOR, WEATHER_LEVEL_HOOK, "weather level accessor"))
+
+WEATHER_LEVEL_IMPL_ANCHOR = (
+    "         return new WeatherAttributes.WeatherAccess() {\n"
+    "            @Override\n"
+    "            public float rainLevel() {\n"
+)
+WEATHER_LEVEL_IMPL_HOOK = (
+    "         return new WeatherAttributes.WeatherAccess() {\n"
+    "            @Override\n"
+    "            public Level level() {\n"
+    "               return level;\n"
+    "            }\n"
+    "\n"
+    "            @Override\n"
+    "            public float rainLevel() {\n"
+)
+EDITS.append((WEATHER, WEATHER_LEVEL_IMPL_ANCHOR, WEATHER_LEVEL_IMPL_HOOK, "weather level implementation"))
+
+# --- conditional overlays -------------------------------------------------------------
+PACK = "net/minecraft/server/packs/repository/Pack.java"
+PACK_ANCHOR = (
+    "            List<String> overlaySet = overlays != null ? overlays.overlaysForVersion(currentPackVersion) : List.of();\n"
+    "            return new Pack.Metadata(meta.description(), packCompatibility, requiredFlags, overlaySet);\n"
+)
+PACK_HOOK = (
+    "            List<String> overlaySet = overlays != null ? overlays.overlaysForVersion(currentPackVersion) : List.of();\n"
+    "            // VBV_POLYTONE: add overlays selected by polytone_condition. They use format 0/0,\n"
+    "            // which vanilla never picks, so a pack like Visual Effects+ would otherwise be empty.\n"
+    f"            overlaySet = {VBV}.polytoneOverlays(pack, type, overlaySet);\n"
+    "            return new Pack.Metadata(meta.description(), packCompatibility, requiredFlags, overlaySet);\n"
+)
+EDITS.append((PACK, PACK_ANCHOR, PACK_HOOK, "conditional overlays"))
+
+# --- biome environment attributes -----------------------------------------------------
+PROBE = "net/minecraft/world/attribute/EnvironmentAttributeProbe.java"
+PROBE_ANCHOR = (
+    "      return valueProbe.get(attribute, partialTicks);\n"
+    "   }\n"
+    "\n"
+    "   private class ValueProbe<Value> {"
+)
+PROBE_HOOK = (
+    "      // VBV_POLYTONE: biome_modifiers can replace sky/fog/cloud/water-fog colours and fog\n"
+    "      // distances. The probe owns the level and camera position the attribute is sampled at.\n"
+    f"      return {VBV}.attribute(this.level, this.position, attribute, valueProbe.get(attribute, partialTicks));\n"
+    "   }\n"
+    "\n"
+    "   private class ValueProbe<Value> {"
+)
+EDITS.append((PROBE, PROBE_ANCHOR, PROBE_HOOK, "environment attributes"))
+
+# --- block and entity particle emitters -----------------------------------------------
+CLIENT_LEVEL = f"{CLIENT}/multiplayer/ClientLevel.java"
+ANIMATE_ANCHOR = "      state.getBlock().animateTick(state, this, pos, animateRandom);\n"
+ANIMATE_HOOK = (
+    "      state.getBlock().animateTick(state, this, pos, animateRandom);\n"
+    "      // VBV_POLYTONE: block_modifiers may attach particle emitters to this block.\n"
+    f"      {VBV}.blockAnimateTick(this, pos, state, animateRandom);\n"
+)
+EDITS.append((CLIENT_LEVEL, ANIMATE_ANCHOR, ANIMATE_HOOK, "block particle emitters"))
+DESTROY_ANCHOR = (
+    "   public void addDestroyBlockEffect(final BlockPos pos, final BlockState blockState) {\n"
+    "      if (!blockState.isAir() && blockState.shouldSpawnTerrainParticles()) {\n"
+)
+DESTROY_HOOK = (
+    "   public void addDestroyBlockEffect(final BlockPos pos, final BlockState blockState) {\n"
+    "      // VBV_POLYTONE: tick_source=block_broken emitters (the leaf-break particles).\n"
+    f"      if ({VBV}.blockBroken(this, pos, blockState)) return;\n"
+    "      if (!blockState.isAir() && blockState.shouldSpawnTerrainParticles()) {\n"
+)
+EDITS.append((CLIENT_LEVEL, DESTROY_ANCHOR, DESTROY_HOOK, "block broken emitters"))
+
+# --- custom particle creation and vanilla particle modifiers --------------------------
+ENGINE = f"{CLIENT}/particle/ParticleEngine.java"
+ENGINE_ANCHOR = (
+    "      ParticleProvider<T> provider = (ParticleProvider<T>)this.resourceManager.getProviders().get(BuiltInRegistries.PARTICLE_TYPE.getId(options.getType()));\n"
+    "      return provider == null ? null : provider.createParticle(options, this.level, x, y, z, xa, ya, za, this.random);\n"
+)
+ENGINE_HOOK = (
+    "      // VBV_POLYTONE: custom particle ids replace a vanilla particle; the vanilla provider is\n"
+    "      // built first so the replacement can keep its sprite. particle_modifiers adjust ordinary\n"
+    "      // particles after their provider creates them.\n"
+    "      ParticleProvider<T> provider = (ParticleProvider<T>)this.resourceManager.getProviders().get(BuiltInRegistries.PARTICLE_TYPE.getId(options.getType()));\n"
+    "      Particle particle = provider == null ? null : provider.createParticle(options, this.level, x, y, z, xa, ya, za, this.random);\n"
+    f"      Particle vbvCustom = {VBV}.createParticle(options, this.level, x, y, z, xa, ya, za, this.random, particle);\n"
+    "      if (vbvCustom != null) return vbvCustom;\n"
+    f"      return {VBV}.modifyParticle(particle, options);\n"
+)
+EDITS.append((ENGINE, ENGINE_ANCHOR, ENGINE_HOOK, "custom particles"))
+
+# --- accessors used by custom particles and particle modifiers ------------------------
+PARTICLE = f"{CLIENT}/particle/Particle.java"
+PARTICLE_ANCHOR = (
+    "   public void setParticleSpeed(final double xd, final double yd, final double zd) {\n"
+    "      this.xd = xd;\n"
+    "      this.yd = yd;\n"
+    "      this.zd = zd;\n"
+    "   }\n"
+)
+PARTICLE_HOOK = (
+    PARTICLE_ANCHOR
+    + "\n"
+    "   // VBV_POLYTONE: read-only position accessors for particle_modifier expressions.\n"
+    "   public double vbvX() { return this.x; }\n"
+    "   public double vbvY() { return this.y; }\n"
+    "   public double vbvZ() { return this.z; }\n"
+)
+EDITS.append((PARTICLE, PARTICLE_ANCHOR, PARTICLE_HOOK, "particle position accessors"))
+QUAD = f"{CLIENT}/particle/SingleQuadParticle.java"
+QUAD_ANCHOR = (
+    "   public void setColor(final float r, final float g, final float b) {\n"
+    "      this.rCol = r;\n"
+    "      this.gCol = g;\n"
+    "      this.bCol = b;\n"
+    "   }\n"
+)
+QUAD_HOOK = (
+    QUAD_ANCHOR
+    + "\n"
+    "   // VBV_POLYTONE: particle_modifier expressions read and write the quad's state.\n"
+    "   public TextureAtlasSprite vbvSprite() { return this.sprite; }\n"
+    "   public float vbvQuadSize() { return this.quadSize; }\n"
+    "   public void vbvSetQuadSize(final float value) { this.quadSize = value; }\n"
+    "   public float vbvRed() { return this.rCol; }\n"
+    "   public float vbvGreen() { return this.gCol; }\n"
+    "   public float vbvBlue() { return this.bCol; }\n"
+    "   public float vbvAlpha() { return this.alpha; }\n"
+    "   public void vbvSetAlpha(final float value) { this.alpha = value; }\n"
+)
+EDITS.append((QUAD, QUAD_ANCHOR, QUAD_HOOK, "particle quad accessors"))
 
 files = {}
 for rel, anchor, replacement, label in EDITS:

@@ -20,5 +20,11 @@ fi
 
 javac -Xlint:all,-classfile -cp "$gson" -d "$out" \
   "$src/VBVPolytoneCore.java" \
-  "$here/com/melonman106/vbvclient/polytone/PolytoneCoreTests.java"
+  "$src/VBVPolytoneExpr.java" \
+  "$src/VBVPolytoneMeta.java" \
+  "$src/VBVPolytoneParticles.java" \
+  "$src/VBVPolytoneBiomes.java" \
+  "$here/com/melonman106/vbvclient/polytone/PolytoneCoreTests.java" \
+  "$here/com/melonman106/vbvclient/polytone/PolytonePackTests.java"
 java -Xmx256m -cp "$out:$gson" com.melonman106.vbvclient.polytone.PolytoneCoreTests
+java -Xmx256m -cp "$out:$gson" com.melonman106.vbvclient.polytone.PolytonePackTests

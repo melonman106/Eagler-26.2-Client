@@ -2,6 +2,7 @@ package com.melonman106.vbvclient.polytone;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.melonman106.vbvclient.VBVPolytoneBiomes;
 import com.melonman106.vbvclient.VBVPolytoneCore;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,7 @@ public final class PolytoneCoreTests {
         colorsJson();
         materials();
         ids();
+        fileIds();
         targets();
         compounds();
         expressions();
@@ -26,6 +28,7 @@ public final class PolytoneCoreTests {
         implicitTints();
         pngs();
         biomeAndModifiers();
+        dimensionRemovals();
         System.out.println(checks + " checks, " + failed + " failed");
         if (failed != 0) System.exit(1);
     }
@@ -190,14 +193,24 @@ public final class PolytoneCoreTests {
         eq(false, expr("0.5").usesPosition(), "a constant needs nothing");
 
         rejects("r.rand()", "random functions are not reproducible");
-        rejects("g.time", "global time is not supported");
-        rejects("biome_id", "biome ids are not supported");
-        rejects("o.noise(1,2)", "noise is not supported");
+        eq(0.0, eval("g.time", new Env()), "global time is supported");
+        eq(0.0, eval("noise(0,0)", new Env()), "noise is supported");
+        eq(1.0, eval("(PLAYER_Y <= 57)", new Env()), "comparisons are supported");
+        eq(2.0, eval("(PLAYER_Y <= 57) * 2", new Env()), "comparisons compose with arithmetic");
+        eq(1.0, eval("RAIN == 0 ? 1 : 0", new Env()), "conditionals are supported");
+        rejects("biome_id", "bare biome ids need a biome_id_mapper");
         rejects("unknown(1)", "unknown functions are rejected");
         rejects("sin()", "a function needs an argument");
         rejects("clamp(1,2)", "clamp needs three arguments");
         rejects("(1+2", "an unclosed parenthesis is rejected");
         rejects("1 +", "a trailing operator is rejected");
+    }
+
+    private static void fileIds() {
+        eq("davidparticles:pollen", VBVPolytoneCore.fileId("davidparticles:polytone/custom_particles/pollen.json"),
+            "fileId uses namespace and filename");
+        eq("config:rain_fx", VBVPolytoneCore.fileId("config:polytone/config_entries/rain_fx.json"),
+            "fileId keeps the overlay namespace");
     }
 
     private static void implicitTints() {
@@ -210,6 +223,20 @@ public final class PolytoneCoreTests {
             "a plain and a tinted texture");
         eq(List.of(), VBVPolytoneCore.implicitTints(Set.of(base + "_9.png"), base, 8),
             "an out-of-range tint is ignored");
+    }
+
+    private static void dimensionRemovals() {
+        JsonObject groups = obj("""
+            { "rain": { "minecraft:visual/sky_color": "REMOVE",
+                        "visual/fog_color": { "argument": "REMOVE" },
+                        "visual/sunrise_sunset_color": "#00000000" },
+              "thunder": { "visual/sky_light_factor": "remove" } }
+            """);
+        eq(Set.of("visual/sky_color", "visual/fog_color"), VBVPolytoneBiomes.removed(groups, "rain"),
+            "rain REMOVE accepts a value and an argument");
+        eq(Set.of("visual/sky_light_factor"), VBVPolytoneBiomes.removed(groups, "thunder"),
+            "thunder REMOVE is case-insensitive");
+        eq(Set.of(), VBVPolytoneBiomes.removed(groups, "base"), "a missing weather group removes nothing");
     }
 
     private static void colormaps() {
@@ -260,10 +287,19 @@ public final class PolytoneCoreTests {
 
         rejectsColormap("{ \"x_axis\": \"r.noise(o.x)\" }");
         rejectsColormap("{ \"color_modifier\": { \"red\": 0.5 } }");
-        rejectsColormap("{ \"biome_id_mapper\": { \"minecraft:forest\": 0.1 } }");
         rejectsColormap("{ \"fallback_colormap\": \"my_pack:other\" }");
         rejectsColormap("{ \"biomes\": { \"minecraft:forest\": \"minecraft:grass_color\" } }");
-        rejectsColormap("{ \"texture_size\": \"16\" }");
+        acceptsColormap("{ \"texture_size\": \"16\" }");
+        int[] biomePixels = new int[16];
+        for (int i = 0; i < 16; i++) biomePixels[i] = 0xFF000000 | i;
+        VBVPolytoneCore.Colormap biomeMap = VBVPolytoneCore.colormap(obj("""
+            { "x_axis": "biome_id", "y_axis": 0,
+              "biome_id_mapper": { "minecraft:forest": 0, "minecraft:desert": 8, "texture_size": 16 } }
+            """));
+        eq(0xFF000000, VBVPolytoneCore.sample(biomeMap, biomePixels, 16, 1, new Env(0, 0, 0, 0, 0, "minecraft:forest"), 0),
+            "biome_id_mapper column 0");
+        eq(0xFF000008, VBVPolytoneCore.sample(biomeMap, biomePixels, 16, 1, new Env(0, 0, 0, 0, 0, "minecraft:desert"), 0),
+            "biome_id_mapper column 8");
         acceptsColormap("{ \"fallback_colormap\": \"original\" }");
         eq(true, VBVPolytoneCore.colormap(obj("{ \"x_axis\": \"o.blockStateValue('age')\" }")).usesProperty(),
             "a colormap can depend on a property");
@@ -282,7 +318,7 @@ public final class PolytoneCoreTests {
         wrong[0] = 0;
         eq(null, VBVPolytoneCore.pngSize(wrong), "wrong signature");
         eq(null, VBVPolytoneCore.pngSize(pngHeader(0, 16)), "zero width");
-        eq(null, VBVPolytoneCore.pngSize(pngHeader(5000, 16)), "too wide");
+        eq(null, VBVPolytoneCore.pngSize(pngHeader(20000, 16)), "too wide");
         byte[] wrongType = pngHeader(16, 16);
         wrongType[12] = 'X';
         eq(null, VBVPolytoneCore.pngSize(wrongType), "not an IHDR chunk");
@@ -320,6 +356,7 @@ public final class PolytoneCoreTests {
         private final double z;
         private final double temperature;
         private final double downfall;
+        private final String biomeId;
 
         Env() {
             this(3.5D, -2.0D);
@@ -334,11 +371,16 @@ public final class PolytoneCoreTests {
         }
 
         Env(double x, double y, double z, double temperature, double downfall) {
+            this(x, y, z, temperature, downfall, null);
+        }
+
+        Env(double x, double y, double z, double temperature, double downfall, String biomeId) {
             this.x = x;
             this.y = y;
             this.z = z;
             this.temperature = temperature;
             this.downfall = downfall;
+            this.biomeId = biomeId;
         }
 
         static Env biome(double temperature, double downfall) {
@@ -367,6 +409,10 @@ public final class PolytoneCoreTests {
 
         public double property(String name) {
             return "age".equals(name) ? 5.0D : Double.NaN;
+        }
+
+        public String biomeId() {
+            return biomeId;
         }
     }
 
