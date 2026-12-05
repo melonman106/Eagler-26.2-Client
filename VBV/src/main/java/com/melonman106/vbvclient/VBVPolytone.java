@@ -71,7 +71,8 @@ import net.minecraft.world.phys.Vec3;
  * </ul>
  *
  * <p>Not ported, and reported as such in the config screen and {@code docs/polytone.md}: custom
- * lightmaps and sky textures, post/core shaders (shader overlays are skipped), 3-D/GPU particle
+ * lightmaps and sky textures, post shaders (shader-named overlays are skipped; core shaders in
+ * other overlays load through the engine), 3-D/GPU particle
  * models and shader-only effects, particle sounds, GUI edits, item modifiers, dimension and fluid
  * modifiers, legacy block properties and biome-compound colormaps. Tags in biome {@code targets}
  * are also not resolved.</p>
@@ -493,7 +494,7 @@ public final class VBVPolytone {
         if (flatModels) note(notes, seen, "3-D particle models are drawn as flat sprites");
         if (flatGpu) note(notes, seen, "GPU particle shaders are drawn as normal sprites");
         if (skippedSounds) note(notes, seen, "particle sound emitters are not played");
-        note(notes, seen, "post shaders, custom core shaders and custom sky textures are still not ported");
+        note(notes, seen, "post shaders and custom sky textures are not ported; core shaders in selected overlays load through the engine");
 
         Map<Block, Rule> blocks = new LinkedHashMap<>();
         for (Map.Entry<Block, Map<Integer, Tint>> entry : pending.entrySet()) {
@@ -712,11 +713,10 @@ public final class VBVPolytone {
         List<String> out = new ArrayList<>(vanilla == null ? List.of() : vanilla);
         int applied = 0;
         for (String overlay : selected) {
-            // This client has no custom core/post shader pipeline. A shader overlay would hand raw
-            // GLSL to the vanilla shader manager instead of being ignored like every other
-            // unsupported Polytone feature, so keep it out of the resource stack.
+            // A shader-named overlay usually carries a post shader this port cannot apply. Keep
+            // it out of the stack; core shaders in the other overlays are compiled by the engine.
             if (overlay.toLowerCase(Locale.ROOT).contains("shader")) {
-                log("shader overlay '" + overlay + "' skipped (custom shaders are not ported)");
+                log("shader overlay '" + overlay + "' skipped (post shaders are not ported)");
                 continue;
             }
             if (!out.contains(overlay)) {
@@ -745,9 +745,10 @@ public final class VBVPolytone {
         boolean thunder = level.getThunderLevel(1.0F) > 0.0F;
         if (!rain && !thunder) return false;
         for (DimensionRule rule : current.dimensionModifiers) {
-            if (!rule.targets.contains(dimension)) continue;
-            if (thunder && rule.thunderRemoved.contains(name)) return true;
-            if (rain && rule.rainRemoved.contains(name)) return true;
+            if (VBVPolytoneBiomes.removes(rule.targets, rule.rainRemoved, rule.thunderRemoved,
+                dimension, rain, thunder, name)) {
+                return true;
+            }
         }
         return false;
     }

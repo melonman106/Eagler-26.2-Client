@@ -237,6 +237,15 @@ public final class PolytoneCoreTests {
         eq(Set.of("visual/sky_light_factor"), VBVPolytoneBiomes.removed(groups, "thunder"),
             "thunder REMOVE is case-insensitive");
         eq(Set.of(), VBVPolytoneBiomes.removed(groups, "base"), "a missing weather group removes nothing");
+        Set<String> target = Set.of("minecraft:overworld");
+        eq(true, VBVPolytoneBiomes.removes(target, Set.of("visual/sky_color"), Set.of(),
+            "minecraft:overworld", true, false, "visual/sky_color"), "rain removal matches the overworld");
+        eq(true, VBVPolytoneBiomes.removes(target, Set.of(), Set.of("visual/sky_color"),
+            "minecraft:overworld", false, true, "visual/sky_color"), "thunder removal applies while thundering");
+        eq(false, VBVPolytoneBiomes.removes(target, Set.of(), Set.of("visual/sky_color"),
+            "minecraft:overworld", true, false, "visual/sky_color"), "thunder removal does not leak into rain");
+        eq(false, VBVPolytoneBiomes.removes(target, Set.of("visual/sky_color"), Set.of(),
+            "minecraft:the_nether", true, false, "visual/sky_color"), "a different dimension keeps vanilla weather");
     }
 
     private static void colormaps() {

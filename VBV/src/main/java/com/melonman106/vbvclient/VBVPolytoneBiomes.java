@@ -3,6 +3,7 @@ package com.melonman106.vbvclient;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -128,6 +129,15 @@ public final class VBVPolytoneBiomes {
             out.add(element.getAsString());
         }
         return out;
+    }
+
+    /** Whether a dimension rule removes {@code attribute} for this dimension and weather. */
+    public static boolean removes(Collection<String> targets, Set<String> rainRemoved,
+                                  Set<String> thunderRemoved, String dimension,
+                                  boolean rain, boolean thunder, String attribute) {
+        if (targets == null || dimension == null || attribute == null || !targets.contains(dimension)) return false;
+        if (thunder && thunderRemoved != null && thunderRemoved.contains(attribute)) return true;
+        return rain && rainRemoved != null && rainRemoved.contains(attribute);
     }
 
     /**

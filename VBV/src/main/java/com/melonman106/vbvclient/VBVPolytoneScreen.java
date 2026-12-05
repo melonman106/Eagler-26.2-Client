@@ -67,7 +67,7 @@ public final class VBVPolytoneScreen extends Screen {
         lines.addAll(wrap(VBVPolytone.summary(), wrapWidth));
         lines.add("");
         lines.addAll(wrap("Ported: config entries and conditional overlays, block colormaps (including per tint index and biome_id columns), the four biome_colors functions, map.* palette colours and per-block map_color, biome environment attributes (sky, fog, cloud, water fog), custom particles and their texture lists, block and entity particle emitters (including block tags), nested emitters and particle modifiers.", wrapWidth));
-        lines.addAll(wrap("Not ported: custom lightmaps and sky, post and core shaders, 3-D particle models (drawn flat), GPU particle shaders (drawn flat), particle sounds, GUI edits, item modifiers, dimension modifiers other than rain/thunder weather removal, fluid modifiers (including water.png), legacy block_properties, biome-compound colormaps, color_modifier, block tags on tint modifiers, and custom noise seeds (the built-in value noise is used).", wrapWidth));
+        lines.addAll(wrap("Not ported: custom lightmaps and sky textures, post shaders, 3-D particle models (drawn flat), GPU particle shaders (drawn flat), particle sounds, GUI edits, item modifiers, dimension modifiers other than rain/thunder weather removal, fluid modifiers (including water.png), legacy block_properties, biome-compound colormaps, color_modifier, block tags on tint modifiers, and custom noise seeds (the built-in value noise is used).", wrapWidth));
         List<String> notes = VBVPolytone.notes();
         if (!notes.isEmpty()) {
             lines.add("");
