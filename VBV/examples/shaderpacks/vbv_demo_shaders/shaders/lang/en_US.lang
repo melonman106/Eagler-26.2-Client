@@ -1,0 +1,9 @@
+option.BRIGHTNESS=Brightness
+option.FOG_START=Fog start
+option.VIGNETTE=Vignette
+option.SEPIA=Sepia tone
+option.SHADE_MODE=Shading
+value.SHADE_MODE.0=Flat
+value.SHADE_MODE.1=Sun
+value.SHADE_MODE.2=Sun and sky
+screen.LOOK=Look

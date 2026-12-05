@@ -5,7 +5,8 @@ run-name: "07 - Mods, Punchy and JavaScript checks"
 # Runs the checks for the parts of the importable-mods system that use no game classes: the manifest/Fabric-faking
 # rules, the zip reader, the store and the example mods; and the game-free core of the Punchy resource-pack
 # animations (clip sampling, compat rules, rig maths, controller); the game-free core of Respackopts support (JSON5 reader,
-# option conditions, .rpo file rules, saved values); the game-free shader pack reader (zip, includes, options, shaders.properties); and a Node syntax check of every @JSBody script in
+# option conditions, .rpo file rules, saved values); the game-free shader pack reader (zip, includes, options, shaders.properties)
+# and GLSL translator, whose output for the demo shader pack is also compiled in headless Chromium (WebGL2) in a second job; and a Node syntax check of every @JSBody script in
 # the Java sources (a wrong escape in a Java string breaks the JavaScript, and the compiler cannot see it). It does not
 # build or start the game.
 on:
@@ -86,3 +87,32 @@ jobs:
       - name: Syntax-check the JavaScript inside @JSBody scripts
         shell: bash
         run: python3 VBV/patch/check_jsbody_syntax.py VBV/src/main/java
+
+  # The translator's output has to be accepted by a real WebGL2 shader compiler. This compiles and links every program of the
+  # demo shader pack in headless Chromium (software rendering). A large pack such as Complementary is checked by hand, as its
+  # licence keeps it out of the repository.
+  shader-gl-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright and Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+
+      - name: Compile the translated demo shaders in Chromium
+        shell: bash
+        run: bash VBV/test/run-shaderpack-gl-check.sh
