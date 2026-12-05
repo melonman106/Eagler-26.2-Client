@@ -450,7 +450,7 @@ public final class VBVPolytone {
                     VBVPolytoneBiomes.Rule rule = VBVPolytoneBiomes.parse(id.toString(), object(json(resource)));
                     if (rule != null) biomeRules.add(rule);
                 } else if (path.startsWith(DIMENSION_MODIFIERS)) {
-                    DimensionRule rule = parseDimensionRule(id.toString(), object(json(resource)));
+                    DimensionRule rule = parseDimensionRule(object(json(resource)));
                     if (rule != null) dimensionRules.add(rule);
                 }
             } catch (Throwable t) {
@@ -753,9 +753,8 @@ public final class VBVPolytone {
         return false;
     }
 
-    private static DimensionRule parseDimensionRule(String path, JsonObject json) {
-        String id = VBVPolytoneCore.fileId(path);
-        if (id == null || json == null) return null;
+    private static DimensionRule parseDimensionRule(JsonObject json) {
+        if (json == null) return null;
         DimensionRule rule = new DimensionRule();
         for (String target : VBVPolytoneBiomes.strings(json.get("targets"))) {
             String normalized = VBVPolytoneCore.id(target);
@@ -763,13 +762,9 @@ public final class VBVPolytone {
         }
         JsonObject groups = object(json.get("attributes_modifiers"));
         if (groups == null) return rule;
-        readRemoved(groups, "rain", rule.rainRemoved);
-        readRemoved(groups, "thunder", rule.thunderRemoved);
+        rule.rainRemoved.addAll(VBVPolytoneBiomes.removed(groups, "rain"));
+        rule.thunderRemoved.addAll(VBVPolytoneBiomes.removed(groups, "thunder"));
         return rule;
-    }
-
-    private static void readRemoved(JsonObject groups, String group, Set<String> output) {
-        output.addAll(VBVPolytoneBiomes.removed(groups, group));
     }
 
     /** A biome modifier's environment attribute value, or {@code vanilla}. */
