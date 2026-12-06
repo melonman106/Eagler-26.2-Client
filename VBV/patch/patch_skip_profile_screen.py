@@ -51,7 +51,13 @@ if MARKER in text:
         path.write_text(text, encoding="utf-8")
         print("[VBV profile] guarded the existing start-up profile read")
     else:
-        print("[VBV profile] start-up already goes straight to the title screen")
+        # The marker is here but no guarded read is, and no unguarded read matches either:
+        # an older build inserted the call at another indentation, or replaced it. Reporting
+        # success here would ship a build without the guard this script exists to install.
+        raise SystemExit(
+            "::error::VBV profile skip: VBV_SKIP_PROFILE is present but the start-up profile "
+            "read is neither guarded nor in a form this script can migrate; inspect " + REL
+        )
     raise SystemExit(0)
 
 branch_at = text.find(BRANCH)

@@ -200,8 +200,9 @@ if screen_candidates:
   if after and marker not in after:after="\n      // "+marker+after
   m=re.search(pattern,st)
   if not m:
-   print("[VBV] Screen hook target not found:",marker)
-   return st
+   # A silently missing screen hook drops the Fabric screen lifecycle for good; fail the
+   # patch stage the same way the startup anchors do.
+   raise RuntimeError("Screen hook target not found: "+marker)
   brace=st.find("{",m.start());end=matching_brace(st,brace)
   if end<0:raise RuntimeError("Could not locate Screen method end: "+marker)
   return st[:brace+1]+before+st[brace+1:end]+after+st[end:]
