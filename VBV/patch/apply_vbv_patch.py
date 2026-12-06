@@ -56,6 +56,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_registry_load_fallback.py",
     "patch_punchy_hooks.py",
     "patch_rpo_hooks.py",
+    "patch_cloud_rendering.py",
 )
 missing_scripts = [name for name in REQUIRED_PATCH_SCRIPTS if not (PATCH_DIR / name).is_file()]
 if missing_scripts:
@@ -73,6 +74,7 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(sanitize)",
     "subprocess.run([sys.executable, str(upstream_path)",
     "subprocess.run([sys.executable, str(post)",
+    "subprocess.run([sys.executable, str(cloud_rendering)",
     "subprocess.run([sys.executable, str(keybind_dispatch)",
     "subprocess.run([sys.executable, str(sleep_restore)",
     "subprocess.run([sys.executable, str(runtime_patch)",
@@ -398,6 +400,12 @@ finally:
 post = CLIENT_SIDE / "patch/post_vbv_fixes.py"
 if post.is_file():
     subprocess.run([sys.executable, str(post), *sys.argv[1:]], check=True)
+
+# Clouds: the setup kit's stub cloud shader and CloudRenderer's web early-return are replaced by a
+# real R8_SINT 2D-texture path on WebGL2. Resource-pack cloud textures (textures/environment/
+# clouds.png) and cloud shader overrides still take precedence through the normal resource reload.
+cloud_rendering = PATCH_DIR / "patch_cloud_rendering.py"
+subprocess.run([sys.executable, str(cloud_rendering), *sys.argv[1:]], check=True)
 
 # Build version: the workflow asks for the client version and this stage writes it into the copied
 # VBVClient.VERSION, which the boot/loading screens, the Mods list and the release check read.

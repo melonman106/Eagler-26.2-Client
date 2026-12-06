@@ -43,6 +43,9 @@ public final class VBVClient {
             System.err.println("[VBV] could not read the saved profile at startup: " + t);
         }
         try {
+            // Only the client applies feature settings after a recovered storage read. The server
+            // target has no client classes, so ensureLoaded() must not reach this method itself.
+            VBVConfigStore.setAfterStorageRecovery(VBVConfigStore::loadAll);
             VBVConfigStore.loadAll();
         } catch (Throwable t) {
             // A malformed or unreadable saved setting must not stop the rest of client init:

@@ -84,6 +84,10 @@ jobs:
         shell: bash
         run: bash VBV/test/run-cem-variant-tests.sh
 
+      - name: Run the WebGL2 cloud-shader checks
+        shell: bash
+        run: bash VBV/test/run-cloud-web-tests.sh
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

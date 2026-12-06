@@ -220,7 +220,7 @@ jobs:
                   )
               print(f"Verified {len(specials)} shield special model(s) keep the 180 degree rotation.")
           PYMODEL
-          for source in VBVSafeMode.java VBVHardware.java VBVPackIndex.java VBVSettingsFile.java VBVClient.java VBVAppleSkin.java VBVExtraFeatures.java VBVFirstPersonAnimations.java VBVFirstPersonAnimationsConfigScreen.java VBVStorage.java VBVStorageScreen.java HerzVBVBridge.java HerzClient.java HerzMod.java HerzModRegistry.java VBVGeneratedPackMods.java VBVLauncherScreen.java VBVModrinth.java VBVPackInstaller.java VBVTheme.java VBVUi.java VBVLod.java VBVLodCache.java VBVLodRenderer.java VBVModdedSettingsScreen.java VBVKeybinds.java VBVKeybindConfigScreen.java VBVMapPainter.java VBVWorldMapScreen.java VBVEntityCulling.java VBVPerf.java VBVAdaptive.java VBVMemory.java VBVDiagnosticsScreen.java VBVCem.java VBVCemJem.java VBVCemExpr.java VBVCemRig.java VBVCemNames.java VBVCemNbt.java VBVCtm.java VBVCtmCore.java VBVFriends.java VBVFriendsScreen.java VBVVoice.java VBVBetterF3.java VBVBoot.java VBVLoadingTheme.java VBVPanoramaOverlay.java VBVSplashScreen.java VBVModrinthScreen.java VBVBootScreen.java VBVDungeonsTitleScreen.java VBVNotifications.java VBVPotionHud.java VBVInventorySorter.java VBVScreenshots.java VBVScreenshotsScreen.java VBVModrinthUpdatesScreen.java; do
+          for source in VBVSafeMode.java VBVCloudShader.java VBVHardware.java VBVPackIndex.java VBVSettingsFile.java VBVClient.java VBVConfigStore.java VBVAppleSkin.java VBVExtraFeatures.java VBVFirstPersonAnimations.java VBVFirstPersonAnimationsConfigScreen.java VBVStorage.java VBVStorageScreen.java HerzVBVBridge.java HerzClient.java HerzMod.java HerzModRegistry.java VBVGeneratedPackMods.java VBVLauncherScreen.java VBVModrinth.java VBVPackInstaller.java VBVTheme.java VBVUi.java VBVLod.java VBVLodCache.java VBVLodRenderer.java VBVModdedSettingsScreen.java VBVKeybinds.java VBVKeybindConfigScreen.java VBVMapPainter.java VBVWorldMapScreen.java VBVEntityCulling.java VBVPerf.java VBVAdaptive.java VBVMemory.java VBVDiagnosticsScreen.java VBVCem.java VBVCemJem.java VBVCemExpr.java VBVCemRig.java VBVCemNames.java VBVCemNbt.java VBVCtm.java VBVCtmCore.java VBVFriends.java VBVFriendsScreen.java VBVVoice.java VBVBetterF3.java VBVBoot.java VBVLoadingTheme.java VBVPanoramaOverlay.java VBVSplashScreen.java VBVModrinthScreen.java VBVBootScreen.java VBVDungeonsTitleScreen.java VBVNotifications.java VBVPotionHud.java VBVInventorySorter.java VBVScreenshots.java VBVScreenshotsScreen.java VBVModrinthUpdatesScreen.java; do
             test -f "$vbv_src/$source" || { echo "::error::Required VBV/Herz source was not injected: $vbv_src/$source"; exit 1; }
           done
           test -s VBV/patch/storage_manager.js || { echo "::error::Filesystem storage manager source is missing"; exit 1; }
@@ -296,6 +296,25 @@ jobs:
           grep -q 'VBV_CEM' eaglercraft-u2/game/src/main/java/net/minecraft/client/renderer/entity/EntityRenderDispatcher.java
           grep -q 'VBV_CEM' eaglercraft-u2/game/src/main/java/net/minecraft/client/renderer/texture/TextureManager.java
           grep -q 'VBV_CEM' eaglercraft-u2/game/src/main/java/net/minecraft/client/renderer/feature/ModelFeatureRenderer.java
+          # Cloud rendering: the setup kit's stub shader and the web early-return must be replaced by
+          # the WebGL2 R8_SINT texture path, or the client silently draws no clouds at all.
+          grep -q 'VBV_CLOUD_TEXTURE' eaglercraft-u2/game/src/main/java/net/minecraft/client/renderer/CloudRenderer.java
+          grep -q 'final boolean webGl2' eaglercraft-u2/game/src/main/java/net/minecraft/client/renderer/CloudRenderer.java
+          grep -q 'VBV_CLOUD_WRAP' eaglercraft-u2/game/src/main/java/net/minecraft/client/renderer/CloudRenderer.java
+          grep -q 'Math.floorMod(x + 1, width)' eaglercraft-u2/game/src/main/java/net/minecraft/client/renderer/CloudRenderer.java
+          grep -q 'webGl2Backend' eaglercraft-u2/game/src/main/java/net/lax1dude/eaglercraft/v1_8/minecraft/EaglerHosted.java
+          grep -q 'webGl2Backend = true' eaglercraft-u2/platform-teavm/src/main/java/net/lax1dude/eaglercraft/v1_8/internal/teavm/ClientMain.java
+          grep -q 'uniform isamplerBuffer CloudFaces;' eaglercraft-u2/game/src/main/resources/assets/minecraft/shaders/core/rendertype_clouds.vsh
+          grep -q 'VBVCloudShader.forWebGl2' eaglercraft-u2/platform-teavm/src/main/java/net/lax1dude/eaglercraft/v1_8/internal/webgl2/WebGL2ShaderTranslator.java
+          grep -q 'getUniformLocation(this.programId, uniformName)' eaglercraft-u2/platform-teavm/src/main/java/net/lax1dude/eaglercraft/v1_8/internal/webgl2/WebGL2Program.java
+          grep -q 'asInt8(source)' eaglercraft-u2/platform-teavm/src/main/java/net/lax1dude/eaglercraft/v1_8/internal/webgl2/WebGL2CommandEncoder.java
+          # The server TeaVM target reaches VBVConfigStore.ensureLoaded() from the pack metadata scan.
+          # Only the client may re-apply feature settings after a recovered storage read; a direct
+          # loadAll() there pulls Minecraft/KeyMapping into the server link and fails the build.
+          grep -q 'private static Runnable afterStorageRecovery;' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVConfigStore.java
+          grep -q 'Runnable apply = afterStorageRecovery;' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVConfigStore.java
+          grep -q 'apply.run();' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVConfigStore.java
+          grep -q 'setAfterStorageRecovery(VBVConfigStore::loadAll)' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVClient.java
           grep -q 'VBV_EPK_YIELD' eaglercraft-u2/platform-teavm/src/main/java/net/lax1dude/eaglercraft/v1_8/internal/teavm/EPKDownloadHelper.java
           grep -q 'VBV_BOOT_SPLASH' eaglercraft-u2/target_teavm/src/web/index.html
           grep -q 'VBV_SKIP_PROFILE' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/Gui.java
@@ -358,6 +377,10 @@ jobs:
           PY
           test -s eaglercraft-u2/game/src/main/resources/assets/minecraft/textures/gui/title/background/panorama_0.png
           test -s eaglercraft-u2/game/src/main/resources/assets/minecraft/textures/gui/title/background/panorama_5.png
+      - name: Check the cloud shader through the real WebGL2 translator
+        shell: bash
+        run: bash VBV/test/run-cloud-translator-tests.sh eaglercraft-u2
+
       - name: Compile game Java after injection
         working-directory: eaglercraft-u2
         run: ./gradlew :game:processResources :game:compileJava --console=plain --no-daemon --build-cache --stacktrace

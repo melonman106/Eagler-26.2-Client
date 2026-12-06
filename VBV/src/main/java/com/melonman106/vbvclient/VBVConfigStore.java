@@ -14,7 +14,19 @@ public final class VBVConfigStore {
     private static boolean storageReadFailed;
     /** Set when the settings could not be applied after the store was read; keep this session out of storage. */
     private static boolean loadFailed;
+    /**
+     * Applies saved values after a transient storage failure, registered by the client boot. The
+     * dedicated server TeaVM target has no client feature classes and never registers it; the pack
+     * metadata scan can reach ensureLoaded(), and calling loadAll() there failed the server link
+     * with "Class net.minecraft.client.KeyMapping/Minecraft was not found".
+     */
+    private static Runnable afterStorageRecovery;
     private VBVConfigStore() {}
+
+    /** Registered by {@link VBVClient} so the client, not the server, decides when to re-apply settings. */
+    public static void setAfterStorageRecovery(Runnable action) {
+        afterStorageRecovery = action;
+    }
 
     private static void ensureLoaded() {
         if (loaded) return;
@@ -49,12 +61,15 @@ public final class VBVConfigStore {
             // The first read failed and the session started from defaults. The real bytes are in
             // VALUES now, so apply them before a save can write those defaults back. This runs
             // outside the storage try: a failure here is an apply failure, not a read failure.
-            System.err.println("[VBV Config] browser storage is readable again; reloading the saved settings");
-            try {
-                loadAll();
-            } catch (Throwable t) {
-                loadFailed = true;
-                System.err.println("[VBV Config] could not apply the saved settings after the store recovered: " + t);
+            Runnable apply = afterStorageRecovery;
+            if (apply != null) {
+                System.err.println("[VBV Config] browser storage is readable again; reloading the saved settings");
+                try {
+                    apply.run();
+                } catch (Throwable t) {
+                    loadFailed = true;
+                    System.err.println("[VBV Config] could not apply the saved settings after the store recovered: " + t);
+                }
             }
         }
     }
