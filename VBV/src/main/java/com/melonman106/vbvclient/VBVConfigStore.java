@@ -18,6 +18,7 @@ public final class VBVConfigStore {
 
     private static void ensureLoaded() {
         if (loaded) return;
+        boolean recovered = false;
         try {
             byte[] bytes = EagRuntime.getStorage(STORAGE_KEY);
             Map<String, String> parsed = new HashMap<>();
@@ -31,15 +32,8 @@ public final class VBVConfigStore {
             VALUES.putAll(parsed);
             // Only now is the store known: an empty map is a new profile, not a read failure.
             loaded = true;
-            if (storageReadFailed) {
-                // The first read failed and the session started from defaults. Now that the real
-                // bytes are here they have to be applied, or the next save would write those
-                // defaults over the player's settings. loadAll() is safe to re-enter here: the
-                // reads below it find loaded already true.
-                storageReadFailed = false;
-                System.err.println("[VBV Config] browser storage is readable again; reloading the saved settings");
-                loadAll();
-            }
+            recovered = storageReadFailed;
+            storageReadFailed = false;
         } catch (Throwable ignored) {
             // Browser storage was not ready (or the bytes were unreadable). Leave loaded false so
             // a later read retries; marking it loaded here made the store look empty, and the next
@@ -48,6 +42,19 @@ public final class VBVConfigStore {
             if (!storageReadFailed) {
                 storageReadFailed = true;
                 System.err.println("[VBV Config] browser storage could not be read; settings are kept for this session only");
+            }
+            return;
+        }
+        if (recovered) {
+            // The first read failed and the session started from defaults. The real bytes are in
+            // VALUES now, so apply them before a save can write those defaults back. This runs
+            // outside the storage try: a failure here is an apply failure, not a read failure.
+            System.err.println("[VBV Config] browser storage is readable again; reloading the saved settings");
+            try {
+                loadAll();
+            } catch (Throwable t) {
+                loadFailed = true;
+                System.err.println("[VBV Config] could not apply the saved settings after the store recovered: " + t);
             }
         }
     }

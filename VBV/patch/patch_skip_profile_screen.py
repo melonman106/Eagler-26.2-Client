@@ -78,8 +78,7 @@ text = text[:line_start] + replacement + text[next_at + len(NEXT_BRANCH):]
 
 required = [
     MARKER,
-    "try {",
-    "catch (Throwable t) {",
+    GUARD_TOKEN,
     "this.setScreen(new TitleScreen(true, new LogoRenderer(onboardingScreenAdded)));",
 ]
 for token in required:

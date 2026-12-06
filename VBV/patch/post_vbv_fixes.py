@@ -188,16 +188,16 @@ if screen_candidates:
  screen=next((p for p in screen_candidates if p.as_posix().endswith("/net/minecraft/client/gui/screens/Screen.java")),screen_candidates[0])
  st=screen.read_text(encoding="utf-8")
  def inject_screen_event(pattern, marker, before="", after=""):
-  # Tag every insertion with its marker. The tick and remove hooks only add "after"
-  # text, which used to be bare, so the marker check above could never see them and
-  # a re-patched tree appended a second fireAfterTick/fireRemove on every run.
+  # A tree patched by an older build has the call without its marker comment, so test
+  # the bare text before tagging: tagging first made this check miss and append a
+  # second fireAfterTick/fireRemove on the next run.
   if marker in st:return st
-  if before and marker not in before:before="\n      // "+marker+before
-  if after and marker not in after:after="\n      // "+marker+after
   for snippet in (before,after):
    if snippet.strip() and snippet.strip() in st:
     print("[VBV] Screen hook already present without a marker:",marker)
     return st
+  if before and marker not in before:before="\n      // "+marker+before
+  if after and marker not in after:after="\n      // "+marker+after
   m=re.search(pattern,st)
   if not m:
    print("[VBV] Screen hook target not found:",marker)
