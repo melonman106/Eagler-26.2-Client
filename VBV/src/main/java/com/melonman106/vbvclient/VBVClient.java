@@ -34,9 +34,23 @@ public final class VBVClient {
     public static synchronized void init() {
         if (!MODS.isEmpty()) return;
         // The start-up profile screen is skipped, so read Eagler's saved name before any
-        // login path can read it. Otherwise the first login sees an empty username.
-        net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();
-        VBVConfigStore.loadAll();
+        // login path can read it. Otherwise the first login sees an empty username. A missing
+        // or blocked profile store must not abort client init: that left the client on a black
+        // frame because none of the mods or screens were registered.
+        try {
+            net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();
+        } catch (Throwable t) {
+            System.err.println("[VBV] could not read the saved profile at startup: " + t);
+        }
+        try {
+            VBVConfigStore.loadAll();
+        } catch (Throwable t) {
+            // A malformed or unreadable saved setting must not stop the rest of client init:
+            // the game would otherwise keep a black frame because no menu code was installed.
+            // Keep the session defaults out of storage so a partial load cannot overwrite them.
+            VBVConfigStore.markLoadFailed();
+            System.err.println("[VBV] could not load saved settings at startup: " + t);
+        }
 
         reg(MOD_ID, "ViaBackportVisuals Client", VERSION, "melonman106",
             "A native Eaglercraft 26.2 client enhancement suite with performance, interface, rendering and quality-of-life features.",

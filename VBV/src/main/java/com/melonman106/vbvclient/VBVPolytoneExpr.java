@@ -243,7 +243,7 @@ public final class VBVPolytoneExpr {
                 case "hue" -> Val.number(hue((int) a));
                 case "saturation" -> Val.number(saturation((int) a));
                 case "brightness" -> Val.number(brightness((int) a));
-                case "modloaded" -> Val.bool(false);
+                case "modloaded" -> Val.bool(args != null && !args.isEmpty() && VBVPolytoneMeta.loaded(args.get(0).string()));
                 case "dateyear" -> Val.number(java.time.LocalDate.now().getYear());
                 case "datemonth" -> Val.number(java.time.LocalDate.now().getMonthValue());
                 case "dateday" -> Val.number(java.time.LocalDate.now().getDayOfMonth());

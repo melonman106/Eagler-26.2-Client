@@ -2,7 +2,7 @@
 
 [Polytone](https://modrinth.com/mod/polytone) is a client-side Fabric mod that lets a resource pack change colours, sky and fog, and particles. A Fabric mod cannot run in this client, so the pack files are read directly. This is an **independent port**, not Polytone itself: the features below are implemented, the rest is listed honestly so a pack never silently does half of what it looks like it does.
 
-The Mods screen lists both **OptiFine** and **Polytone**. They are not separate downloads; the entries describe the pack-format support built into the client. Polytone has a page with its switch and a report of what the selected packs provided.
+The Mods screen lists both **OptiFine** and **Polytone**. They are not separate downloads; the entries describe the pack-format support built into the client. Polytone has a page with its switch, a report of what the selected packs provided, a **Configure...** editor for the pack's config entries and an in-client self-test.
 
 ## Why Visual Effects+ looked empty
 
@@ -34,6 +34,9 @@ Overlay directories whose names contain `shader` are skipped because they usuall
 | Entity emitters | `polytone/entity_modifiers/**` | `emitters` attached to entity ids |
 | Nested emitters | `custom_particles`, `particle_emitters` | Child particles emitted by a running custom particle, with parent `AGE`/`CUSTOM` |
 | Break suppression | block modifiers, `spawn_particles_on_break: false` | Hides the vanilla block-break particles; the pack's `block_broken` emitters still run |
+| Fluid modifiers | `polytone/fluid_modifiers/**` | Liquid tint from a `colormap`, an inline colormap or a lone `<fluid>.png`; targets are fluid ids such as `minecraft:water` and `minecraft:flowing_water` |
+| Dimension attributes | `polytone/dimension_modifiers/**` | `base`, `rain`, `thunder` and `post_process` environment-attribute layers, including `sunrise_sunset_color: "#00000000"` |
+| Config editor | `polytone/config_entries/**` | The Polytone page's **Configure...** screen changes booleans, allowed strings and numbers, persists them and reloads the packs |
 
 `colors.json` and `color.properties` are both read from `assets/<namespace>/polytone/`. All colour keys are parsed and counted; only `map.*` and `biome_colors` are applied. Dye, particle, text, splash, lightning, outline, environment and GUI colours are counted but not applied, and the Polytone page adds one note when keys like those are present.
 
@@ -41,9 +44,9 @@ Overlay directories whose names contain `shader` are skipped because they usuall
 
 * A config entry has `default_value`, optional `allowed_values`, and an `id` of namespace + file name (`davidparticles:rain_fx`).
 * Saved values come from `VBVConfigStore`; the pack defaults are used otherwise, which is what makes `§bFULL FX` rain, blue-moon glare and the other non-first options active.
-* Conditions can be a JSON boolean, number, object or expression string. Expressions support `config('id') == 'value'`, `config('id')` truthiness, `modloaded('id')` (only `minecraft`/`eaglercraft` are "loaded"), string/number comparisons and arithmetic.
+* Conditions can be a JSON boolean, number, object or expression string. Expressions support `config('id') == 'value'`, `config('id')` truthiness, `modloaded('id')` (`minecraft`, `eaglercraft` and `polytone` answer yes; OptiFine is deliberately not claimed), string/number comparisons and arithmetic.
 * Only the client-resource overlay list is changed. A pack's normal format-compatible overlays are kept; the conditional ones are appended when they are not already there.
-* A config entry has no options UI yet; edit the saved value or the pack's default and press `F3+T`. The active values are listed on the Polytone page.
+* **Configure...** on the Polytone page lists the entries, five per page. `<`/`>` toggle a boolean, cycle an allowed string or add/subtract a number's `step`; `Reset` restores the pack default. The values are saved immediately and closing the editor reloads the packs so conditional overlays follow them. A string with no `allowed_values` is shown read-only.
 
 ## Block modifiers
 
@@ -98,7 +101,9 @@ Biome modifiers are used by Visual Effects+ for per-biome sky and fog colours. T
 * Colours: `visual/sky_color`, `visual/fog_color`, `visual/cloud_color`, `visual/water_fog_color`, `visual/sky_light_color`, `visual/sunrise_sunset_color`.
 * Numbers: `visual/fog_start_distance`, `visual/fog_end_distance`, `visual/water_fog_start_distance`, `visual/water_fog_end_distance`, `visual/sky_light_factor`, `visual/cloud_height`.
 
-A colour value is a hex colour or a colormap reference such as `davidparticles:biomes/snowy_sky`; the sampler is evaluated at the player's biome and position. A number is an expression with the same variables as colormap axes. The biome `base` group is applied; a dimension modifier's `rain` and `thunder` groups can also `REMOVE` a weather attribute, which keeps rain from darkening the pack's sky and fog colours. Visual Effects+ uses that in `dimension_modifiers/overworld.json` to remove `visual/sky_color`, `visual/fog_color`, `visual/sky_light_color` and `visual/sky_light_factor` while it rains or thunders, so its selected sky keeps the biome colours instead of the vanilla rain tint.
+A colour value is a hex colour or a colormap reference such as `davidparticles:biomes/snowy_sky`; the sampler is evaluated at the player's biome and position. A number is an expression with the same variables as colormap axes, plus `v` for the value the previous layers produced.
+
+Dimension modifiers use the same parser with `base`, `rain`, `thunder` and `post_process` groups, and the file name is the default target. The client applies the groups in that order after the vanilla attribute layers, so `override`, `add`, `subtract`, `multiply`, `minimum`, `maximum` and `REMOVE` behave as a last layer rather than as a layer at their exact vanilla position; unusual `alpha_blend`/`blend_to_gray` and boolean modifiers are skipped. Colour colormaps are sampled at the player's position. Visual Effects+ uses `rain` and `thunder` `REMOVE` for `visual/sky_color`, `visual/fog_color`, `visual/sky_light_color` and `visual/sky_light_factor`, and sets `sunrise_sunset_color` to `#00000000`, which now applies. The game-side weather hook still skips vanilla's rain/thunder layer for the removed attributes.
 
 ## Custom particles and emitters
 
@@ -116,7 +121,7 @@ A particle definition has `initializer` and `ticker` maps of expressions, plus f
 
 ## What is not ported
 
-Custom lightmaps and sky textures, post shaders (shader-named overlays are skipped), 3-D particle models, GPU particle shaders (effects run as CPU sprites; `area` spread and `fade` are applied, additive blending is approximated as translucent), shader uniforms, particle sound emitters, GUI slot moves and GUI elements, item modifiers and tooltips, dimension modifiers other than the `rain`/`thunder` `REMOVE` of weather sky/fog attributes (that removal is applied), `polytone/fluid_modifiers` (including `water.png`), legacy `polytone/block_properties`, biome-compound colormaps, `color_modifier`, block tags on **tint** modifiers, custom `noises` definitions and seeds, cross-references between the four biome colour functions, the vanilla map item's colours, creative tabs, spawn egg colours, entity shadows and custom sun/moon textures.
+Custom lightmaps and sky textures, post shaders (shader-named overlays are skipped), 3-D particle models, GPU particle shaders (effects run as CPU sprites; `area` spread and `fade` are applied, additive blending is approximated as translucent), shader uniforms, particle sound emitters, GUI slot moves and GUI elements, item modifiers and tooltips, fluid **fog** fields (`fog_colormap`, `fog_radius`, `fog_fade`; the liquid tint itself is applied), legacy `polytone/block_properties`, biome-compound colormaps, `color_modifier`, block tags on **tint** modifiers, custom `noises` definitions and seeds, cross-references between the four biome colour functions, the vanilla map item's colours, creative tabs, spawn egg colours, entity shadows and custom sun/moon textures. Dimension attribute modifiers are evaluated after the vanilla layers, so exotic blend operations can differ from Polytone; `alpha_blend`, `blend_to_gray` and boolean modifiers are skipped.
 
 Where a file is detected, the Polytone page or the console (`[VBV Polytone]`) adds a note. A pack author can use those notes to see why a feature did nothing. Already-captured map terrain keeps its old palette until it is captured again.
 
@@ -124,11 +129,11 @@ Where a file is detected, the Polytone page or the console (`[VBV Polytone]`) ad
 
 1. Put the pack in the resource-pack list and enable it under **Options > Resource Packs**.
 2. Press **F3+T** after changing packs. The scan runs on the resource reload; colours, attributes and particles then apply on the next frame.
-3. **Mods > Polytone** switches the feature off or on and reports how many block/biome modifiers, colormaps, particles, emitters and overlays loaded, plus notes. Safe mode (`?safe`) turns it off as well.
+3. **Mods > Polytone** switches the feature off or on, reports how many block/biome/dimension/fluid modifiers, colormaps, particles, emitters and overlays loaded, and opens **Configure...**. **Self-test** runs the colour, expression, `modloaded`, attribute-group and rain-removal checks inside the browser build and reports the pass count. Safe mode (`?safe`) turns the feature off as well.
 4. `Options > Modded Settings` keeps the existing OptiFine-format switches (Custom Models, CTM); Polytone is independent of them.
 
 ## Verification and licensing
 
-* The parsers, overlay selection, expressions, colormaps, particle/emitter/biome definitions and pixel sampling are covered by plain-JVM tests: `VBV/test/run-polytone-core-tests.sh` (162 core checks and 24 pack checks).
+* The colour/expression/colormap parsers, overlay selection, particle/emitter/biome/dimension definitions and pixel sampling are covered by plain-JVM tests: `VBV/test/run-polytone-core-tests.sh` (172 core checks, 24 pack checks and 4,120 deterministic fuzz checks). The fluid parser and the attribute application path are compiled into the pinned build but are not exercised by a standalone test; the first in-game run is their real test.
 * The Polytone hooks in ten patched source files were checked against the exact source commit the build pins (`U2_COMMIT` in `.github/workflows/02-compile-eagler-vbv.yml`), and `:game:compileJava` succeeds with them. The client-side scan and render paths have **not** been run in a real Minecraft client, so treat the first in-game run as the real test and report the pack name with anything that looks wrong.
 * Polytone's published format is used as the behavioural reference; this is an independent implementation and no Polytone code was copied. OptiFine is proprietary; the client reads its documented pack formats and ships no OptiFine code or artwork.

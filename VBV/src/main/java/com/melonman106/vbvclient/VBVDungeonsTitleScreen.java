@@ -26,6 +26,11 @@ import net.minecraft.network.chat.Component;
  * snapped to whole screen pixels per font pixel so the text stays crisp.
  */
 public final class VBVDungeonsTitleScreen extends TitleScreen {
+    /**
+     * Set only while the last-resort startup path opens the plain vanilla title screen, so the
+     * generated screen hook does not swap it straight back to this class after it failed.
+     */
+    public static boolean bypass;
     /** PLAY, SINGLEPLAYER, MODS and OPTIONS form the list; the fifth item is EXTRAS in the bottom-right corner. */
     private static final int LIST_COUNT = 4;
     private static final int ITEM_COUNT = 5;

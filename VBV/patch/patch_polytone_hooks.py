@@ -4,7 +4,8 @@
 All hooks (eleven source files) are installed together, or none are:
 
   1. ModelBlockRenderer.computeTintColor (twice) - a block modifier's colormap replaces the tint
-     for a tinted quad, including blocks with no vanilla tint source.
+     for a tinted quad, including blocks with no vanilla tint source. FluidRenderer.tesselate uses
+     the same table for the liquid's own faces (water, lava, modded fluids).
   2. BiomeColors.getAverageGrassColor / Foliage / DryFoliage / Water - colors.json biome_colors
      can replace the four global biome colour functions.
   3. Biome.vbvDownfall - a tiny accessor for the climate downfall, which colormap samplers need
@@ -132,9 +133,20 @@ RELOAD = (
     "resource reload",
 )
 
+FLUID = f"{CLIENT}/renderer/block/FluidRenderer.java"
+FLUID_ANCHOR = (
+    "         int tintColor = model.tintSource() != null ? ARGB.opaque(model.tintSource().colorInWorld(blockState, level, pos)) : -1;\n"
+)
+FLUID_HOOK = (
+    FLUID_ANCHOR
+    + "         // VBV_POLYTONE: fluid_modifiers may tint this liquid's faces.\n"
+    + f"         tintColor = {VBV}.fluidColor(level, blockState, pos, tintColor);\n"
+)
+
 EDITS = [
     (RENDERER, RENDERER_MISSING_ANCHOR, RENDERER_MISSING_HOOK, "missing tint source"),
     (RENDERER, RENDERER_TINT_ANCHOR, RENDERER_TINT_HOOK, "block tint"),
+    (FLUID, FLUID_ANCHOR, FLUID_HOOK, "fluid tint"),
 ]
 for anchor, replacement, label in BIOME_EDITS:
     EDITS.append((BIOME_COLORS, anchor, replacement, label))

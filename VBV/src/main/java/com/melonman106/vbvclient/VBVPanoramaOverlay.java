@@ -54,6 +54,8 @@ public final class VBVPanoramaOverlay {
     /** Last menu frame time, used to drop the motion for this session when the menu is very slow. */
     private static long lastRenderNanos;
     private static int slowMenuFrames;
+    /** Set after a backdrop error; the saved panorama choice is left untouched. */
+    private static boolean disabled;
 
     private VBVPanoramaOverlay() {}
 
@@ -108,6 +110,8 @@ public final class VBVPanoramaOverlay {
 
     public static void setMotion(boolean value) {
         motion = value;
+        // Let the player retry a backdrop that failed once, without restarting the client.
+        if (value) disabled = false;
     }
 
     public static void toggleMotion() {
@@ -115,6 +119,8 @@ public final class VBVPanoramaOverlay {
     }
 
     public static void select(int index) {
+        // An explicit choice is also a retry after a render error disabled the backdrop.
+        disabled = false;
         int next = index >= 0 && index <= IDS.length ? index : -1;
         if (next == selected) {
             return;
@@ -150,6 +156,26 @@ public final class VBVPanoramaOverlay {
      * it would only cost menu frame time.
      */
     public static boolean render(GuiGraphicsExtractor graphics, int width, int height) {
+        if (disabled) return false;
+        try {
+            return renderInner(graphics, width, height);
+        } catch (Throwable error) {
+            // The caller skips the vanilla panorama when this returns true. An exception while
+            // drawing the stored frame therefore used to leave the whole menu black; report it
+            // once and let the caller draw the vanilla 3D panorama instead. Keep `selected` as
+            // the player saved it: a transient drawing failure must not persist "none".
+            disabled = true;
+            System.err.println("[VBV Panorama] disabled the menu backdrop after a render error: " + error);
+            try {
+                releaseResident();
+            } catch (Throwable cleanup) {
+                System.err.println("[VBV Panorama] could not release the backdrop frames: " + cleanup);
+            }
+            return false;
+        }
+    }
+
+    private static boolean renderInner(GuiGraphicsExtractor graphics, int width, int height) {
         if (selected == IDS.length) {
             if (!VBVCustomPanorama.available()) {
                 // A saved image that can no longer be decoded must not leave "Custom upload"

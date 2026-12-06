@@ -102,6 +102,9 @@ public final class VBVPolytone {
     private static final String ENTITY_MODIFIERS = "polytone/entity_modifiers/";
     private static final String DIMENSION_MODIFIERS = "polytone/dimension_modifiers/";
     private static final String BIOME_MODIFIERS = "polytone/biome_modifiers/";
+    private static final String FLUID_MODIFIERS = "polytone/fluid_modifiers/";
+    /** A pack cannot make the fluid table larger than this. */
+    private static final int MAX_FLUID_MODIFIERS = 64;
     private static final String CONFIG_ENTRIES = "polytone/config_entries/";
 
     private static volatile boolean enabled = true;
@@ -146,6 +149,8 @@ public final class VBVPolytone {
         if (current.particleCount > 0) out.append(", ").append(current.particleCount).append(" particle(s)");
         if (current.emitterCount > 0) out.append(", ").append(current.emitterCount).append(" emitter(s)");
         if (current.biomeModifierCount > 0) out.append(", ").append(current.biomeModifierCount).append(" biome modifier(s)");
+        if (!current.dimensionModifiers.isEmpty()) out.append(", ").append(current.dimensionModifiers.size()).append(" dimension modifier(s)");
+        if (!current.fluidTints.isEmpty()) out.append(", ").append(current.fluidTints.size()).append(" fluid tint(s)");
         if (current.overlayCount > 0) out.append(", ").append(current.overlayCount).append(" overlay(s)");
         out.append(" loaded from the selected packs.");
         return out.toString();
@@ -155,12 +160,156 @@ public final class VBVPolytone {
         return current.modifiers == 0 && current.colormaps == 0 && current.colorKeys == 0
             && current.biomeTints.isEmpty() && current.particles.isEmpty()
             && current.blockEmitters.isEmpty() && current.entityEmitters.isEmpty()
-            && current.biomeModifiers.isEmpty();
+            && current.biomeModifiers.isEmpty() && current.dimensionModifiers.isEmpty()
+            && current.fluidTints.isEmpty();
     }
 
     /** Readable problems from the last reload, newest list; safe to call from the UI thread. */
     public static List<String> notes() {
         return data.notes;
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Config entries.
+
+    /** The pack's config options, in file order. */
+    public static List<VBVPolytoneMeta.ConfigEntry> configEntries() {
+        return VBVPolytoneMeta.entries();
+    }
+
+    public static String configValue(String id) {
+        return VBVPolytoneMeta.value(id);
+    }
+
+    /** Stores a config value in memory and in the browser's config store. */
+    public static void setConfig(String id, String value) {
+        VBVPolytoneMeta.ConfigEntry entry = VBVPolytoneMeta.entry(id);
+        if (entry == null) return;
+        String next = value == null ? entry.defaultValue : value;
+        VBVPolytoneMeta.set(id, next);
+        VBVConfigStore.writeString("polytone.config." + id, VBVPolytoneMeta.value(id));
+    }
+
+    public static void resetConfig(String id) {
+        VBVPolytoneMeta.ConfigEntry entry = VBVPolytoneMeta.entry(id);
+        if (entry != null) setConfig(id, entry.defaultValue);
+    }
+
+    /**
+     * Moves a config option one step: booleans toggle, allowed strings cycle, numbers add or
+     * subtract their step. Returns true when the value changed; false for a missing option or a
+     * read-only string with no allowed values.
+     */
+    public static boolean stepConfig(String id, int direction) {
+        VBVPolytoneMeta.ConfigEntry entry = VBVPolytoneMeta.entry(id);
+        if (entry == null) return false;
+        String current = VBVPolytoneMeta.value(id);
+        String next = current;
+        if (entry.type == VBVPolytoneMeta.BOOLEAN) {
+            next = "true".equalsIgnoreCase(current) ? "false" : "true";
+        } else if (!entry.allowed.isEmpty()) {
+            int index = entry.allowed.indexOf(current);
+            if (index < 0) index = direction >= 0 ? -1 : 0;
+            int size = entry.allowed.size();
+            next = entry.allowed.get(Math.floorMod(index + (direction >= 0 ? 1 : -1), size));
+        } else if (entry.type == VBVPolytoneMeta.NUMBER) {
+            double value;
+            try {
+                value = Double.parseDouble(current);
+            } catch (RuntimeException ignored) {
+                value = 0.0D;
+            }
+            double step = entry.step > 0.0D ? entry.step : 0.1D;
+            value += direction >= 0 ? step : -step;
+            value = Math.max(entry.min, Math.min(entry.max, value));
+            next = numberText(value);
+        }
+        if (next.equals(current)) return false;
+        setConfig(id, next);
+        return true;
+    }
+
+    private static String numberText(double value) {
+        if (value == Math.rint(value) && Math.abs(value) < 1.0E15D) return Long.toString((long) value);
+        return Double.toString(Math.round(value * 1.0E6D) / 1.0E6D);
+    }
+
+    /**
+     * A small self-check that runs in the browser runtime without a world or a pack. It exercises
+     * the colour parser, the expression engine, config conditions and the attribute groups, so a
+     * build can be checked where no Minecraft client is available here.
+     */
+    public static String selfTest() {
+        int passed = 0;
+        List<String> failed = new ArrayList<>();
+        try {
+            if (VBVPolytoneCore.color("#80FF0000") == 0x80FF0000) passed++;
+            else failed.add("ARGB colour");
+        } catch (Throwable t) { failed.add("ARGB colour: " + t); }
+        try {
+            if (VBVPolytoneCore.color("62803d") == 0xFF62803D) passed++;
+            else failed.add("RGB colour");
+        } catch (Throwable t) { failed.add("RGB colour: " + t); }
+        try {
+            VBVPolytoneExpr.Program program = VBVPolytoneExpr.compileOrNull("1 + 2 * 3");
+            if (program != null && program.eval(new VBVPolytoneExpr.BaseContext() {}).number() == 7.0D) passed++;
+            else failed.add("expression arithmetic");
+        } catch (Throwable t) { failed.add("expression arithmetic: " + t); }
+        try {
+            if (VBVPolytoneMeta.loaded("polytone") && VBVPolytoneMeta.loaded("minecraft")
+                && !VBVPolytoneMeta.loaded("iris")) passed++;
+            else failed.add("modloaded");
+        } catch (Throwable t) { failed.add("modloaded: " + t); }
+        try {
+            JsonObject groups = JsonParser.parseString("{\"rain\":{\"minecraft:visual/sky_color\":\"REMOVE\"}}").getAsJsonObject();
+            if (VBVPolytoneBiomes.removed(groups, "rain").contains("visual/sky_color")) passed++;
+            else failed.add("rain removal");
+        } catch (Throwable t) { failed.add("rain removal: " + t); }
+        try {
+            JsonObject json = JsonParser.parseString("{\"attributes_modifiers\":{\"base\":{\"minecraft:visual/fog_color\":\"#112233\"},\"thunder\":{\"minecraft:visual/sky_color\":\"REMOVE\"}}}").getAsJsonObject();
+            VBVPolytoneBiomes.Rule rule = VBVPolytoneBiomes.parse("test:polytone/biome_modifiers/test.json", json);
+            if (rule != null && rule.get("visual/fog_color").size() == 1
+                && rule.get("thunder", "visual/sky_color").size() == 1) passed++;
+            else failed.add("attribute groups");
+        } catch (Throwable t) { failed.add("attribute groups: " + t); }
+        try {
+            JsonObject json = JsonParser.parseString("{\"attributes_modifiers\":{\"base\":{\"minecraft:visual/cloud_height\":\"70\"}}}").getAsJsonObject();
+            DimensionRule rule = parseDimensionRule("test:polytone/dimension_modifiers/overworld.json", json);
+            if (rule != null && rule.targets.contains("test:overworld")
+                && rule.groups.get("base").get("visual/cloud_height").size() == 1) passed++;
+            else failed.add("dimension parse");
+        } catch (Throwable t) { failed.add("dimension parse: " + t); }
+        try {
+            if (applyColor("multiply", 0xFF804020, 0xFF808080) == 0xFF402010
+                && applyNumber("add", 2.0D, 3.0D) == 5.0D) passed++;
+            else failed.add("attribute operations");
+        } catch (Throwable t) { failed.add("attribute operations: " + t); }
+        String result = "Self-test: " + passed + "/8 checks passed";
+        return failed.isEmpty() ? result : result + "; failed: " + String.join(", ", failed);
+    }
+
+    /** Extra lines for the Diagnostics screen. */
+    public static String diagnostics() {
+        Data current = data;
+        StringBuilder out = new StringBuilder("Polytone: ").append(enabled ? "ON" : "OFF").append('\n');
+        out.append(summary()).append('\n');
+        out.append("Dimension modifiers: ").append(current.dimensionModifiers.size())
+            .append(" | fluid tints: ").append(current.fluidTints.size()).append('\n');
+        if (!current.notes.isEmpty()) {
+            out.append("Polytone notes:\n");
+            for (String note : current.notes) out.append("  ").append(note).append('\n');
+        }
+        List<VBVPolytoneMeta.ConfigEntry> entries = VBVPolytoneMeta.entries();
+        if (!entries.isEmpty()) {
+            out.append("Config entries:\n");
+            int limit = Math.min(entries.size(), 32);
+            for (int i = 0; i < limit; i++) {
+                VBVPolytoneMeta.ConfigEntry entry = entries.get(i);
+                out.append("  ").append(entry.id).append('=').append(VBVPolytoneMeta.value(entry.id)).append('\n');
+            }
+            if (entries.size() > limit) out.append("  ... ").append(entries.size() - limit).append(" more\n");
+        }
+        return out.toString();
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -226,9 +375,6 @@ public final class VBVPolytone {
         Set<String> seen = new LinkedHashSet<>();
         for (Identifier id : ids) {
             String legacy = id.getPath();
-            if (legacy.startsWith("polytone/fluid_modifiers/")) {
-                note(notes, seen, "polytone/fluid_modifiers (water and other fluid colormaps) is not ported");
-            }
             if (legacy.startsWith("polytone/block_properties/")) {
                 note(notes, seen, "legacy polytone/block_properties is not ported; use polytone/block_modifiers");
             }
@@ -410,6 +556,7 @@ public final class VBVPolytone {
         Map<String, List<VBVPolytoneParticles.Emitter>> entityEmitters = new LinkedHashMap<>();
         List<VBVPolytoneBiomes.Rule> biomeRules = new ArrayList<>();
         List<DimensionRule> dimensionRules = new ArrayList<>();
+        Map<String, Tint> fluidTints = new LinkedHashMap<>();
         int emitterCount = 0;
         boolean flatModels = false;
         boolean flatGpu = false;
@@ -450,12 +597,29 @@ public final class VBVPolytone {
                     VBVPolytoneBiomes.Rule rule = VBVPolytoneBiomes.parse(id.toString(), object(json(resource)));
                     if (rule != null) biomeRules.add(rule);
                 } else if (path.startsWith(DIMENSION_MODIFIERS)) {
-                    DimensionRule rule = parseDimensionRule(object(json(resource)));
+                    DimensionRule rule = parseDimensionRule(id.toString(), object(json(resource)));
                     if (rule != null) dimensionRules.add(rule);
+                } else if (path.startsWith(FLUID_MODIFIERS) && path.endsWith(".json")) {
+                    parseFluidModifier(id.toString(), object(json(resource)), definitions, filePaths, load, fluidTints);
                 }
             } catch (Throwable t) {
                 note(notes, seen, "could not read " + id + ": " + t.getMessage());
             }
+        }
+
+        // A fluid modifier may be a lone <fluid>.png, exactly like an implicit block colormap.
+        for (Identifier id : ids) {
+            String path = id.getPath();
+            if (!path.startsWith(FLUID_MODIFIERS) || !path.endsWith(".png")) continue;
+            if (fluidTints.size() >= MAX_FLUID_MODIFIERS) break;
+            String stem = path.substring(FLUID_MODIFIERS.length(), path.length() - ".png".length());
+            if (stem.isEmpty()) continue;
+            String jsonBase = id.getNamespace() + ":" + FLUID_MODIFIERS + stem;
+            if (files.containsKey(fileId(jsonBase + ".json"))) continue; // the JSON already handled it
+            String base = id.getNamespace() + ":" + path.substring(0, path.length() - ".png".length());
+            Map<Integer, Tint> implicit = resolveImplicit(base, -1, load);
+            Tint tint = implicit.get(-1);
+            if (tint != null) fluidTints.putIfAbsent(id.getNamespace() + ":" + stem, tint);
         }
 
         // Block emitters are a second pass over the block modifier files; the colour pass above
@@ -532,6 +696,7 @@ public final class VBVPolytone {
         Map<String, String> frozenNames = Map.copyOf(mapColorNames);
         Map<String, Integer> frozenValues = Map.copyOf(mapColorValues);
         Map<String, Tint> frozenBiome = Map.copyOf(biomeTints);
+        Map<String, Tint> frozenFluids = Map.copyOf(fluidTints);
         Map<Block, List<VBVPolytoneParticles.Emitter>> frozenBlockEmitters = new LinkedHashMap<>();
         for (Map.Entry<Block, List<VBVPolytoneParticles.Emitter>> entry : blockEmitters.entrySet()) {
             frozenBlockEmitters.put(entry.getKey(), List.copyOf(entry.getValue()));
@@ -558,27 +723,18 @@ public final class VBVPolytone {
             }
         }
         for (VBVPolytoneBiomes.Rule rule : biomeRules) {
-            for (Map.Entry<String, List<VBVPolytoneBiomes.Modifier>> attribute : rule.attributes.entrySet()) {
-                if (!VBVPolytoneBiomes.isColor(attribute.getKey())) continue;
-                for (VBVPolytoneBiomes.Modifier modifier : attribute.getValue()) {
-                    if (VBVPolytoneCore.color(modifier.argument) != null) continue;
-                    String reference = VBVPolytoneCore.id(modifier.argument);
-                    JsonElement definition = reference == null ? null : definitions.get(reference);
-                    if (definition == null) continue;
-                    Map<Integer, Tint> resolved = resolveSet(definition, colormapBase(reference), definitions, load, 1);
-                    Tint tint = resolved.get(-1);
-                    if (tint == null) tint = resolved.get(0);
-                    if (tint != null && tint.sampler != null) {
-                        biomeSamplers.put(biomeKey(rule.id, attribute.getKey(), modifier.argument), tint.sampler);
-                    }
-                }
-            }
+            collectAttributeSamplers(rule.id, rule.groups, biomeSamplers, definitions, load);
+        }
+        Map<String, Sampler> dimensionSamplers = new LinkedHashMap<>();
+        for (DimensionRule rule : dimensionRules) {
+            collectAttributeSamplers(rule.id, rule.groups, dimensionSamplers, definitions, load);
         }
         return new Data(frozenBlocks, frozenColors, frozenNames, frozenValues, frozenBiome,
             Map.copyOf(particles), Map.copyOf(particleModifiers), Map.copyOf(frozenBlockEmitters),
             Map.copyOf(frozenTagBlockEmitters), frozenSuppressBreak, frozenSuppressTagBreak,
             Map.copyOf(frozenEntityEmitters), List.copyOf(biomeRules), Map.copyOf(biomeSamplers),
-            List.copyOf(dimensionRules), definitions.size(), modifierCount, colors.size(),
+            frozenFluids, List.copyOf(dimensionRules), Map.copyOf(dimensionSamplers),
+            definitions.size(), modifierCount, colors.size(),
             particles.size(), emitterCount, biomeRules.size(), VBVPolytoneMeta.entries().size(),
             selectedOverlays, List.copyOf(notes));
     }
@@ -593,15 +749,41 @@ public final class VBVPolytone {
      */
     public static int tint(BlockAndTintGetter level, BlockState state, BlockPos pos, int tintIndex, int original) {
         Data current = data;
-        if (!enabled || current.blocks.isEmpty() || state == null) return original;
+        if (!enabled || state == null || current.blocks.isEmpty()) return original;
+        Tint tint = null;
         Rule rule = current.blocks.get(state.getBlock());
-        if (rule == null) return original;
-        Tint tint = rule.tint(tintIndex);
+        if (rule != null) tint = rule.tint(tintIndex);
         if (tint == null) return original;
         try {
             return tint.color(level, state, pos, original);
         } catch (Throwable t) {
             return original;
+        }
+    }
+
+    /**
+     * The colour of a fluid face, from a {@code fluid_modifiers} rule. Called from the patched
+     * {@code FluidRenderer.tesselate}; returns {@code original} when no rule matches.
+     */
+    public static int fluidColor(BlockAndTintGetter level, BlockState state, BlockPos pos, int original) {
+        Data current = data;
+        if (!enabled || state == null || current.fluidTints.isEmpty()) return original;
+        Tint tint = fluidTint(current, state);
+        if (tint == null) return original;
+        try {
+            return tint.color(level, state, pos, original);
+        } catch (Throwable ignored) {
+            return original;
+        }
+    }
+
+    /** A fluid_modifiers tint for this block's fluid, or null. Water is the usual case. */
+    private static Tint fluidTint(Data current, BlockState state) {
+        try {
+            Identifier key = BuiltInRegistries.FLUID.getKey(state.getFluidState().getType());
+            return key == null ? null : current.fluidTints.get(key.toString());
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 
@@ -753,25 +935,36 @@ public final class VBVPolytone {
         return false;
     }
 
-    private static DimensionRule parseDimensionRule(JsonObject json) {
-        if (json == null) return null;
+    private static DimensionRule parseDimensionRule(String path, JsonObject json) {
+        String id = VBVPolytoneCore.fileId(path);
+        if (id == null || json == null) return null;
         DimensionRule rule = new DimensionRule();
+        rule.id = id;
         for (String target : VBVPolytoneBiomes.strings(json.get("targets"))) {
+            if (rule.targets.size() >= VBVPolytoneBiomes.MAX_TARGETS) break;
             String normalized = VBVPolytoneCore.id(target);
             if (normalized != null) rule.targets.add(normalized);
         }
+        if (rule.targets.isEmpty()) rule.targets.add(id);
         JsonObject groups = object(json.get("attributes_modifiers"));
+        if (groups == null) groups = object(json.get("attributes"));
         if (groups == null) return rule;
+        rule.groups.putAll(VBVPolytoneBiomes.parseGroups(groups));
         rule.rainRemoved.addAll(VBVPolytoneBiomes.removed(groups, "rain"));
         rule.thunderRemoved.addAll(VBVPolytoneBiomes.removed(groups, "thunder"));
         return rule;
     }
 
-    /** A biome modifier's environment attribute value, or {@code vanilla}. */
+    /**
+     * A modifier's environment attribute value, or {@code vanilla}. This is sampled after the
+     * vanilla layers, so a modifier here operates on the final value rather than on the layer it
+     * would sit next to in Polytone; the visual result for the usual override/multiply values is
+     * the same, and the screen says so.
+     */
     public static <T> T attribute(Level level, Vec3 position, EnvironmentAttribute<T> attribute, T vanilla) {
         Data current = data;
         if (!enabled || level == null || position == null || attribute == null
-            || current.biomeModifiers.isEmpty()) {
+            || (current.biomeModifiers.isEmpty() && current.dimensionModifiers.isEmpty())) {
             return vanilla;
         }
         Identifier key = BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.getKey(attribute);
@@ -782,24 +975,32 @@ public final class VBVPolytone {
         Object value = vanilla;
         for (VBVPolytoneBiomes.Rule rule : current.biomeModifiers) {
             if (!rule.targets.contains(biome)) continue;
-            for (VBVPolytoneBiomes.Modifier modifier : rule.get(name)) {
-                try {
-                    if (VBVPolytoneBiomes.isColor(name)) {
-                        Integer color = VBVPolytoneCore.color(modifier.argument);
-                        if (color == null) {
-                            Sampler sampler = current.biomeSamplers.get(biomeKey(rule.id, name, modifier.argument));
-                            if (sampler != null) {
-                                color = sample(sampler, level, BlockPos.containing(position), 0xFFFFFFFF);
-                            }
-                        }
-                        if (color != null && color != 0xFFFFFFFF) value = color;
-                    } else if (VBVPolytoneBiomes.isNumber(name)) {
-                        double number = attributeNumber(level, position, modifier.argument);
-                        if (Double.isFinite(number)) value = (float) number;
-                    }
-                } catch (Throwable ignored) {
-                }
+            if (hasRemove(rule.groups.get("base"), name)) value = attribute.defaultValue();
+            value = applyGroup(value, name, rule.groups.get("base"), rule.id, level, position,
+                current.biomeSamplers);
+            value = applyGroup(value, name, rule.groups.get("post_process"), rule.id, level, position,
+                current.biomeSamplers);
+        }
+        String dimension = level.dimension().identifier().toString();
+        boolean rain = level.getRainLevel(1.0F) > 0.0F;
+        boolean thunder = level.getThunderLevel(1.0F) > 0.0F;
+        for (DimensionRule rule : current.dimensionModifiers) {
+            if (!rule.targets.contains(dimension)) continue;
+            // A base REMOVE deletes the vanilla dimension layer. This hook runs after the layers,
+            // so the closest equivalent is the attribute's own default value.
+            if (hasRemove(rule.groups.get("base"), name)) value = attribute.defaultValue();
+            value = applyGroup(value, name, rule.groups.get("base"), rule.id, level, position,
+                current.dimensionSamplers);
+            if (rain) {
+                value = applyGroup(value, name, rule.groups.get("rain"), rule.id, level, position,
+                    current.dimensionSamplers);
             }
+            if (thunder) {
+                value = applyGroup(value, name, rule.groups.get("thunder"), rule.id, level, position,
+                    current.dimensionSamplers);
+            }
+            value = applyGroup(value, name, rule.groups.get("post_process"), rule.id, level, position,
+                current.dimensionSamplers);
         }
         if (value == vanilla) return vanilla;
         try {
@@ -811,15 +1012,163 @@ public final class VBVPolytone {
         }
     }
 
-    private static String biomeKey(String rule, String attribute, String argument) {
+    private static boolean hasRemove(Map<String, List<VBVPolytoneBiomes.Modifier>> group, String attribute) {
+        if (group == null) return false;
+        List<VBVPolytoneBiomes.Modifier> modifiers = group.get(attribute);
+        if (modifiers == null) return false;
+        for (VBVPolytoneBiomes.Modifier modifier : modifiers) {
+            if (modifier.remove) return true;
+        }
+        return false;
+    }
+
+    private static Object applyGroup(Object value, String attribute,
+                                     Map<String, List<VBVPolytoneBiomes.Modifier>> group,
+                                     String ruleId, Level level, Vec3 position,
+                                     Map<String, Sampler> samplers) {
+        if (group == null || group.isEmpty()) return value;
+        List<VBVPolytoneBiomes.Modifier> modifiers = group.get(attribute);
+        if (modifiers == null) return value;
+        for (VBVPolytoneBiomes.Modifier modifier : modifiers) {
+            if (modifier.remove) continue; // REMOVE only matters to the vanilla weather layer
+            try {
+                if (VBVPolytoneBiomes.isColor(attribute)) {
+                    int original = value instanceof Integer number ? number : 0;
+                    Integer argument = VBVPolytoneCore.color(modifier.argument);
+                    if (argument == null) {
+                        Sampler sampler = samplers.get(samplerKey(ruleId, attribute, modifier.argument));
+                        if (sampler != null) {
+                            argument = sample(sampler, level, BlockPos.containing(position), original);
+                        }
+                    }
+                    if (argument == null) continue;
+                    value = applyColor(modifier.modifier, original, argument);
+                } else if (VBVPolytoneBiomes.isNumber(attribute)) {
+                    double original = value instanceof Number number ? number.doubleValue() : 0.0D;
+                    double argument = attributeNumber(level, position, modifier.argument, original);
+                    if (!Double.isFinite(argument)) continue;
+                    value = (float) applyNumber(modifier.modifier, original, argument);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return value;
+    }
+
+    private static int applyColor(String operation, int current, int argument) {
+        return switch (operation == null ? "" : operation) {
+            case "add" -> colorChannels(current, argument, (a, b) -> clampChannel(a + b));
+            case "subtract" -> colorChannels(current, argument, (a, b) -> clampChannel(a - b));
+            case "multiply" -> colorChannels(current, argument, (a, b) -> clampChannel(a * b / 255));
+            case "minimum" -> colorChannels(current, argument, Math::min);
+            case "maximum" -> colorChannels(current, argument, Math::max);
+            default -> argument;
+        };
+    }
+
+    private static int colorChannels(int a, int b, java.util.function.IntBinaryOperator operation) {
+        int aa = (a >>> 24) & 0xFF;
+        int ar = (a >>> 16) & 0xFF;
+        int ag = (a >>> 8) & 0xFF;
+        int ab = a & 0xFF;
+        int ba = (b >>> 24) & 0xFF;
+        int br = (b >>> 16) & 0xFF;
+        int bg = (b >>> 8) & 0xFF;
+        int bb = b & 0xFF;
+        return (operation.applyAsInt(aa, ba) << 24) | (operation.applyAsInt(ar, br) << 16)
+            | (operation.applyAsInt(ag, bg) << 8) | operation.applyAsInt(ab, bb);
+    }
+
+    private static int clampChannel(int value) {
+        return Math.max(0, Math.min(255, value));
+    }
+
+    private static double applyNumber(String operation, double current, double argument) {
+        return switch (operation == null ? "" : operation) {
+            case "add" -> current + argument;
+            case "subtract" -> current - argument;
+            case "multiply" -> current * argument;
+            case "minimum" -> Math.min(current, argument);
+            case "maximum" -> Math.max(current, argument);
+            default -> argument;
+        };
+    }
+
+    private static String samplerKey(String rule, String attribute, String argument) {
         return rule + "\u0000" + attribute + "\u0000" + argument;
     }
 
-    private static double attributeNumber(Level level, Vec3 position, String expression) {
+    private static void collectAttributeSamplers(String ruleId,
+                                                 Map<String, Map<String, List<VBVPolytoneBiomes.Modifier>>> groups,
+                                                 Map<String, Sampler> out,
+                                                 Map<String, JsonElement> definitions, Load load) {
+        for (Map.Entry<String, Map<String, List<VBVPolytoneBiomes.Modifier>>> group : groups.entrySet()) {
+            for (Map.Entry<String, List<VBVPolytoneBiomes.Modifier>> attribute : group.getValue().entrySet()) {
+                if (!VBVPolytoneBiomes.isColor(attribute.getKey())) continue;
+                for (VBVPolytoneBiomes.Modifier modifier : attribute.getValue()) {
+                    if (modifier.remove || VBVPolytoneCore.color(modifier.argument) != null) continue;
+                    Sampler sampler = attributeSampler(modifier.argument, definitions, load);
+                    if (sampler != null) {
+                        out.put(samplerKey(ruleId, attribute.getKey(), modifier.argument), sampler);
+                    }
+                }
+            }
+        }
+    }
+
+    /** The sampler for a colormap reference, or null when the argument is an expression. */
+    private static Sampler attributeSampler(String argument, Map<String, JsonElement> definitions, Load load) {
+        String reference = VBVPolytoneCore.id(argument);
+        JsonElement definition = reference == null ? null : definitions.get(reference);
+        if (definition == null) return null;
+        Map<Integer, Tint> resolved = resolveSet(definition, colormapBase(reference), definitions, load, 1);
+        Tint tint = resolved.get(-1);
+        if (tint == null) tint = resolved.get(0);
+        return tint == null ? null : tint.sampler;
+    }
+
+    /**
+     * A fluid modifier's tint, keyed by fluid id. A lone PNG uses the default temperature/downfall
+     * sampler; JSON supports {@code colormap} and {@code targets}. Water fog is not tinted.
+     */
+    private static void parseFluidModifier(String path, JsonObject json,
+                                           Map<String, JsonElement> definitions,
+                                           Set<String> filePaths, Load load,
+                                           Map<String, Tint> out) {
+        if (json == null || out.size() >= MAX_FLUID_MODIFIERS) return;
+        String id = VBVPolytoneCore.fileId(path);
+        if (id == null) return;
+        String stem = path.substring(FLUID_MODIFIERS.length(), path.length() - ".json".length());
+        String base = id.substring(0, id.indexOf(':')) + ":" + path.substring(0, path.length() - ".json".length());
+        Map<Integer, Tint> tints = new LinkedHashMap<>();
+        JsonElement colormap = json.get("colormap");
+        if (colormap != null && !colormap.isJsonNull()) {
+            tints.putAll(resolveSet(colormap, base, definitions, load, 0));
+        } else {
+            for (int tint : VBVPolytoneCore.implicitTints(filePaths, base, VBVPolytoneCore.MAX_TINT_INDEX)) {
+                tints.putAll(resolveImplicit(base, tint, load));
+            }
+        }
+        Tint tint = tints.get(-1);
+        if (tint == null) tint = tints.get(0);
+        if (tint != null) {
+            List<String> targets = VBVPolytoneBiomes.strings(json.get("targets"));
+            if (targets.isEmpty()) targets = List.of(id.substring(0, id.indexOf(':')) + ":" + stem);
+            for (String target : targets) {
+                String normalized = VBVPolytoneCore.id(target);
+                if (normalized != null && out.size() < MAX_FLUID_MODIFIERS) out.putIfAbsent(normalized, tint);
+            }
+        }
+        if (json.has("fog_colormap") || json.has("fog_radius") || json.has("fog_fade")) {
+            load.note("fluid fog overrides in " + id + " are not ported; the liquid tint is");
+        }
+    }
+
+    private static double attributeNumber(Level level, Vec3 position, String expression, double current) {
         VBVPolytoneExpr.Program program = attributeProgram(expression);
         if (program == null) return Double.NaN;
         try {
-            return program.eval(new AttributeContext(level, position)).number();
+            return program.eval(new AttributeContext(level, position, current)).number();
         } catch (Throwable ignored) {
             return Double.NaN;
         }
@@ -1706,7 +2055,9 @@ public final class VBVPolytone {
     // Snapshots read by the hooks.
 
     private static final class DimensionRule {
+        String id;
         final List<String> targets = new ArrayList<>();
+        final Map<String, Map<String, List<VBVPolytoneBiomes.Modifier>>> groups = new LinkedHashMap<>();
         final Set<String> rainRemoved = new LinkedHashSet<>();
         final Set<String> thunderRemoved = new LinkedHashSet<>();
     }
@@ -1726,7 +2077,9 @@ public final class VBVPolytone {
         final Map<String, List<VBVPolytoneParticles.Emitter>> entityEmitters;
         final List<VBVPolytoneBiomes.Rule> biomeModifiers;
         final Map<String, Sampler> biomeSamplers;
+        final Map<String, Tint> fluidTints;
         final List<DimensionRule> dimensionModifiers;
+        final Map<String, Sampler> dimensionSamplers;
         final int colormaps;
         final int modifiers;
         final int colorKeys;
@@ -1739,7 +2092,7 @@ public final class VBVPolytone {
 
         static final Data EMPTY = new Data(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
             Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), List.of(), Map.of(),
-            List.of(), 0, 0, 0, 0, 0, 0, 0, 0, List.of());
+            Map.of(), List.of(), Map.of(), 0, 0, 0, 0, 0, 0, 0, 0, List.of());
 
         Data(Map<Block, Rule> blocks, Map<String, Integer> colors, Map<String, String> mapColorNames,
              Map<String, Integer> mapColorValues, Map<String, Tint> biomeTints,
@@ -1750,7 +2103,8 @@ public final class VBVPolytone {
              Set<Block> suppressBreak, Set<TagKey<Block>> suppressTagBreak,
              Map<String, List<VBVPolytoneParticles.Emitter>> entityEmitters,
              List<VBVPolytoneBiomes.Rule> biomeModifiers, Map<String, Sampler> biomeSamplers,
-             List<DimensionRule> dimensionModifiers,
+             Map<String, Tint> fluidTints, List<DimensionRule> dimensionModifiers,
+             Map<String, Sampler> dimensionSamplers,
              int colormaps, int modifiers, int colorKeys, int particleCount, int emitterCount,
              int biomeModifierCount, int configCount, int overlayCount, List<String> notes) {
             this.blocks = blocks;
@@ -1767,7 +2121,9 @@ public final class VBVPolytone {
             this.entityEmitters = entityEmitters;
             this.biomeModifiers = biomeModifiers;
             this.biomeSamplers = biomeSamplers;
+            this.fluidTints = fluidTints;
             this.dimensionModifiers = dimensionModifiers;
+            this.dimensionSamplers = dimensionSamplers;
             this.colormaps = colormaps;
             this.modifiers = modifiers;
             this.colorKeys = colorKeys;
@@ -2110,16 +2466,19 @@ public final class VBVPolytone {
     private static final class AttributeContext extends VBVPolytoneExpr.BaseContext {
         private final Level level;
         private final Vec3 position;
+        private final double previous;
 
-        AttributeContext(Level level, Vec3 position) {
+        AttributeContext(Level level, Vec3 position, double previous) {
             this.level = level;
             this.position = position;
+            this.previous = previous;
         }
 
         @Override
         public VBVPolytoneExpr.Val variable(String name) {
             String key = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
             return switch (key) {
+                case "v" -> VBVPolytoneExpr.Val.number(previous);
                 case "time" -> VBVPolytoneExpr.Val.number(level.getGameTime());
                 case "day_time" -> VBVPolytoneExpr.Val.number(level.getOverworldClockTime());
                 case "rain" -> VBVPolytoneExpr.Val.number(level.getRainLevel(1.0F));

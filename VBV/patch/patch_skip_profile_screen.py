@@ -23,8 +23,25 @@ if not path.is_file():
     raise SystemExit(f"::error::{REL} is missing")
 
 text = path.read_text(encoding="utf-8")
+OLD_CALL = "            net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();\n"
+GUARDED_CALL = (
+    "            // A blocked or unreadable profile store must not abort the screen chain: without\n"
+    "            // a screen the client stays on a black frame after loading.\n"
+    "            try {\n"
+    "               net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();\n"
+    "            } catch (Throwable t) {\n"
+    "               System.err.println(\"[VBV] could not read the saved profile at startup: \" + t);\n"
+    "            }\n"
+)
 if MARKER in text:
-    print("[VBV profile] start-up already goes straight to the title screen")
+    if OLD_CALL in text:
+        # An earlier build already skipped the profile screen, but called the read without a
+        # guard. Migrate it instead of leaving the old black-screen path in place.
+        text = text.replace(OLD_CALL, GUARDED_CALL, 1)
+        path.write_text(text, encoding="utf-8")
+        print("[VBV profile] guarded the existing start-up profile read")
+    else:
+        print("[VBV profile] start-up already goes straight to the title screen")
     raise SystemExit(0)
 
 branch_at = text.find(BRANCH)
@@ -43,7 +60,13 @@ replacement = (
     "         } else {\n"
     "            // VBV_SKIP_PROFILE: straight to the title screen. Read the saved profile first,\n"
     "            // otherwise the first login can see an empty username until the editor is opened.\n"
-    "            net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();\n"
+    "            // A blocked or unreadable profile store must not abort the screen chain: without\n"
+    "            // a screen the client stays on a black frame after loading.\n"
+    "            try {\n"
+    "               net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();\n"
+    "            } catch (Throwable t) {\n"
+    "               System.err.println(\"[VBV] could not read the saved profile at startup: \" + t);\n"
+    "            }\n"
     "            // The profile and skin editor is still one click away on the title screen, so\n"
     "            // nothing is lost by not opening it here."
 )
@@ -51,6 +74,8 @@ text = text[:line_start] + replacement + text[next_at + len(NEXT_BRANCH):]
 
 required = [
     MARKER,
+    "try {",
+    "catch (Throwable t) {",
     "this.setScreen(new TitleScreen(true, new LogoRenderer(onboardingScreenAdded)));",
 ]
 for token in required:

@@ -405,4 +405,80 @@ if pack_registry.is_dir():
             )
         metadata.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+# Last-resort startup fallback. The profile read now catches its own storage failures, but a
+# future initial screen or title-screen constructor can still throw. Without a screen the game
+# loop keeps drawing the cleared framebuffer, which is the black frame users report after the
+# loading overlay disappears. Open a plain vanilla title screen instead of leaving it black.
+startup_marker = "VBV_STARTUP_FALLBACK"
+if minecraft_candidates:
+    minecraft = next((p for p in minecraft_candidates if p.as_posix().endswith("/net/minecraft/client/Minecraft.java")), minecraft_candidates[0])
+    mt = minecraft.read_text(encoding="utf-8")
+    if startup_marker not in mt:
+        old_start = (
+            "      Runnable showScreen = this.gui.buildInitialScreens(cookie);\n"
+            "      showScreen.run();\n"
+        )
+        new_start = (
+            "      try {\n"
+            "         Runnable showScreen = this.gui.buildInitialScreens(cookie);\n"
+            "         showScreen.run();\n"
+            "      } catch (Throwable t) {\n"
+            "         // " + startup_marker + ": never leave the client on a cleared black frame.\n"
+            "         System.err.println(\"[VBV] the initial screen chain failed; opening a plain title screen: \" + t);\n"
+            "         try {\n"
+            "            // Bypass the hook that would swap this plain title screen straight back\n"
+            "            // to the custom one that may have just failed.\n"
+            "            com.melonman106.vbvclient.VBVDungeonsTitleScreen.bypass = true;\n"
+            "            try {\n"
+            "               this.setScreenAndShow(new net.minecraft.client.gui.screens.TitleScreen(true, new net.minecraft.client.gui.components.LogoRenderer(false)));\n"
+            "            } finally {\n"
+            "               com.melonman106.vbvclient.VBVDungeonsTitleScreen.bypass = false;\n"
+            "            }\n"
+            "         } catch (Throwable fallback) {\n"
+            "            System.err.println(\"[VBV] the fallback title screen also failed: \" + fallback);\n"
+            "         }\n"
+            "      }\n"
+        )
+        if mt.count(old_start) == 1:
+            mt = mt.replace(old_start, new_start, 1)
+            minecraft.write_text(mt, encoding="utf-8")
+            print("[VBV startup] added a plain-title-screen fallback to the initial screen chain.")
+        else:
+            print("[VBV startup] could not uniquely locate onGameLoadFinished; no fallback added.")
+
+# The boot splash swap and the first options save run after the screen is set. They must not
+# throw out of onGameLoadFinished and leave the HTML boot layer covering the menu.
+signal_marker = "VBV_STARTUP_SIGNAL_GUARD"
+if minecraft_candidates:
+    minecraft = next((p for p in minecraft_candidates if p.as_posix().endswith("/net/minecraft/client/Minecraft.java")), minecraft_candidates[0])
+    mt = minecraft.read_text(encoding="utf-8")
+    if signal_marker not in mt:
+        signal_pattern = re.compile(
+            r"(?m)^[ \t]*net\.lax1dude\.eaglercraft\.v1_8\.internal\.PlatformBootSignal\.menuReady\(\s*\n"
+            r"[ \t]*net\.lax1dude\.eaglercraft\.v1_8\.minecraft\.EaglerHosted\.liteModeEnabled\);\s*\n"
+            r"[ \t]*this\.options\.startedCleanly = true;\s*\n"
+            r"[ \t]*this\.options\.save\(\);\s*\n"
+        )
+        new_signal = (
+            "      try {\n"
+            "         net.lax1dude.eaglercraft.v1_8.internal.PlatformBootSignal.menuReady(\n"
+            "\t\t\t     net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.liteModeEnabled);\n"
+            "      } catch (Throwable t) {\n"
+            "         // " + signal_marker + ": a failed splash hand-off must not abort the first menu frame.\n"
+            "         System.err.println(\"[VBV] the menu-ready signal failed: \" + t);\n"
+            "      }\n"
+            "      this.options.startedCleanly = true;\n"
+            "      try {\n"
+            "         this.options.save();\n"
+            "      } catch (Throwable t) {\n"
+            "         System.err.println(\"[VBV] the first options save failed: \" + t);\n"
+            "      }\n"
+        )
+        mt, signal_count = signal_pattern.subn(new_signal, mt, count=1)
+        if signal_count:
+            minecraft.write_text(mt, encoding="utf-8")
+            print("[VBV startup] guarded the menu-ready signal and first options save.")
+        else:
+            print("[VBV startup] could not uniquely locate the menu-ready signal; no guard added.")
+
 print("Post-VBV fixes complete: icons, client cap, HUD, storage, upstream async sleep callback, and explicit singleplayer worker opt-in.")

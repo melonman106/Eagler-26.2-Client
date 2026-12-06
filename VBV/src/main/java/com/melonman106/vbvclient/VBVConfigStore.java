@@ -64,6 +64,11 @@ public final class VBVConfigStore {
         VALUES.put(key, String.valueOf(value));
     }
 
+    /** Called when loading the values failed after the storage read itself succeeded. */
+    public static void markLoadFailed() {
+        loadFailed = true;
+    }
+
     private static void flush() {
         ensureLoaded();
         // The in-memory values started from defaults when the read failed; writing them would
@@ -150,7 +155,7 @@ public final class VBVConfigStore {
         VBVFirstPersonAnimations.setEnabled(armDefaultApplied && bool("firstPerson.enabled", false));
         if (!armDefaultApplied) {
             write("firstPerson.defaultOff", true);
-            flush();
+            // Persisted by the single flush at the end, after every later read succeeds.
         }
         VBVFirstPersonAnimations.setOffsets(
             integer("firstPerson.x", VBVFirstPersonAnimations.DEFAULT_X, VBVFirstPersonAnimations.OFFSET_MIN, VBVFirstPersonAnimations.OFFSET_MAX),
@@ -176,6 +181,8 @@ public final class VBVConfigStore {
         VBVCem.setAnimationsEnabled(bool("cem.animations", true));
         VBVCem.setAnimationRange(integer("cem.animRange", 48, 0, 512));
         VBVCtm.setEnabled(bool("ctm.enabled", true));
+        VBVEmissive.restoreEnabled(bool("emissive.enabled", true));
+        VBVCit.setEnabled(bool("cit.enabled", true));
         VBVPolytone.setEnabled(bool("polytone.enabled", true));
         VBVPanoramaOverlay.selectById(read("panorama.selected", VBVPanoramaOverlay.DEFAULT_ID));
         // A still backdrop costs one blit; a moving one costs a decode and an upload on every frame.
@@ -216,7 +223,8 @@ public final class VBVConfigStore {
         // one-shot hardware profile and safe mode; older stores are simply read.
         if (integer("config.schema", 1, 1, 99) < 2) {
             write("config.schema", 2);
-            flush();
+            // Persisted by the single flush at the end, so a later read failure cannot save a
+            // half-loaded config over the player's settings.
         }
 
         // Safe mode (?safe) is a rescue session for a machine that froze last
@@ -255,8 +263,10 @@ public final class VBVConfigStore {
             } else {
                 write("hardware.profile", "default");
             }
-            flush();
         }
+        // One write after every value was read successfully. The earlier per-step flush could
+        // persist a partially loaded config when a later read threw mid-way through loadAll().
+        flush();
     }
 
     /** Comma-separated mod ids the player starred in the Mods screen. */
@@ -355,6 +365,8 @@ public final class VBVConfigStore {
         write("cem.animations", VBVCem.isAnimationsEnabled());
         write("cem.animRange", VBVCem.animationRange());
         write("ctm.enabled", VBVCtm.isEnabled());
+        write("emissive.enabled", VBVEmissive.isEnabled());
+        write("cit.enabled", VBVCit.isEnabled());
         write("polytone.enabled", VBVPolytone.isEnabled());
         write("chatHeads.enabled", VBVChatHeads.enabled);
         write("panorama.selected", VBVPanoramaOverlay.selectedId());

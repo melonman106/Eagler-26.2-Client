@@ -33,4 +33,8 @@ slime=()
 if [ -d "$here/../../artifacts/slime_mod" ]; then
   slime=("-Dvbv.slime=$here/../../artifacts")
 fi
-java -Xmx512m -Dvbv.examples="$examples" "${slime[@]}" -cp "$out:$gson" com.melonman106.vbvclient.mods.ModsCoreSelfTest
+critical_strike=()
+if [ -d "$here/../../artifacts/critical_strike" ]; then
+  critical_strike=("-Dvbv.criticalstrike=$here/../../artifacts")
+fi
+java -Xmx512m -Dvbv.examples="$examples" "${slime[@]}" "${critical_strike[@]}" -cp "$out:$gson" com.melonman106.vbvclient.mods.ModsCoreSelfTest

@@ -152,14 +152,29 @@ if gui_marker not in gui_text:
     if gui_text.count(gui_anchor)!=1:raise RuntimeError("Could not uniquely locate Gui.setScreen assignment for Dungeons title hook")
     gui_hook="""      // VBV_DUNGEONS_GUI_TITLE_HOOK
       if (screen instanceof net.minecraft.client.gui.screens.TitleScreen
-            && !(screen instanceof com.melonman106.vbvclient.VBVDungeonsTitleScreen)) {
+            && !(screen instanceof com.melonman106.vbvclient.VBVDungeonsTitleScreen)
+            && !com.melonman106.vbvclient.VBVDungeonsTitleScreen.bypass) {
          screen = new com.melonman106.vbvclient.VBVDungeonsTitleScreen();
       }
 """
     gui_text=gui_text.replace(gui_anchor,gui_hook+gui_anchor,1)
     gui.write_text(gui_text,encoding="utf-8")
     print("[VBV Dungeons UI] Hooked Gui.setScreen so the custom menu is active on the first boot.")
-title_marker="VBV_DUNGEONS_TITLE_HOOK";title_code=f"// {title_marker}\nif ({param} instanceof net.minecraft.client.gui.screens.TitleScreen && !({param} instanceof com.melonman106.vbvclient.VBVDungeonsTitleScreen)) {{\n    this.{method}(new com.melonman106.vbvclient.VBVDungeonsTitleScreen());\n    return;\n}}";text=inject_once(text,title_marker,title_code,method,param);text=force_initial_dungeons_screen(text)
+# Migrate a hook written by an older build that had no emergency bypass.
+gui_old_condition="&& !(screen instanceof com.melonman106.vbvclient.VBVDungeonsTitleScreen)) {"
+gui_new_condition=("&& !(screen instanceof com.melonman106.vbvclient.VBVDungeonsTitleScreen)\n"
+                   "            && !com.melonman106.vbvclient.VBVDungeonsTitleScreen.bypass) {")
+if gui_old_condition in gui_text:
+    gui_text=gui_text.replace(gui_old_condition,gui_new_condition,1)
+    gui.write_text(gui_text,encoding="utf-8")
+    print("[VBV Dungeons UI] Added the emergency title-screen bypass to the Gui hook.")
+title_marker="VBV_DUNGEONS_TITLE_HOOK";title_code=f"// {title_marker}\nif ({param} instanceof net.minecraft.client.gui.screens.TitleScreen && !({param} instanceof com.melonman106.vbvclient.VBVDungeonsTitleScreen) && !com.melonman106.vbvclient.VBVDungeonsTitleScreen.bypass) {{\n    this.{method}(new com.melonman106.vbvclient.VBVDungeonsTitleScreen());\n    return;\n}}";text=inject_once(text,title_marker,title_code,method,param)
+title_old_condition=f"if ({param} instanceof net.minecraft.client.gui.screens.TitleScreen && !({param} instanceof com.melonman106.vbvclient.VBVDungeonsTitleScreen)) {{"
+title_new_condition=f"if ({param} instanceof net.minecraft.client.gui.screens.TitleScreen && !({param} instanceof com.melonman106.vbvclient.VBVDungeonsTitleScreen) && !com.melonman106.vbvclient.VBVDungeonsTitleScreen.bypass) {{"
+if title_old_condition in text:
+    text=text.replace(title_old_condition,title_new_condition,1)
+    print("[VBV Dungeons UI] Added the emergency title-screen bypass to the navigation hook.")
+text=force_initial_dungeons_screen(text)
 # Custom server connection artwork and animated loading text were removed.
 loading_assets = RES/"assets/vbvclient/textures/loadingscreen"
 if loading_assets.exists():

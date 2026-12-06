@@ -39,6 +39,8 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_lod_hooks.py",
     "patch_entity_culling_hooks.py",
     "patch_cem_hooks.py",
+    "patch_emissive.py",
+    "patch_cit.py",
     "patch_chat_heads_skin_layers.py",
     "patch_custom_sky_hooks.py",
     "patch_ctm_hooks.py",
@@ -535,6 +537,19 @@ if ctm_hooks.is_file():
 polytone_hooks = PATCH_DIR / "patch_polytone_hooks.py"
 if polytone_hooks.is_file():
     subprocess.run([sys.executable, str(polytone_hooks), *sys.argv[1:]], check=True)
+
+# OptiFine emissive textures: a texture with a <name>_e.png companion is submitted a second time
+# with the fullbright emissive pipeline. Off by default only when the feature switch is off; the
+# scan is inert when no pack has companions.
+emissive_hooks = PATCH_DIR / "patch_emissive.py"
+if emissive_hooks.is_file():
+    subprocess.run([sys.executable, str(emissive_hooks), *sys.argv[1:]], check=True)
+
+# OptiFine Custom Item Textures: per-stack CIT rules can pick a model and remap the baked item
+# sprites. The scanner is reloaded from ModelManager and stays out of the way with no rules.
+cit_hooks = PATCH_DIR / "patch_cit.py"
+if cit_hooks.is_file():
+    subprocess.run([sys.executable, str(cit_hooks), *sys.argv[1:]], check=True)
 
 # Boot pages: the launch countdown and the early-load splash that prints "Unpacking assets..." are
 # rebuilt in the same dark VBV style as the in-game loading screen. Markup and CSS only.

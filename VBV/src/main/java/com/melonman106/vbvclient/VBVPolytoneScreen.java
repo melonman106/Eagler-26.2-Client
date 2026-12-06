@@ -19,6 +19,7 @@ public final class VBVPolytoneScreen extends Screen {
     private final Screen parent;
     private Button toggle;
     private boolean wasEnabled;
+    private String selfTestResult = "";
 
     public VBVPolytoneScreen(Screen parent) {
         super(Component.literal("Polytone"));
@@ -36,6 +37,17 @@ public final class VBVPolytoneScreen extends Screen {
             VBVConfigStore.saveAll();
             button.setMessage(toggleLabel());
         }).bounds(cx - buttonWidth / 2, 34, buttonWidth, 20).build());
+        int configWidth = Math.min(150, (buttonWidth - 4) / 2);
+        boolean hasConfig = !VBVPolytone.configEntries().isEmpty();
+        if (hasConfig) {
+            addRenderableWidget(Button.builder(Component.literal("Configure..."), button ->
+                VBVNav.open(new VBVPolytoneConfigScreen(this)))
+                .bounds(cx - configWidth - 2, 58, configWidth, 20).build());
+        }
+        addRenderableWidget(Button.builder(Component.literal("Self-test"), button -> {
+            selfTestResult = VBVPolytone.selfTest();
+            button.setMessage(Component.literal("Self-test done"));
+        }).bounds(hasConfig ? cx + 2 : cx - 60, 58, hasConfig ? configWidth : 120, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
             .bounds(cx - 100, height - 28, 200, 20).build());
     }
@@ -61,13 +73,14 @@ public final class VBVPolytoneScreen extends Screen {
 
         int wrapWidth = Math.min(340, width - 32);
         int left = width / 2 - wrapWidth / 2;
-        int y = 62;
+        int y = 86;
         int lineHeight = font.lineHeight + 1;
         List<String> lines = new ArrayList<>();
         lines.addAll(wrap(VBVPolytone.summary(), wrapWidth));
+        if (!selfTestResult.isEmpty()) lines.addAll(wrap(selfTestResult, wrapWidth));
         lines.add("");
-        lines.addAll(wrap("Ported: config entries and conditional overlays, block colormaps (including per tint index and biome_id columns), the four biome_colors functions, map.* palette colours and per-block map_color, biome environment attributes (sky, fog, cloud, water fog), custom particles and their texture lists, block and entity particle emitters (including block tags), nested emitters and particle modifiers.", wrapWidth));
-        lines.addAll(wrap("Not ported: custom lightmaps and sky textures, post shaders, 3-D particle models (drawn flat), GPU particle shaders (drawn flat), particle sounds, GUI edits, item modifiers, dimension modifiers other than rain/thunder weather removal, fluid modifiers (including water.png), legacy block_properties, biome-compound colormaps, color_modifier, block tags on tint modifiers, and custom noise seeds (the built-in value noise is used).", wrapWidth));
+        lines.addAll(wrap("Ported: config entries and conditional overlays, block and fluid colormaps, the four biome_colors functions, map.* palette colours and per-block map_color, biome and dimension environment attributes (sky, fog, cloud, water fog, sunrise, fog distances), custom particles and their texture lists, block and entity particle emitters (including block tags), nested emitters and particle modifiers. Modloaded answers yes for polytone.", wrapWidth));
+        lines.addAll(wrap("Not ported: custom lightmaps and sky textures, post shaders, 3-D particle models (drawn flat), GPU particle shaders (drawn flat), particle sounds, GUI edits, item modifiers, fluid fog overrides, legacy block_properties, biome-compound colormaps, color_modifier, block tags on tint modifiers, and custom noise seeds (the built-in value noise is used). Attribute modifiers are evaluated after the vanilla layers, so unusual blend operations can differ.", wrapWidth));
         List<String> notes = VBVPolytone.notes();
         if (!notes.isEmpty()) {
             lines.add("");

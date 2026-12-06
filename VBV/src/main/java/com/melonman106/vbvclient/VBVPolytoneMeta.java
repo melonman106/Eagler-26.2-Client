@@ -23,6 +23,10 @@ public final class VBVPolytoneMeta {
     public static final int STRING = 0;
     public static final int NUMBER = 1;
     public static final int BOOLEAN = 2;
+    /** Bounds for a pack that tries to make the config list unbounded. */
+    public static final int MAX_ENTRIES = 256;
+    public static final int MAX_ALLOWED_VALUES = 128;
+    private static final int MAX_VALUE_LENGTH = 512;
 
     private static final Map<String, ConfigEntry> CONFIGS = new LinkedHashMap<>();
     private static final Map<String, String> VALUES = new LinkedHashMap<>();
@@ -73,7 +77,8 @@ public final class VBVPolytoneMeta {
         JsonElement options = json.get("allowed_values");
         if (options != null && options.isJsonArray()) {
             for (JsonElement option : options.getAsJsonArray()) {
-                if (option != null && option.isJsonPrimitive()) allowed.add(option.getAsString());
+                if (allowed.size() >= MAX_ALLOWED_VALUES) break;
+                if (option != null && option.isJsonPrimitive()) allowed.add(trim(option.getAsString()));
             }
         }
         if ("boolean".equalsIgnoreCase(str(json, "type"))) type = BOOLEAN;
@@ -87,6 +92,7 @@ public final class VBVPolytoneMeta {
      */
     public static ConfigEntry register(ConfigEntry entry) {
         if (entry == null) return null;
+        if (!CONFIGS.containsKey(entry.id) && CONFIGS.size() >= MAX_ENTRIES) return null;
         ConfigEntry previous = CONFIGS.putIfAbsent(entry.id, entry);
         if (previous == null) {
             VALUES.putIfAbsent(entry.id, entry.defaultValue);
@@ -97,7 +103,7 @@ public final class VBVPolytoneMeta {
 
     /** Restores a value saved by the client. */
     public static void restore(String id, String value) {
-        if (id != null && value != null) VALUES.put(id, value);
+        if (id != null && value != null) VALUES.put(id, trim(value));
     }
 
     /** All registered entries, in file order. */
@@ -117,7 +123,13 @@ public final class VBVPolytoneMeta {
     }
 
     public static void set(String id, String value) {
-        if (id != null && value != null) VALUES.put(id, value);
+        if (id != null && value != null) VALUES.put(id, trim(value));
+    }
+
+    /** A value with surrounding space removed and the pack's maximum length applied. */
+    private static String trim(String value) {
+        String text = value == null ? "" : value.trim();
+        return text.length() > MAX_VALUE_LENGTH ? text.substring(0, MAX_VALUE_LENGTH) : text;
     }
 
     /** The next allowed value for a string config, wrapping around. */
@@ -186,7 +198,7 @@ public final class VBVPolytoneMeta {
         if (mods != null) {
             // This client is not Fabric/NeoForge. Only built-in "minecraft" is present.
             for (String mod : asStrings(mods)) {
-                if (!mod.equals("minecraft") && !mod.equals("eaglercraft")) return false;
+                if (!loaded(mod)) return false;
             }
         }
         return true;
@@ -208,8 +220,7 @@ public final class VBVPolytoneMeta {
                     }
                     if (key.equals("modloaded")) {
                         if (args == null || args.isEmpty()) return VBVPolytoneExpr.Val.bool(false);
-                        String mod = args.get(0).string();
-                        return VBVPolytoneExpr.Val.bool("minecraft".equalsIgnoreCase(mod) || "eaglercraft".equalsIgnoreCase(mod));
+                        return VBVPolytoneExpr.Val.bool(loaded(args.get(0).string()));
                     }
                     return super.function(name, args);
                 }
@@ -287,5 +298,18 @@ public final class VBVPolytoneMeta {
 
     private static String key(String value) {
         return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Mod ids this client answers yes to. Polytone is built into the client rather than installed
+     * as a Fabric mod, but a pack's {@code modloaded('polytone')} condition is asking whether the
+     * feature exists, and here it does. OptiFine is deliberately not claimed: this client reads
+     * some OptiFine formats but is not OptiFine, and packs take very different shader paths for it.
+     */
+    public static boolean loaded(String mod) {
+        String id = key(mod);
+        int colon = id.indexOf(':');
+        if (colon >= 0) id = id.substring(colon + 1);
+        return id.equals("minecraft") || id.equals("eaglercraft") || id.equals("polytone");
     }
 }

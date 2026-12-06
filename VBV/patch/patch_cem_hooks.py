@@ -10,6 +10,8 @@ script aborts before writing anything, so the tree is never left half patched:
   4. ModelFeatureRenderer.prepareModel              - runs the JEM's animation expressions after the vanilla model posed itself.
   5. EntityRenderState + 6. EntityRenderer.extractRenderState - keep a reference to the live entity on its render
      state, so animation expressions can read what it holds or does (is_using_item, nbt(...), move_forward ...).
+  7. LivingEntityRenderer.getRenderType             - a CEM .properties or random-entity rule picks the
+     per-entity texture variant instead of always using the vanilla texture.
 
 With Custom Entity Models switched off (or on any error) VBVCem returns the vanilla result.
 """
@@ -69,6 +71,13 @@ EDITS = [
         "      state.entityType = entity.getType();\n",
         "      state.entityType = entity.getType();\n"
         "      state.vbvEntity = entity; // VBV_CEM\n",
+    ),
+    (
+        "net/minecraft/client/renderer/entity/LivingEntityRenderer.java",
+        "entity texture variant",
+        "      Identifier texture = this.getTextureLocation(state);\n",
+        "      // VBV_CEM: a CEM .properties or random-entity rule can pick a per-entity texture\n"
+        "      Identifier texture = com.melonman106.vbvclient.VBVCem.textureFor(state, this.getTextureLocation(state));\n",
     ),
 ]
 

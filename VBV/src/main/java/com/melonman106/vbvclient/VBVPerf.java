@@ -464,6 +464,7 @@ public final class VBVPerf {
             .append(VBVCem.animationsLabel()).append(" (last frames ").append(cemRuns).append(" animated, ")
             .append(cemFar).append(" beyond range, ").append(one(cemMs)).append(" ms)\n");
         out.append(VBVCem.diagnostics()).append('\n');
+        out.append(VBVPolytone.diagnostics()).append('\n');
         out.append("Frame phases: ").append(phaseLine()).append('\n');
         out.append("LOD: ").append(VBVLod.name());
         if (VBVLod.getLevel() != VBVLod.OFF) {

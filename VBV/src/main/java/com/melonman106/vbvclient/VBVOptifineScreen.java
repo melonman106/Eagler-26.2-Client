@@ -12,6 +12,8 @@ import net.minecraft.network.chat.Component;
  */
 public final class VBVOptifineScreen extends Screen {
     private final Screen parent;
+    private boolean wasEmissive;
+    private boolean wasCit;
 
     public VBVOptifineScreen(Screen parent) {
         super(Component.literal("OptiFine"));
@@ -21,6 +23,8 @@ public final class VBVOptifineScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        wasEmissive = VBVEmissive.isEnabled();
+        wasCit = VBVCit.isEnabled();
         int cx = width / 2;
         int w = Math.min(300, width - 24);
         int y = 58;
@@ -44,6 +48,20 @@ public final class VBVOptifineScreen extends Screen {
             VBVConfigStore.saveAll();
             button.setMessage(ctmLabel());
         }).bounds(cx - w / 2, y, w, 20).build());
+        y += 26;
+
+        addRenderableWidget(Button.builder(emissiveLabel(), button -> {
+            VBVEmissive.toggle();
+            VBVConfigStore.saveAll();
+            button.setMessage(emissiveLabel());
+        }).bounds(cx - w / 2, y, w, 20).build());
+        y += 26;
+
+        addRenderableWidget(Button.builder(citLabel(), button -> {
+            VBVCit.toggle();
+            VBVConfigStore.saveAll();
+            button.setMessage(citLabel());
+        }).bounds(cx - w / 2, y, w, 20).build());
         y += 32;
 
         addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
@@ -62,10 +80,20 @@ public final class VBVOptifineScreen extends Screen {
         return Component.literal("Connected Textures (CTM): " + (VBVCtm.isEnabled() ? "ON" : "OFF"));
     }
 
+    private static Component emissiveLabel() {
+        return Component.literal("Emissive Textures: " + (VBVEmissive.isEnabled() ? "ON" : "OFF"));
+    }
+
+    private static Component citLabel() {
+        return Component.literal("Custom Item Textures (CIT): " + (VBVCit.isEnabled() ? "ON" : "OFF"));
+    }
+
     @Override
     public void onClose() {
         VBVConfigStore.saveAll();
+        boolean changed = wasEmissive != VBVEmissive.isEnabled() || wasCit != VBVCit.isEnabled();
         VBVNav.open(parent);
+        if (changed) minecraft.reloadResourcePacks();
     }
 
     @Override
@@ -73,7 +101,7 @@ public final class VBVOptifineScreen extends Screen {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         String heading = title.getString();
         graphics.text(font, heading, width / 2 - font.width(heading) / 2, 14, 0xFFFFFFFF, true);
-        String note = "Models and connected textures are baked during a resource reload: press F3+T after changing them.";
+        String note = "Models, connected textures, emissive maps and CIT rules are read during a resource reload; closing this page reloads them when a switch changed.";
         int wrap = Math.min(320, width - 24);
         int left = width / 2 - wrap / 2;
         int y = 32;

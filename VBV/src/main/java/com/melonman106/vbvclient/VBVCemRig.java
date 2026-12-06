@@ -120,6 +120,7 @@ final class VBVCemRig {
     private static final int FLUID_DEPTH_UP = idx("fluid_depth_up");
     private static final int MOVE_FORWARD = idx("move_forward");
     private static final int MOVE_STRAFING = idx("move_strafing");
+    private static final int RULE_INDEX = idx("rule_index");
 
     private static int idx(String name) {
         for (int i = 0; i < INPUTS.length; i++) {
@@ -425,6 +426,11 @@ final class VBVCemRig {
     // ---------------------------------------------------------------------------------------
     // Running
     // ---------------------------------------------------------------------------------------
+
+    /** The {@code rule_index} animation input: the matching CEM variant rule, 0 when none. */
+    void setRuleIndex(int value) {
+        in[RULE_INDEX] = Math.max(0, value);
+    }
 
     /** Copies what the render state knows into the inputs; everything else stays 0. */
     void fill(Object state, float frameTime, int frameCounter) {

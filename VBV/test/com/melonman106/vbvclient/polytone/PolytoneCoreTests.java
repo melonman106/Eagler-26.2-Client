@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.melonman106.vbvclient.VBVPolytoneBiomes;
 import com.melonman106.vbvclient.VBVPolytoneCore;
+import com.melonman106.vbvclient.VBVPolytoneMeta;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,6 +30,8 @@ public final class PolytoneCoreTests {
         pngs();
         biomeAndModifiers();
         dimensionRemovals();
+        dimensionGroups();
+        modloaded();
         System.out.println(checks + " checks, " + failed + " failed");
         if (failed != 0) System.exit(1);
     }
@@ -223,6 +226,36 @@ public final class PolytoneCoreTests {
             "a plain and a tinted texture");
         eq(List.of(), VBVPolytoneCore.implicitTints(Set.of(base + "_9.png"), base, 8),
             "an out-of-range tint is ignored");
+    }
+
+    private static void dimensionGroups() {
+        VBVPolytoneBiomes.Rule rule = VBVPolytoneBiomes.parse(
+            "pack:polytone/biome_modifiers/overworld.json", obj("""
+                { "attributes_modifiers": {
+                    "base": { "minecraft:visual/fog_color": "#112233" },
+                    "rain": { "visual/sky_color": { "argument": "REMOVE" } },
+                    "thunder": { "visual/sunrise_sunset_color": "#00000000" },
+                    "post_process": { "visual/cloud_height": "70" }
+                } }
+                """));
+        eq(List.of("pack:overworld"), rule.targets, "the file name is the default target");
+        eq("#112233", rule.get("base", "visual/fog_color").get(0).argument, "base group");
+        eq(true, rule.get("rain", "visual/sky_color").get(0).remove, "REMOVE marker");
+        eq("#00000000", rule.get("thunder", "visual/sunrise_sunset_color").get(0).argument,
+            "transparent sunrise override");
+        eq("70", rule.get("post_process", "visual/cloud_height").get(0).argument, "post process group");
+        VBVPolytoneBiomes.Rule flat = VBVPolytoneBiomes.parse(
+            "pack:polytone/biome_modifiers/flat.json",
+            obj("{ \"attributes_modifiers\": { \"minecraft:visual/sky_color\": \"#010203\" } }"));
+        eq("#010203", flat.get("visual/sky_color").get(0).argument, "an ungrouped map is the base group");
+    }
+
+    private static void modloaded() {
+        eq(true, VBVPolytoneMeta.loaded("polytone"), "polytone is built into the client");
+        eq(false, VBVPolytoneMeta.loaded("minecraft:optifine"), "OptiFine is not claimed");
+        eq(false, VBVPolytoneMeta.loaded("iris"), "Iris is not present");
+        eq(true, VBVPolytoneMeta.condition(JsonParser.parseString("\"modloaded('polytone')\"")),
+            "a conditional overlay can ask for polytone");
     }
 
     private static void dimensionRemovals() {
