@@ -256,7 +256,7 @@ public final class ShaderPackDump {
     }
 
     /** The source map as runs: [expandedLine, fileIndex, fileLine, count]. */
-    private static String runs(ShaderIncludes.Expanded e) {
+    static String runs(ShaderIncludes.Expanded e) {
         StringBuilder s = new StringBuilder("[");
         int total = e.map.lines();
         int start = 1;
@@ -275,7 +275,7 @@ public final class ShaderPackDump {
         return s.append(']').toString();
     }
 
-    private static String map(Map<String, String> m) {
+    static String map(Map<String, String> m) {
         StringBuilder s = new StringBuilder("{");
         boolean first = true;
         for (Map.Entry<String, String> e : new LinkedHashMap<>(m).entrySet()) {
@@ -286,7 +286,7 @@ public final class ShaderPackDump {
         return s.append('}').toString();
     }
 
-    private static String ints(Iterable<Integer> values) {
+    static String ints(Iterable<Integer> values) {
         StringBuilder s = new StringBuilder("[");
         boolean first = true;
         for (int v : values) {
@@ -297,7 +297,7 @@ public final class ShaderPackDump {
         return s.append(']').toString();
     }
 
-    private static String strings(Iterable<String> values) {
+    static String strings(Iterable<String> values) {
         StringBuilder s = new StringBuilder("[");
         boolean first = true;
         for (String v : values) {
@@ -308,7 +308,7 @@ public final class ShaderPackDump {
         return s.append(']').toString();
     }
 
-    private static String str(String v) {
+    static String str(String v) {
         StringBuilder s = new StringBuilder(v.length() + 2).append('"');
         for (int i = 0; i < v.length(); i++) {
             char c = v.charAt(i);

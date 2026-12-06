@@ -5,8 +5,9 @@ run-name: "07 - Mods, Punchy and JavaScript checks"
 # Runs the checks for the parts of the importable-mods system that use no game classes: the manifest/Fabric-faking
 # rules, the zip reader, the store and the example mods; and the game-free core of the Punchy resource-pack
 # animations (clip sampling, compat rules, rig maths, controller); the game-free core of Respackopts support (JSON5 reader,
-# option conditions, .rpo file rules, saved values); the game-free shader pack reader (zip, includes, options, shaders.properties)
-# and GLSL translator, whose output for the demo shader pack is also compiled in headless Chromium (WebGL2) in a second job; and a Node syntax check of every @JSBody script in
+# option conditions, .rpo file rules, saved values); the game-free shader pack reader (zip, includes, options, shaders.properties),
+# GLSL translator and pass plan, whose output for the demo shader pack is also compiled, and drawn over a synthetic scene
+# through the pack's own passes, in headless Chromium (WebGL2) in a second job; and a Node syntax check of every @JSBody script in
 # the Java sources (a wrong escape in a Java string breaks the JavaScript, and the compiler cannot see it). It does not
 # build or start the game.
 on:
@@ -124,3 +125,7 @@ jobs:
       - name: Compile the translated demo shaders in Chromium
         shell: bash
         run: bash VBV/test/run-shaderpack-gl-check.sh
+
+      - name: Draw the demo shader pack's test scene through its own passes in Chromium
+        shell: bash
+        run: bash VBV/test/run-shaderpack-scene.sh

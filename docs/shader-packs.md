@@ -1,8 +1,8 @@
 # OptiFine shader packs
 
-> **Status: in progress, nothing visible in the game yet.** Shader packs do not work in the client. Two stages exist: S1
-> (the pack reader) and S2 (the GLSL translator), both covered by plain-JVM tests, and S2 is also checked by compiling its
-> output in a browser. No game code has been changed. The plan is in
+> **Status: in progress, nothing visible in the game yet.** Shader packs do not work in the client. Three stages exist: S1
+> (the pack reader), S2 (the GLSL translator) and S3 (the pass plan and a stand-alone test runner), all covered by tests that run
+> without the game; S2 and S3 are also checked in a headless browser. No game code has been changed. The plan is in
 > [`docs/superpowers/specs/2026-12-02-optifine-shader-packs-design.md`](superpowers/specs/2026-12-02-optifine-shader-packs-design.md).
 
 The goal is to load a normal OptiFine/Iris-style shader pack, with **Complementary Reimagined r5.10** as the reference, on the
@@ -132,6 +132,133 @@ Against Complementary Reimagined r5.10, with Chromium's WebGL2 (SwiftShader thro
 
 **That says the browser's shader compiler accepts the translated code. It does not say a program draws anything, that it
 draws the right thing, or that a GPU driver behaves like the one used.** Nothing has been run in the game.
+
+## S3: the pass plan and a stand-alone runner
+
+S3 answers "what does the pack ask the renderer to do, and does that chain actually run?" without touching the game.
+
+### The pass plan (`shaderpack/plan/`, plain Java)
+
+`PassPlanner.plan(pack, "world0", caps)` reads the pack's files (and, through S2, its programs) and returns a `PassPlan`:
+
+* **Buffers** (`colortexN`): the format the pack asked for, the format used on this context, what a substitute loses, whether the
+  buffer is cleared each frame and to what, mipmaps, size. WebGL2 renders to few formats (`BufferFormat`, `Caps`): `RGBA16F`,
+  `R11F_G11F_B10F` and friends need `EXT_color_buffer_float`, and `RGB16F` `EXT_color_buffer_half_float`. `*_SNORM`
+  and 16-bit normalised formats are not renderable at all, so a half-float buffer takes their place; every chain ends in `RGBA8`.
+  Integer formats are reported as unsupported and replaced by `RGBA8`.
+* **Passes**, in the order of a frame: `begin*`/`prepare*`, `shadow`, the `gbuffers_*` programs (a program with no file of its
+  own uses its fallback, and says so), `deferred*`, `composite*`, `final`. For each: the buffers it writes (the **last**
+  `RENDERTARGETS`/`DRAWBUFFERS` comment in the program wins, and `RENDERTARGETS` beats `DRAWBUFFERS`), the outputs it writes, the
+  buffers it reads, the other samplers it uses, where mipmaps are needed first, `scale.*`, `flip.*`, `blend.*`, `alphaTest.*`, the
+  textures the pack binds (`texture.noise`, `texture.STAGE.NAME`, `customTexture.NAME`), the uniforms it declares and which of
+  them nobody supplies. Programs that are disabled, have no vertex shader (reported), or belong to Distant Horizons / Voxy /
+  Colorwheel (`dh_*`, `voxy_*`, `clrwl_*`) or compute shaders are left out.
+* **Custom uniforms** (`uniform.float.NAME = expression`, `variable.*`), the `const` settings of the programs
+  (`shadowMapResolution`, `sunPathRotation`, ...), and the whole-pack switches in `shaders.properties` the renderer reads.
+* **Problems and notes**: an output beyond the draw buffers, more draw buffers than the context has, a sampler nothing
+  provides, an unreadable flip or size, a substituted format.
+* **Output clamps** (`OutputClamp`). A normalised buffer clamps what is written (to -1..1 or 0..1) and stores NaN as 0; a
+  half-float buffer standing in for it does neither. Complementary writes `sqrt(x)` of a value that can be slightly negative
+  into an `RGBA8_SNORM` buffer and reads the result as a factor, and with the half-float substitute the NaN got through into the
+  picture. So the plan gives each pass `clamped` (output to lower bound) and `fragmentText`: the program with a new `main` that
+  calls the old one (renamed `vbv_main`) and then clamps those outputs. Limit: a driver that assumes no NaNs can compile `isnan` to
+  "false"; ordinary out-of-range values are still clamped.
+
+The plan for Complementary Reimagined r5.10 in the overworld (`world0`), default options, a browser with the float extensions:
+32 passes, 14 buffers (numbers 0 to 19, with gaps), no problems. The only uniform with no source is `velocity`, which no
+active code uses with the default options. One pass writes five buffers (`gbuffers_entities_translucent`); WebGL2 promises four, browsers give eight.
+`composite4` is drawn at 0.4 scale; `deferred1` has its own texture bound to `colortex3`. 15 samplers is the most one program uses.
+
+### The runner (`VBV/test/shaderpack_runner/`, `shaderpack_scene.py`, `run-shaderpack-scene.sh`)
+
+`ShaderPackBundle` (test code, uses Gson) writes the plan as JSON: the buffers, every translated program (with the
+file/line map for error messages), the pack's textures, the custom uniforms, settings, constants and the block ids from
+`block.properties`. `runner.js` loads that in headless Chromium (WebGL2, software rendering) and runs frames:
+
+1. clear the buffers that are cleared; 2. the shadow pass over the test world (opaque, copy of the depth for `shadowtex1`, then
+translucent); 3. `begin`/`prepare`; 4. the `gbuffers_*` programs over the world (sky dome and stars, sun and moon, terrain,
+one box as an entity, then a copy of the depth as `depthtex1`, then water and glass); 5. `deferred*`; 6. `composite*`, each
+reading the "main" texture of every buffer and writing the other one, swapped afterwards; 7. `final` into a picture.
+
+The **test world** (`scene.js`) is built from arithmetic only, so no game or pack asset is involved: 40 x 32 x 40 blocks of
+terrain with a pond, four trees, a hut with a glowstone and a sea lantern in it, gold/iron/netherrack/lava blocks and a glass
+block, a sky dome with stars, a sun and a moon, one box for a mob. The vertices carry what the game will have to send: camera-relative
+positions, colour (with the ambient occlusion in the alpha when the pack sets `separateAo`), normals, texture and light-map
+coordinates, `mc_Entity` (the block id from `block.properties`), `mc_midTexCoord`, `at_tangent`, `at_midBlock`. The runner supplies the
+uniforms of the catalogue (matrices, camera, sun and moon from the world time, sky and fog colours, `frameCounter`, ...), the custom
+uniforms (a small evaluator for the expression language in `expr.js`), the pack's `uniform` initial values, and the `vbv_*` matrices
+and fog the translated programs expect.
+
+```
+bash VBV/test/run-shaderpack-scene.sh                                   # the demo pack, pictures in a temporary folder
+SHADERPACK_ZIP=/path/pack.zip OUT=/some/folder bash VBV/test/run-shaderpack-scene.sh
+SCENE_ARGS="--time 13000 --frames 3 --width 960 --height 540 --strips 4" ...   # also --camera, --target, --only, --snap, --probe, --no-float
+```
+
+It saves `final.png` and every colour buffer as a PNG plus `report.json` (per pass: the geometry drawn, framebuffer status, GL errors,
+uniforms with no value, samplers it had to leave blank; per buffer: format used and value ranges, NaN and infinity counts), and exits 1 when a
+program does not compile or link, a framebuffer is incomplete, a GL error happens, a colour buffer holds NaN or infinity, a planned
+pass is never drawn, or the final picture is empty or one flat colour. Workflow 07 runs it for the demo pack.
+
+### What was run, and what it shows
+
+On Chromium's WebGL2 through SwiftShader (software), Complementary Reimagined r5.10, `world0`, default options:
+
+* All 32 programs compile and link, every framebuffer is complete, no GL error, no NaN or infinity in any buffer (after the clamp above).
+* At world times 6000, 13000 and 18000, with 1 to 3 frames, from several camera positions, and with the float extensions switched
+  off (`--no-float`: the buffers fall back to `RGBA8`/`RGB8`/`R8`), the pictures are coherent: lit terrain with soft shadows, sky, a
+  dim dusk and night with the lamps lighting the hut, water that is pale seen across the pond and blue seen from above.
+* Without the clamp, `colortex4` held NaN in about half of the pixels and the final picture differed around some blocks.
+
+**This says the chain runs and draws something plausible in a browser on a software renderer. It does not say it looks like the
+pack in the game, that it is fast, or that it works on a GPU driver; the original renderer's choices below are partly guesses.**
+The pictures of the real pack are not stored here (the licence note above).
+
+### Guesses that have not been checked against OptiFine or Iris
+
+These are read from documentation and memory, and the runner follows them. They are the first thing to look at if a picture is wrong.
+
+* Clear colours: `colortex0` is cleared to the fog colour, `colortex1` to white, the others to 0, unless `colortexNClearColor` says
+  otherwise; `colortexNClear = false` keeps the previous contents. Shadow colour textures clear to white, shadow depth to 1.
+* A composite pass reads the "main" texture of each buffer and writes the other; after the pass they swap, unless
+  `flip.PROGRAM.BUFFER = false`. No pack tested here sets `flip`; what an explicit `false` does in the original is not known.
+* `depthtex0` is the depth with translucent things, `depthtex1` without them, `depthtex2` without them and the hand (the test
+  world has no hand, so it equals `depthtex1`).
+* `size.buffer.colortexN`: numbers with a decimal point are fractions of the screen, whole numbers are pixels. Complementary's
+  lines for it are inactive in the default options, so this is untested.
+* Colour buffers use linear filtering and clamping; depth textures nearest; a shadow texture compares only where the program
+  declares `sampler2DShadow` (and filters linearly when the pack sets `shadowHardwareFiltering`); `noisetex` and pack textures
+  repeat with linear filtering.
+* An output a program does not write is switched off (`NONE`), so the buffer keeps its contents.
+* The default blend of the sun/moon is `SRC_ALPHA, ONE`, of the translucent layer `SRC_ALPHA, ONE_MINUS_SRC_ALPHA`; the pack's
+  `blend.*` lines replace them. Per-buffer blends need `OES_draw_buffers_indexed` (Chromium has it; otherwise they are ignored with a note).
+* The sun path: `sunPathRotation` tilts the path around the east-west axis; `sunAngle`/`shadowAngle` from the world time as OptiFine
+  documents them; sky and fog colours are simple blends of the vanilla day and night colours; `eyeBrightness` is (0, 240) (outdoors).
+
+### What S3 does not cover
+
+Alpha testing (the test world has no cut-out textures; the game needs it in the translated program), entities with real data, the
+hand, particles, weather, clouds, the end and nether sky programs, compute shaders, geometry shaders, and any pack other than the
+demo pack and Complementary. Frame times from this runner say nothing about speed. The custom-uniform evaluator is the runner's own
+JavaScript; the game needs one in Java (S4). The runner draws what the plan says; whether the game's own renderer can follow the
+same plan, with the real chunk meshes, is S4.
+
+### How it is checked
+
+* `bash VBV/test/run-shaderpack-core-tests.sh` also runs `PassPlanTests`: formats and fallbacks, the sampler and uniform catalogue, the
+  clamp wrapper, a made-up pack for the order of passes, last-directive-wins draw buffers, reads, flips, scales, blends, textures,
+  custom uniforms and problems, a context with four draw buffers, bad settings, the demo pack, and (with `SHADERPACK_ZIP=...`) the
+  real pack in all three dimensions. About 620 checks with the real pack.
+* `bash VBV/test/run-shaderpack-scene.sh` runs the scene in Chromium as above (needs Playwright for Python; workflow 07 runs it for
+  the demo pack).
+* While writing this, a bug in S1 showed up: when a program had two `DRAWBUFFERS` comments the first was used; the pack means the
+  last (Complementary's `gbuffers_terrain` and `composite` had too few draw buffers). `ProgramInfo` now uses the last, with tests.
+
+### What S4 needs from this
+
+The plan itself; a Java evaluator for the custom uniforms (`if`, `in`, `smooth`, `min`, `max`, `clamp`, `abs`, `sqrt`, `frac`, swizzles, the
+`BIOME_*` constants); the clamp text in `Pass.fragmentText`; an alpha-test injection; the vertex attributes of S7 (`mc_Entity` etc.);
+a source for `velocity`; and a decision on programs that write five buffers on a context with four.
 
 ## S1 tests
 
