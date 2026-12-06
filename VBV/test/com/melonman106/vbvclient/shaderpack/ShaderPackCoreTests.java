@@ -575,10 +575,11 @@ public final class ShaderPackCoreTests {
         check(!i.bufferClear(3) && i.bufferClear(0) && i.bufferClear(7), "clear is on unless the source says false");
         check(i.constants.get("sunPathRotation").equals("-40.0") && i.constants.containsKey("colortex2ClearColor") && i.constants.size() == 4, "constants in effect: " + i.constants.keySet());
         i = ProgramInfo.parse(src, macros("FAST", ""));
-        check(i.drawBuffers.equals(List.of(0, 3, 6)) && i.bufferFormat(0).equals("RGBA8"), "the first RENDERTARGETS counts, the last constant wins; an inactive branch is ignored without FAST");
+        check(i.drawBuffers.equals(List.of(9)) && i.bufferFormat(0).equals("RGBA8"), "the last RENDERTARGETS counts, and the last constant; an inactive branch is ignored without FAST");
+        check(ProgramInfo.parse("/* DRAWBUFFERS:7 */\n/* DRAWBUFFERS:71 */", macros()).drawBuffers.equals(List.of(7, 1)), "a later DRAWBUFFERS replaces an earlier one (composite writes a second output only in a later branch)");
         check(ProgramInfo.parse("/* DRAWBUFFERS:0257 */", macros()).drawBuffers.equals(List.of(0, 2, 5, 7)), "DRAWBUFFERS digits");
         check(ProgramInfo.parse("/* DRAWBUFFERS:01 */\n/* RENDERTARGETS: 5 */", macros()).drawBuffers.equals(List.of(5)), "RENDERTARGETS wins over DRAWBUFFERS");
-        check(ProgramInfo.parse("/* RENDERTARGETS: 5 */\n/* DRAWBUFFERS:01 */", macros()).drawBuffers.equals(List.of(5)), "...whichever comes first");
+        check(ProgramInfo.parse("/* RENDERTARGETS: 5 */\n/* DRAWBUFFERS:01 */", macros()).drawBuffers.equals(List.of(5)), "...whichever comes last");
         check(ProgramInfo.parse("void main() {}", macros()).drawBuffers == null, "no declaration: null");
         ProgramInfo bad = ProgramInfo.parse("/* RENDERTARGETS: 1,,2 */", macros());
         check(bad.drawBuffers == null && bad.problems.size() == 1, "an unreadable list is reported");

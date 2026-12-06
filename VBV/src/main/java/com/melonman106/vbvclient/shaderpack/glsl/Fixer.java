@@ -34,6 +34,8 @@ public final class Fixer {
         public final String body;
         /** Initial values taken off uniforms: name to expression text. */
         public final Map<String, String> uniformDefaults;
+        /** Every uniform the code declares at global scope, name to type (arrays as {@code float[4]}), in order. */
+        public final Map<String, String> uniforms;
         public final List<Problem> problems;
         /** Names it found no declaration for (a hint for where its knowledge has holes). */
         public final Set<String> unknownNames;
@@ -41,10 +43,11 @@ public final class Fixer {
         public final int conversions;
         public final int movedInitialisers;
 
-        Out(String body, Map<String, String> uniformDefaults, List<Problem> problems, Set<String> unknownNames, boolean failed,
-            int conversions, int movedInitialisers) {
+        Out(String body, Map<String, String> uniformDefaults, Map<String, String> uniforms, List<Problem> problems,
+            Set<String> unknownNames, boolean failed, int conversions, int movedInitialisers) {
             this.body = body;
             this.uniformDefaults = uniformDefaults;
+            this.uniforms = uniforms;
             this.problems = problems;
             this.unknownNames = unknownNames;
             this.failed = failed;
@@ -157,6 +160,7 @@ public final class Fixer {
     private final List<Edit> edits = new ArrayList<>();
     private final List<Move> moves = new ArrayList<>();
     private final List<Move> strips = new ArrayList<>();
+    private final Map<String, String> uniforms = new LinkedHashMap<>();
     private int mainStart = -1;
     private int mainBrace = -1;
     private Ty curRet = Ty.VOID;
@@ -519,6 +523,7 @@ public final class Fixer {
                     else if (!q.cnst && !q.in && !q.out && !init.cnst) moves.add(new Move(name, eq, init.e, t.get(nameIndex).line));
                 }
             }
+            if (global && q.uniform) uniforms.put(name, ty.name);
             declare(name, ty, q.cnst);
         } while (accept(","));
         expect(";");
@@ -1124,7 +1129,7 @@ public final class Fixer {
             writeToken(sink, i, starts, ends);
             if (i == mainBrace && !moves.isEmpty()) sink.put("vbv_initGlobals();", t.get(i).line);
         }
-        return new Out(sink.sb.toString(), defaults, problems, unknownNames, failed, conversions, moves.size());
+        return new Out(sink.sb.toString(), defaults, uniforms, problems, unknownNames, failed, conversions, moves.size());
     }
 
     private void writeInit(Sink sink, Map<Integer, List<Edit>> starts, Map<Integer, List<Edit>> ends, boolean[] removed) {

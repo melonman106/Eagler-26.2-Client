@@ -34,25 +34,24 @@ public final class ProgramInfo {
     public static ProgramInfo parse(String source, Map<String, String> macros) {
         Conditionals.Result filtered = Conditionals.process(source, macros, true);
         List<String> problems = new ArrayList<>(filtered.problems);
-        List<Integer> targets = null;
-        boolean renderTargets = false;
+        List<Integer> renderTargets = null;
+        List<Integer> drawBuffers = null;
         Map<String, String> constants = new LinkedHashMap<>();
         for (String line : filtered.text.split("\n", -1)) {
             Matcher t = TARGETS.matcher(line);
             if (t.find()) {
+                // A later directive of the same kind replaces an earlier one: packs write /* DRAWBUFFERS:7 */ and, in a branch
+                // that follows, /* DRAWBUFFERS:71 */ next to the code that writes the second output.
                 boolean isRt = t.group(1).equals("RENDERTARGETS");
-                if (targets == null || (isRt && !renderTargets)) {
-                    List<Integer> parsed = isRt ? parseList(t.group(2)) : parseDigits(t.group(2));
-                    if (parsed == null) problems.add("cannot read " + t.group(0).trim());
-                    else {
-                        targets = parsed;
-                        renderTargets = isRt;
-                    }
-                }
+                List<Integer> parsed = isRt ? parseList(t.group(2)) : parseDigits(t.group(2));
+                if (parsed == null) problems.add("cannot read " + t.group(0).trim());
+                else if (isRt) renderTargets = parsed;
+                else drawBuffers = parsed;
             }
             Matcher c = CONST.matcher(line);
             if (c.find()) constants.put(c.group(2), c.group(3).trim());
         }
+        List<Integer> targets = renderTargets != null ? renderTargets : drawBuffers;
         return new ProgramInfo(targets == null ? null : Collections.unmodifiableList(targets), Collections.unmodifiableMap(constants), problems);
     }
 

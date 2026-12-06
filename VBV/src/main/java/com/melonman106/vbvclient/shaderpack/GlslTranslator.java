@@ -61,6 +61,11 @@ public final class GlslTranslator {
         public final Set<Integer> outputs;
         /** Initial values the pack gave its uniforms (name to expression text); ES has none, the game sets them. */
         public final Map<String, String> uniformDefaults;
+        /**
+         * The uniforms the pack's own code declares (name to type, arrays as {@code float[4]}): the samplers to bind and the
+         * values to set. Not the {@code vbv_*} ones the header adds for the old built-ins; those are {@link #builtins}.
+         */
+        public final Map<String, String> uniforms;
         /** Things the translator could not do (for example a built-in it has no replacement for). Empty when all went well. */
         public final List<String> problems;
         /** Names the type reader found no declaration for (diagnostics). */
@@ -71,8 +76,8 @@ public final class GlslTranslator {
         public final int movedInitialisers;
 
         Result(Stage stage, String text, ShaderIncludes.SourceMap map, String originalVersion, Set<String> builtins,
-               Set<Integer> outputs, Map<String, String> uniformDefaults, List<String> problems, Set<String> unknownNames,
-               boolean failed, int conversions, int movedInitialisers) {
+               Set<Integer> outputs, Map<String, String> uniformDefaults, Map<String, String> uniforms, List<String> problems,
+               Set<String> unknownNames, boolean failed, int conversions, int movedInitialisers) {
             this.stage = stage;
             this.text = text;
             this.map = map;
@@ -80,6 +85,7 @@ public final class GlslTranslator {
             this.builtins = Collections.unmodifiableSet(builtins);
             this.outputs = Collections.unmodifiableSet(outputs);
             this.uniformDefaults = Collections.unmodifiableMap(uniformDefaults);
+            this.uniforms = Collections.unmodifiableMap(uniforms);
             this.problems = Collections.unmodifiableList(problems);
             this.unknownNames = Collections.unmodifiableSet(unknownNames);
             this.failed = failed;
@@ -115,7 +121,7 @@ public final class GlslTranslator {
         for (Problem p : pre.problems) problems.add(where(source.map, p) + ": " + p.message);
         if (pre.tokens.isEmpty() && !pre.problems.isEmpty() && source.text.trim().length() > 0 && pre.problems.get(pre.problems.size() - 1).message.contains("too big")) {
             return new Result(stage, "", source.map, pre.version, new LinkedHashSet<String>(), new TreeSet<Integer>(),
-                new LinkedHashMap<String, String>(), problems, new LinkedHashSet<String>(), true, 0, 0);
+                new LinkedHashMap<String, String>(), new LinkedHashMap<String, String>(), problems, new LinkedHashSet<String>(), true, 0, 0);
         }
 
         Rename r = new Rename(stage, maxDrawBuffers, source.map);
@@ -127,7 +133,7 @@ public final class GlslTranslator {
 
         String header = r.header();
         String text = header + "#line 1 1\n" + fixed.body + "\n";
-        return new Result(stage, text, source.map, pre.version, r.builtins, r.outputs, fixed.uniformDefaults, problems,
+        return new Result(stage, text, source.map, pre.version, r.builtins, r.outputs, fixed.uniformDefaults, fixed.uniforms, problems,
             fixed.unknownNames, fixed.failed, fixed.conversions, fixed.movedInitialisers);
     }
 
