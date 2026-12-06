@@ -7,9 +7,11 @@ still reachable from the title screen's Profile button and from Extras > Hero, s
 skipping it at start-up loses nothing and gets to the menu one screen sooner.
 """
 from pathlib import Path
+import re
 import sys
 
 MARKER = "VBV_SKIP_PROFILE"
+GUARD_TOKEN = "[VBV] could not read the saved profile at startup"
 BRANCH = "} else if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isActive()"
 NEXT_BRANCH = "} else {"
 
@@ -23,21 +25,29 @@ if not path.is_file():
     raise SystemExit(f"::error::{REL} is missing")
 
 text = path.read_text(encoding="utf-8")
-OLD_CALL = "            net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();\n"
-GUARDED_CALL = (
+# One definition for both the first injection and the migration, so the two cannot
+# drift apart and a re-run cannot nest one guard inside another.
+GUARDED_READ = (
     "            // A blocked or unreadable profile store must not abort the screen chain: without\n"
     "            // a screen the client stays on a black frame after loading.\n"
     "            try {\n"
     "               net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();\n"
     "            } catch (Throwable t) {\n"
-    "               System.err.println(\"[VBV] could not read the saved profile at startup: \" + t);\n"
+    '               System.err.println("' + GUARD_TOKEN + ': " + t);\n'
     "            }\n"
 )
 if MARKER in text:
-    if OLD_CALL in text:
-        # An earlier build already skipped the profile screen, but called the read without a
-        # guard. Migrate it instead of leaving the old black-screen path in place.
-        text = text.replace(OLD_CALL, GUARDED_CALL, 1)
+    if GUARD_TOKEN in text:
+        print("[VBV profile] start-up already goes straight to the title screen")
+        raise SystemExit(0)
+    # An earlier build skipped the profile screen but read the profile unguarded.
+    # Match the whole line at its own indentation: the guarded block holds the same
+    # call one level deeper, and replacing that nested another try on every re-run.
+    unguarded = re.compile(
+        r"(?m)^ {12}net\.lax1dude\.eaglercraft\.v1_8\.profile\.EaglerProfile\.readIfNeeded\(\);$"
+    )
+    text, migrated = unguarded.subn(GUARDED_READ[:-1], text, count=1)
+    if migrated:
         path.write_text(text, encoding="utf-8")
         print("[VBV profile] guarded the existing start-up profile read")
     else:
@@ -60,13 +70,7 @@ replacement = (
     "         } else {\n"
     "            // VBV_SKIP_PROFILE: straight to the title screen. Read the saved profile first,\n"
     "            // otherwise the first login can see an empty username until the editor is opened.\n"
-    "            // A blocked or unreadable profile store must not abort the screen chain: without\n"
-    "            // a screen the client stays on a black frame after loading.\n"
-    "            try {\n"
-    "               net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();\n"
-    "            } catch (Throwable t) {\n"
-    "               System.err.println(\"[VBV] could not read the saved profile at startup: \" + t);\n"
-    "            }\n"
+    + GUARDED_READ +
     "            // The profile and skin editor is still one click away on the title screen, so\n"
     "            // nothing is lost by not opening it here."
 )

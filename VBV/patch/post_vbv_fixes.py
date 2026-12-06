@@ -188,15 +188,23 @@ if screen_candidates:
  screen=next((p for p in screen_candidates if p.as_posix().endswith("/net/minecraft/client/gui/screens/Screen.java")),screen_candidates[0])
  st=screen.read_text(encoding="utf-8")
  def inject_screen_event(pattern, marker, before="", after=""):
-  nonlocal_text=st
-  if marker in nonlocal_text:return nonlocal_text
-  m=re.search(pattern,nonlocal_text)
+  # Tag every insertion with its marker. The tick and remove hooks only add "after"
+  # text, which used to be bare, so the marker check above could never see them and
+  # a re-patched tree appended a second fireAfterTick/fireRemove on every run.
+  if marker in st:return st
+  if before and marker not in before:before="\n      // "+marker+before
+  if after and marker not in after:after="\n      // "+marker+after
+  for snippet in (before,after):
+   if snippet.strip() and snippet.strip() in st:
+    print("[VBV] Screen hook already present without a marker:",marker)
+    return st
+  m=re.search(pattern,st)
   if not m:
    print("[VBV] Screen hook target not found:",marker)
-   return nonlocal_text
-  brace=nonlocal_text.find("{",m.start());end=matching_brace(nonlocal_text,brace)
+   return st
+  brace=st.find("{",m.start());end=matching_brace(st,brace)
   if end<0:raise RuntimeError("Could not locate Screen method end: "+marker)
-  return nonlocal_text[:brace+1]+before+nonlocal_text[brace+1:end]+after+nonlocal_text[end:]
+  return st[:brace+1]+before+st[brace+1:end]+after+st[end:]
  st=inject_screen_event(r"public\s+final\s+void\s+init\s*\(\s*final\s+int\s+(\w+)\s*,\s*final\s+int\s+(\w+)\s*\)\s*\{",
   "VBV_FABRIC_SCREEN_INIT",
   before="\n      // VBV_FABRIC_SCREEN_INIT\n      net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.fireBeforeInit(this, width, height);",
@@ -444,7 +452,10 @@ if minecraft_candidates:
             minecraft.write_text(mt, encoding="utf-8")
             print("[VBV startup] added a plain-title-screen fallback to the initial screen chain.")
         else:
-            print("[VBV startup] could not uniquely locate onGameLoadFinished; no fallback added.")
+            raise RuntimeError(
+                "VBV startup fallback: could not uniquely locate onGameLoadFinished; "
+                "refusing to ship a build without the black-screen fallback"
+            )
 
 # The boot splash swap and the first options save run after the screen is set. They must not
 # throw out of onGameLoadFinished and leave the HTML boot layer covering the menu.
@@ -479,6 +490,9 @@ if minecraft_candidates:
             minecraft.write_text(mt, encoding="utf-8")
             print("[VBV startup] guarded the menu-ready signal and first options save.")
         else:
-            print("[VBV startup] could not uniquely locate the menu-ready signal; no guard added.")
+            raise RuntimeError(
+                "VBV startup guard: could not uniquely locate the menu-ready signal; "
+                "refusing to ship a build without the boot-splash guard"
+            )
 
 print("Post-VBV fixes complete: icons, client cap, HUD, storage, upstream async sleep callback, and explicit singleplayer worker opt-in.")

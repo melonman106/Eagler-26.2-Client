@@ -95,7 +95,7 @@ public final class VBVClient {
         // OptiFine and Polytone are not separate mods here: the client reads their pack formats
         // itself. The entries only say what is supported, so the list matches what is installed.
         reg("vbv-optifine", "OptiFine", "compatibility", "sp614x (format), VBV (implementation)",
-            "Built-in compatibility for OptiFine-format resource packs: custom entity models (.jem/.jpm), connected textures and custom sky layers. This is not the OptiFine mod; shaders, emissive textures, random entity variants and CIT are not supported.",
+            "Built-in compatibility for OptiFine-format resource packs: custom entity models (.jem/.jpm) with variant rules and random entity textures, connected textures, custom sky layers, emissive textures and custom item textures (CIT). This is not the OptiFine mod; OptiFine shader packs are not supported.",
             "vbvclient:textures/mods/optifine.png");
         reg("vbv-polytone", "Polytone", "port", "MehVahdJukaar (format), VBV (port)",
             "Reads Polytone resource packs: config entries and conditional overlays, block and biome colours, biome sky/fog/cloud attributes, custom particles, particle emitters and particle modifiers. Custom sky textures, lightmaps, post shaders, 3-D and GPU particle models, sounds and GUI edits are not ported; core shaders from selected overlays load through the engine.",

@@ -11,6 +11,8 @@ public final class VBVConfigStore {
     private static final Map<String, String> VALUES = new HashMap<>();
     private static boolean loaded;
     /** A session that could not read the store must not write its defaults over the saved ones. */
+    private static boolean storageReadFailed;
+    /** Set when the settings could not be applied after the store was read; keep this session out of storage. */
     private static boolean loadFailed;
     private VBVConfigStore() {}
 
@@ -29,13 +31,22 @@ public final class VBVConfigStore {
             VALUES.putAll(parsed);
             // Only now is the store known: an empty map is a new profile, not a read failure.
             loaded = true;
+            if (storageReadFailed) {
+                // The first read failed and the session started from defaults. Now that the real
+                // bytes are here they have to be applied, or the next save would write those
+                // defaults over the player's settings. loadAll() is safe to re-enter here: the
+                // reads below it find loaded already true.
+                storageReadFailed = false;
+                System.err.println("[VBV Config] browser storage is readable again; reloading the saved settings");
+                loadAll();
+            }
         } catch (Throwable ignored) {
             // Browser storage was not ready (or the bytes were unreadable). Leave loaded false so
             // a later read retries; marking it loaded here made the store look empty, and the next
             // saveAll() then overwrote every saved switch with its default. Until the session has
             // actually read the store, flush() keeps its defaults in memory instead of on disk.
-            if (!loadFailed) {
-                loadFailed = true;
+            if (!storageReadFailed) {
+                storageReadFailed = true;
                 System.err.println("[VBV Config] browser storage could not be read; settings are kept for this session only");
             }
         }
@@ -73,7 +84,7 @@ public final class VBVConfigStore {
         ensureLoaded();
         // The in-memory values started from defaults when the read failed; writing them would
         // replace the player's saved switches. Keep them for this session instead.
-        if (loadFailed) return;
+        if (loadFailed || storageReadFailed) return;
         try {
             StringBuilder raw = new StringBuilder();
             for (Map.Entry<String, String> entry : VALUES.entrySet()) {
