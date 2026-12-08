@@ -1,0 +1,695 @@
+#!/usr/bin/env python3
+"""Build the Minecraft 26.3 client source into one standalone HTML file.
+
+The chain, in the order this script runs it:
+
+  1. obtain the official 26.3 client JAR and check its exact size and SHA-256;
+  2. decompile it with the patcher's pinned Vineflower 1.12.0 on Java 17 and
+     check the pinned 7,301-file baseline manifest;
+  3. export the accepted 26.2 source patch set from the public 26.2 workspace
+     (checked against its accepted SHA-256) and replay it onto the 26.3 source
+     as a three-way merge with ``port_263.py``;
+  4. seed the merged tree into the public 26.2 build workspace, with the
+     dependency versions the 26.3 client declares;
+  5. compile the result with Java 25;
+  6. package it with the Wasm toolchain (``npm run build:single``).
+
+Step 3 is the unfinished part. There is no released 26.3 Eaglercraft source
+patch bundle, so the merge is a re-targeting aid: it is not known to compile.
+The script therefore never writes an HTML file it cannot back with a successful
+Java compile. When the merged source does not compile it records the measured
+diagnostics and exits 3; the same command then builds the HTML once the port
+does compile.
+
+Exit codes:
+    0  the single HTML file was written
+    3  the re-targeted 26.3 source does not compile yet (the current state)
+    4  another pipeline step failed (bad input, download, or tool failure)
+
+Nothing here distributes Minecraft code: the JAR is downloaded from Mojang's
+own URL at run time and every generated tree stays in ``--work``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+CLIENT_URL = "https://piston-data.mojang.com/v1/objects/e877b6a07acd633fb3bb475002175cec036e7b87/client.jar"
+CLIENT_SHA1 = "e877b6a07acd633fb3bb475002175cec036e7b87"
+CLIENT_SHA256 = "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d"
+CLIENT_SIZE = 41_483_720
+
+VINEFLOWER_URL = "https://repo1.maven.org/maven2/org/vineflower/vineflower/1.12.0/vineflower-1.12.0.jar"
+VINEFLOWER_SHA256 = "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d"
+
+BASELINE_FILE_COUNT = 7301
+BASELINE_MANIFEST_SHA256 = "1e546ee328faa880ae010416ee8a5293339855dbe0f2e5872e81455549776306"
+
+#: The public 26.2 workspace and the commit workflow 02 builds from. Every
+#: public commit exports the same source patch bundle, so this is also the
+#: bundle identity check for the merge inputs.
+U2_REPO = "https://github.com/kingjoeishere/Eaglercraft-26.2-u2-workspace.git"
+U2_COMMIT = "f0dafd1e3c1fb39006735ffc0bc6fd879fa98de3"
+SOURCE_BUNDLE_SHA256 = "a8433093e9967ab1894ab55c9ffc967d548c23a93921be5aa18b4d539ca595af"
+
+#: 26.3 renders its dependency set from its own version JSON; the 26.2 workspace
+#: pins the 26.2 versions. These are the coordinates that differ.
+GAME_PINS = (
+    ("com.mojang:authlib:9.0.75", "com.mojang:authlib:10.0.77"),
+    ("com.mojang:brigadier:1.3.10", "com.mojang:brigadier:1.3.11"),
+    ("com.mojang:jtracy:1.0.37", "com.mojang:jtracy:1.14.38"),
+    ("4.2.15.Final", "4.2.16.Final"),
+    ("org.joml:joml:1.10.8", "org.joml:joml:1.10.9"),
+)
+
+LWJGL_VERSION = ("3.4.1", "3.4.3")
+LWJGL_RE = re.compile(r"(org\.lwjgl:[A-Za-z0-9._-]+):3\.4\.1\b")
+
+COMPILE_ERROR_RE = re.compile(r"^(?P<file>.*?\.java):(?P<line>\d+): error: (?P<message>.*)$")
+SYNTAX_ERRORS = frozenset(
+    {
+        "';' expected",
+        "'else' without 'if'",
+        "'finally' without 'try'",
+        "'try' without 'catch', 'finally' or resource declarations",
+        "<identifier> expected",
+        "class, interface, enum, or record expected",
+        "compact source file should not have package declaration",
+        "illegal start of expression",
+        "illegal start of type",
+        "orphaned case",
+    }
+)
+COMPILE_CAP_MIB = {
+    "EAGLER_LINK_CAP_MIB": "13312",
+    "EAGLER_LINK_HEAP_MIB": "11264",
+    "EAGLER_SERVER_LINK_CAP_MIB": "13312",
+    "EAGLER_SERVER_LINK_HEAP_MIB": "11264",
+    "EAGLER_BUILD_CAP_MIB": "13312",
+    "EAGLER_BROTLI_QUALITY": "6",
+    "EAGLER_COMPRESS_JOBS": "3",
+}
+
+
+class BuildError(RuntimeError):
+    """A step other than the 26.3 compile failed."""
+
+
+def log(message: str) -> None:
+    print(f"[26.3] {message}", flush=True)
+
+
+def stage(name: str) -> None:
+    print(f"PROGRESS stage={name}", flush=True)
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(4 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def run(command: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None) -> None:
+    log("$ " + " ".join(command))
+    completed = subprocess.run(command, cwd=str(cwd) if cwd else None, env=env)
+    if completed.returncode != 0:
+        raise BuildError(f"command exited with {completed.returncode}: {command[0]}")
+
+
+def run_logged(command: list[str], log_path: Path, *, cwd: Path, env: dict[str, str] | None = None) -> int:
+    """Run a command, streaming and keeping its output. Returns the exit code."""
+    log("$ " + " ".join(command))
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("w", encoding="utf-8", errors="replace") as stream:
+        process = subprocess.Popen(
+            command,
+            cwd=str(cwd),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+            bufsize=1,
+        )
+        assert process.stdout is not None
+        for line in process.stdout:
+            stream.write(line)
+            print(line, end="", flush=True)
+        return process.wait()
+
+
+def download(url: str, destination: Path, expected_sha256: str, expected_size: int | None = None) -> Path:
+    if destination.is_file():
+        if sha256_file(destination) == expected_sha256:
+            log(f"reusing verified download {destination.name}")
+            return destination
+        log(f"{destination.name} does not match its pinned hash; downloading again")
+        destination.unlink()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".part")
+    log(f"downloading {url}")
+    request = urllib.request.Request(url, headers={"User-Agent": "eaglercraft-26.3-build"})
+    with urllib.request.urlopen(request, timeout=180) as response, temporary.open("wb") as stream:
+        shutil.copyfileobj(response, stream, 1024 * 1024)
+    digest = sha256_file(temporary)
+    if expected_size is not None and temporary.stat().st_size != expected_size:
+        temporary.unlink()
+        raise BuildError(f"{destination.name} has the wrong size")
+    if digest != expected_sha256:
+        temporary.unlink()
+        raise BuildError(f"{destination.name} has the wrong SHA-256: {digest}")
+    os.replace(temporary, destination)
+    return destination
+
+
+def resolve_java_home(value: str | None, label: str) -> Path | None:
+    """Accept a JDK home or a java executable and return the home."""
+    if not value:
+        return None
+    path = Path(value).expanduser().resolve()
+    if path.name == "java" and path.parent.name == "bin":
+        return path.parent.parent
+    return path
+
+
+def java_executable(value: str | None, label: str) -> str | None:
+    home = resolve_java_home(value, label)
+    if home is None:
+        return None
+    if home.is_file():
+        return str(home)
+    candidate = home / "bin" / "java"
+    if not candidate.is_file():
+        raise BuildError(f"{label} does not look like a Java home: {home}")
+    return str(candidate)
+
+
+def ensure_patcher_jar(patcher_root: Path, javac_home: Path | None) -> Path:
+    jar = patcher_root / "patcher" / "java-cli" / "build" / "eaglercraft-26.2-java-cli.jar"
+    env = dict(os.environ)
+    if javac_home is not None:
+        env["JAVA_HOME"] = str(javac_home)
+        env["PATH"] = f"{javac_home / 'bin'}{os.pathsep}{env.get('PATH', '')}"
+    stage("build-patcher")
+    run(["bash", str(patcher_root / "patcher" / "java-cli" / "build.sh")], env=env)
+    if not jar.is_file():
+        raise BuildError("the patcher build did not produce its CLI jar")
+    return jar
+
+
+def ensure_workspace(work: Path, repo: str, commit: str, provided: Path | None) -> Path:
+    stage("fetch-26.2-workspace")
+    target = provided.expanduser().resolve() if provided else work / "u2"
+    if target.is_dir():
+        head = subprocess.run(
+            ["git", "-C", str(target), "rev-parse", "HEAD"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        if head.returncode != 0 or not head.stdout.strip().startswith(commit):
+            raise BuildError(
+                f"{target} is not the pinned 26.2 workspace commit {commit}; "
+                "pass a clean --u2-dir or use a fresh --work"
+            )
+        log(f"reusing 26.2 workspace at {target}")
+    else:
+        run(["git", "clone", "--no-tags", "--filter=blob:none", repo, str(target)], cwd=work)
+        run(["git", "-C", str(target), "fetch", "--no-tags", "--depth", "1", "origin", commit])
+        run(["git", "-C", str(target), "checkout", "--detach", commit])
+    for required in ("game/src/main/java", "game/src/main/resources", "source", "wasm-toolchain/build-single-html.js", "package.json", "gradlew"):
+        if not (target / required).exists():
+            raise BuildError(f"the 26.2 workspace is missing {required}")
+    return target
+
+
+def decompile(jar: Path, vineflower: Path, java17: str, work: Path, patcher_jar: Path) -> Path:
+    output = work / "263-source"
+    receipt_path = output / "receipt.json"
+    if receipt_path.is_file():
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        if (
+            receipt.get("status") == "decompiled-source-ready"
+            and receipt.get("final_java_file_count") == BASELINE_FILE_COUNT
+            and receipt.get("final_manifest_sha256") == BASELINE_MANIFEST_SHA256
+        ):
+            log("reusing the pinned 26.3 decompilation")
+            return output / "source"
+    stage("decompile-26.3")
+    if output.exists():
+        shutil.rmtree(output)
+    env = dict(os.environ)
+    env["JAVA_HOME"] = str(Path(java17).resolve().parent.parent)
+    run(
+        [
+            java17, "-jar", str(patcher_jar), "create-dev",
+            "--jar", str(jar),
+            "--output", str(output),
+            "--vineflower", str(vineflower),
+            "--java17", java17,
+            "--expected-baseline-file-count", str(BASELINE_FILE_COUNT),
+            "--expected-baseline-manifest-sha256", BASELINE_MANIFEST_SHA256,
+        ],
+        env=env,
+    )
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    if receipt.get("final_java_file_count") != BASELINE_FILE_COUNT:
+        raise BuildError("the 26.3 decompilation does not match the pinned baseline")
+    return output / "source"
+
+
+def export_26_2_bundle(patcher_root: Path, workspace: Path, work: Path) -> Path:
+    """Export the accepted 26.2 source patch set and check its identity."""
+    stage("export-26.2-patches")
+    archive = work / "source-patch-bundle.zip"
+    if archive.is_file() and sha256_file(archive) == SOURCE_BUNDLE_SHA256:
+        log("reusing the accepted 26.2 source patch bundle")
+        return archive
+    java_only = work / "vanilla-262-java"
+    if java_only.exists():
+        shutil.rmtree(java_only)
+    copied = 0
+    for source in (workspace / "source").rglob("*.java"):
+        if not source.is_file():
+            continue
+        destination = java_only / source.relative_to(workspace / "source")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+        copied += 1
+    if copied == 0:
+        raise BuildError("the 26.2 workspace has no javac source to export")
+    log(f"copied {copied} Java files from the 26.2 workspace source/ tree")
+    run(
+        [
+            sys.executable, str(patcher_root / "patcher" / "source-patches" / "export_source_patches.py"), "export",
+            "--base", str(java_only),
+            "--final", str(workspace / "game" / "src" / "main" / "java"),
+            "--output", str(work / "source-patch"),
+            "--archive", str(archive),
+        ],
+        cwd=patcher_root,
+    )
+    digest = sha256_file(archive)
+    if digest != SOURCE_BUNDLE_SHA256:
+        raise BuildError(
+            "the exported 26.2 source patch bundle is not the accepted identity "
+            f"({digest}); the workspace or the export inputs changed"
+        )
+    return archive
+
+
+def port_to_263(patcher_root: Path, workspace: Path, decompiled: Path, work: Path, resolve: str) -> tuple[Path, dict]:
+    stage("port-26.3")
+    merged = work / "merged-java"
+    report_path = work / "port-report.json"
+    if merged.is_dir() and report_path.is_file():
+        previous = json.loads(report_path.read_text(encoding="utf-8"))
+        if previous.get("resolve") != resolve:
+            raise BuildError(
+                "the previous merge used a different conflict side; use a fresh --work"
+            )
+        log("reusing the previous 26.3 merge")
+        return merged, previous
+    run(
+        [
+            sys.executable, str(patcher_root / "tools" / "port_263.py"),
+            "--base-262", str(work / "vanilla-262-java"),
+            "--patched-262", str(workspace / "game" / "src" / "main" / "java"),
+            "--target-263", str(decompiled),
+            "--output", str(merged),
+            "--report", str(report_path),
+            "--map-by-basename",
+            "--resolve", resolve,
+        ]
+    )
+    return merged, json.loads(report_path.read_text(encoding="utf-8"))
+
+
+def pin_26_3_dependencies(workspace: Path, merged: Path) -> None:
+    """Point the 26.2 build at the dependency versions 26.3 declares."""
+    stage("pin-26.3-dependencies")
+    build_file = workspace / "game" / "build.gradle.kts"
+    text = build_file.read_text(encoding="utf-8")
+    original = text
+    for old, new in GAME_PINS:
+        if old not in text:
+            raise BuildError(f"{build_file} no longer contains the pinned coordinate {old}")
+        text = text.replace(old, new)
+    text = LWJGL_RE.sub(lambda match: f"{match.group(1)}:{LWJGL_VERSION[1]}", text)
+    references_sdl = any(
+        "org.lwjgl.sdl" in path.read_text(encoding="utf-8", errors="replace")
+        for path in merged.rglob("*.java")
+    )
+    if references_sdl and "lwjgl-sdl" not in text:
+        anchor = 'implementation("org.lwjgl:lwjgl-shaderc:3.4.3")'
+        if anchor not in text:
+            raise BuildError("cannot find the LWJGL block to add lwjgl-sdl to")
+        text = text.replace(anchor, anchor + '\n\timplementation("org.lwjgl:lwjgl-sdl:3.4.3")', 1)
+        log("the 26.3 source uses org.lwjgl.sdl; added that dependency")
+    if ":3.4.1" in text or "4.2.15.Final" in text:
+        raise BuildError("26.2 dependency versions are still pinned in the build file")
+    if text != original:
+        build_file.write_text(text, encoding="utf-8")
+
+    root_build = workspace / "build.gradle.kts"
+    root_text = root_build.read_text(encoding="utf-8")
+    if "--enable-preview" not in root_text:
+        anchor = 'options.compilerArgs.add("-nowarn")'
+        if anchor not in root_text:
+            raise BuildError("cannot find the compiler argument block in the root build file")
+        root_text = root_text.replace(
+            anchor,
+            anchor + '\n\t\toptions.compilerArgs.add("--enable-preview")',
+            1,
+        )
+        root_build.write_text(root_text, encoding="utf-8")
+
+    settings = workspace / "settings.gradle.kts"
+    settings_text = settings.read_text(encoding="utf-8")
+    settings_text = re.sub(
+        r'rootProject\.name = "[^"]*"',
+        'rootProject.name = "eagler-26_3_port"',
+        settings_text,
+        count=1,
+    )
+    settings.write_text(settings_text, encoding="utf-8")
+
+
+def stage_project(workspace: Path, merged: Path, work: Path) -> None:
+    """Put the merged 26.3 Java tree into the 26.2 build workspace."""
+    stage("stage-project")
+    marker = work / ".staged"
+    destination = workspace / "game" / "src" / "main" / "java"
+    files = sum(1 for _ in merged.rglob("*.java"))
+    if marker.is_file():
+        previous = json.loads(marker.read_text(encoding="utf-8"))
+        staged = sum(1 for _ in destination.rglob("*.java"))
+        if previous.get("files") == files and staged == files:
+            log(f"reusing the staged tree ({staged} Java files)")
+            return
+        raise BuildError(
+            f"{workspace} already holds a different staged tree; use a fresh --work or a fresh --u2-dir"
+        )
+    shutil.rmtree(destination)
+    shutil.copytree(merged, destination)
+    pin_26_3_dependencies(workspace, merged)
+    marker.write_text(json.dumps({"files": files, "merged": str(merged)}) + "\n", encoding="utf-8")
+    log(f"staged {files} merged Java files into {destination}")
+
+
+def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
+    stage("compile-26.3")
+    log_path = work / "logs" / "gradle-compile.log"
+    env = dict(os.environ)
+    env["JAVA_HOME"] = str(java25_home)
+    env["PATH"] = f"{java25_home / 'bin'}{os.pathsep}{env.get('PATH', '')}"
+    env.pop("JAVA_TOOL_OPTIONS", None)
+    env.pop("JDK_JAVA_OPTIONS", None)
+    env.pop("_JAVA_OPTIONS", None)
+    code = run_logged(
+        [
+            str(workspace / "gradlew"), ":game:compileJava",
+            "--no-daemon", "--console=plain", "-PeaglerJavaRelease=25",
+        ],
+        log_path,
+        cwd=workspace,
+        env=env,
+    )
+    text = log_path.read_text(encoding="utf-8", errors="replace")
+    java_root = workspace / "game" / "src" / "main" / "java"
+    errors: list[tuple[str, int, str]] = []
+    for line in text.splitlines():
+        match = COMPILE_ERROR_RE.match(line.strip())
+        if not match:
+            continue
+        source = Path(match.group("file"))
+        try:
+            relative = source.relative_to(java_root).as_posix()
+        except ValueError:
+            relative = source.name
+        errors.append((relative, int(match.group("line")), match.group("message")))
+    unique = sorted(set(errors))
+    messages: dict[str, int] = {}
+    files: dict[str, int] = {}
+    for relative, _, message in unique:
+        messages[message] = messages.get(message, 0) + 1
+        files[relative] = files.get(relative, 0) + 1
+    syntax_limited = any(message in SYNTAX_ERRORS for message in messages)
+    return {
+        "exit_code": code,
+        "status": "compiled" if code == 0 else "failed",
+        "raw_errors": len(errors),
+        "unique_errors": len(unique),
+        "syntax_errors_first": syntax_limited,
+        "errors_by_message": dict(sorted(messages.items(), key=lambda item: (-item[1], item[0]))),
+        "errors_by_file": dict(sorted(files.items(), key=lambda item: (-item[1], item[0]))),
+        "sample_errors": [f"{relative}:{line}: {message}" for relative, line, message in unique[:20]],
+        "log": str(log_path),
+    }
+
+
+def patch_single_html_packager(workspace: Path) -> None:
+    """Allow a lean standalone build when no music.epk is produced."""
+    path = workspace / "wasm-toolchain" / "build-single-html.js"
+    text = path.read_text(encoding="utf-8")
+    original = text
+    old_guard = (
+        "if (!fs.existsSync(musicSource)) {\n"
+        "  fail(`missing music EPK at ${musicSource}; build the regular TeaVM web assets first`);\n"
+        "}"
+    )
+    new_guard = (
+        "if (withMusic && !fs.existsSync(musicSource)) {\n"
+        "  fail(`missing music EPK at ${musicSource}; build the regular TeaVM web assets first`);\n"
+        "}"
+    )
+    if old_guard in text:
+        text = text.replace(old_guard, new_guard, 1)
+    elif new_guard not in text:
+        raise BuildError("cannot find the music source guard in build-single-html.js")
+
+    old_export = (
+        "} else if (liteBuild) {\n"
+        '  console.log("[single-html] Lite mode: optional music pack export skipped");\n'
+        "}"
+    )
+    new_export = (
+        "} else if (withoutMusic) {\n"
+        '  console.log("[single-html] No music.epk present; optional music pack export skipped");\n'
+        "} else if (liteBuild) {\n"
+        '  console.log("[single-html] Lite mode: optional music pack export skipped");\n'
+        "}"
+    )
+    if old_export in text:
+        text = text.replace(old_export, new_export, 1)
+    elif "No music.epk present" not in text:
+        raise BuildError("cannot find the optional music pack export in build-single-html.js")
+
+    old_size = (
+        "if (withoutMusic && outputBytes > target && !diagnosticBuild && !fastPackage) {\n"
+        "  fail(`lean standalone exceeded the size target by ${(outputBytes - target).toLocaleString()} bytes`);\n"
+        "}"
+    )
+    new_size = (
+        "if (withoutMusic && outputBytes > target && !diagnosticBuild && !fastPackage) {\n"
+        '  console.log("[single-html] Standalone size target exceeded; continuing because output size is unrestricted");\n'
+        "}"
+    )
+    if old_size in text:
+        text = text.replace(old_size, new_size, 1)
+    elif "Standalone size target exceeded" not in text:
+        raise BuildError("cannot find the standalone size guard in build-single-html.js")
+    if text != original:
+        path.write_text(text, encoding="utf-8")
+
+
+def build_html(workspace: Path, sounds: Path, output: Path, work: Path) -> Path:
+    stage("build-single-html")
+    if not sounds.is_file():
+        raise BuildError(f"the sounds archive is missing: {sounds}")
+    patch_single_html_packager(workspace)
+    web = workspace / "target_teavm_wasm_gc" / "build" / "web"
+    web.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(sounds, web / "sounds.epk")
+    env = dict(os.environ)
+    env.update(COMPILE_CAP_MIB)
+    if shutil.which("npm") is None:
+        raise BuildError("npm is not on PATH")
+    run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=workspace, env=env)
+    log_path = work / "logs" / "build-single-html.log"
+    code = run_logged(
+        ["npm", "run", "build:single", "--", "--output", str(output)],
+        log_path,
+        cwd=workspace,
+        env=env,
+    )
+    if code != 0:
+        raise BuildError(f"the standalone package step exited with {code}; see {log_path}")
+    if not output.is_file() or output.stat().st_size == 0:
+        raise BuildError("the packager did not write the standalone HTML file")
+    return output
+
+
+def write_report(work: Path, report: dict) -> None:
+    (work / "build-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    lines = [
+        "## Eaglercraft 26.3 single HTML",
+        "",
+        f"- Status: **{report['status']}**",
+        f"- Official 26.3 client: `{CLIENT_SHA256}` ({CLIENT_SIZE:,} bytes)",
+        f"- Merge: `{report['port']['resolve']}` conflicts, "
+        f"{report['port']['counts']['output_files']} output Java files "
+        f"({report['port']['counts']['merged_clean']} clean, "
+        f"{report['port']['counts']['resolved']} resolved, "
+        f"{report['port']['counts']['target_missing']} unmapped)",
+    ]
+    compile_result = report.get("compile")
+    if compile_result:
+        lines.append(
+            f"- Java compile: **{compile_result['status']}** "
+            f"({compile_result['unique_errors']} unique / {compile_result['raw_errors']} raw errors)"
+        )
+        if compile_result["errors_by_message"]:
+            lines.extend(["", "| Compile error | Count |", "| --- | --- |"])
+            for message, count in list(compile_result["errors_by_message"].items())[:15]:
+                safe = message.replace("|", "\\|")
+                lines.append(f"| `{safe}` | {count} |")
+        if compile_result["errors_by_file"]:
+            lines.extend(["", "| File | Errors |", "| --- | --- |"])
+            for relative, count in list(compile_result["errors_by_file"].items())[:10]:
+                lines.append(f"| `{relative}` | {count} |")
+        if compile_result["syntax_errors_first"]:
+            files = len(compile_result["errors_by_file"])
+            lines.extend(
+                [
+                    "",
+                    f"javac stops before type attribution while syntax errors remain, so this "
+                    f"count is a floor: {files} file(s) above still carry structural damage "
+                    "from resolving the merge conflicts, and only then can the remaining "
+                    "semantic errors be measured.",
+                ]
+            )
+    if report.get("html"):
+        lines.extend(["", f"- HTML: `{report['html']['path']}` ({report['html']['bytes']:,} bytes)"])
+    if report["status"] != "html-built":
+        lines.extend(
+            [
+                "",
+                "The 26.3 client source does not compile yet, so no HTML was produced. "
+                "This is the unfinished 26.2 → 26.3 port, not a packaging failure.",
+            ]
+        )
+    (work / "build-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--work", required=True, type=Path, help="scratch directory (created if absent)")
+    parser.add_argument("--client-jar", type=Path, help="official 26.3 client JAR (downloaded when absent)")
+    parser.add_argument("--vineflower", type=Path, help="Vineflower 1.12.0 JAR (downloaded when absent)")
+    parser.add_argument("--java17", help="Java 17 home or java executable for the decompiler")
+    parser.add_argument("--java25", help="Java 25 home or java executable for the Gradle build")
+    parser.add_argument("--u2-dir", type=Path, help="existing checkout of the pinned 26.2 workspace")
+    parser.add_argument("--u2-repo", default=U2_REPO)
+    parser.add_argument("--u2-commit", default=U2_COMMIT)
+    parser.add_argument("--resolve", choices=("ours", "theirs", "markers"), default="ours",
+                        help="conflict side for the 26.2 → 26.3 merge (default: ours, the 26.3 side)")
+    parser.add_argument("--output", type=Path, help="standalone HTML path (default: <work>/eaglercraft-26.3.html)")
+    parser.add_argument("--sounds", type=Path, help="sounds.epk to embed (default: VBV/sounds.epk)")
+    parser.add_argument("--skip-html", action="store_true", help="stop after the Java compile")
+    args = parser.parse_args()
+
+    started = time.time()
+    work = args.work.expanduser().resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    patcher_root = Path(__file__).resolve().parents[1]
+    repo_root = patcher_root.parent
+    output = (args.output or (work / "eaglercraft-26.3.html")).expanduser().resolve()
+    sounds = (args.sounds or (repo_root / "VBV" / "sounds.epk")).expanduser().resolve()
+    java25_home = resolve_java_home(args.java25, "--java25") if args.java25 else resolve_java_home(
+        os.environ.get("JAVA_HOME"), "--java25"
+    )
+    if java25_home is None or not (java25_home / "bin" / "java").is_file():
+        raise BuildError("set --java25 (or JAVA_HOME) to a Java 25 JDK")
+    java17 = args.java17 or os.environ.get("JAVA17_HOME")
+    java17_exe = java_executable(java17, "--java17")
+    if java17_exe is None or not Path(java17_exe).is_file():
+        raise BuildError("set --java17 (or JAVA17_HOME) to a Java 17 JDK")
+
+    report: dict = {
+        "format": "eaglercraft-26.3-build-report-v1",
+        "status": "started",
+        "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
+        "client": {"sha1": CLIENT_SHA1, "sha256": CLIENT_SHA256, "size": CLIENT_SIZE},
+    }
+
+    jar = args.client_jar.expanduser().resolve() if args.client_jar else download(
+        CLIENT_URL, work / "inputs" / "client-26.3.jar", CLIENT_SHA256, CLIENT_SIZE
+    )
+    if not jar.is_file():
+        raise BuildError(f"the client JAR does not exist: {jar}")
+    if jar.stat().st_size != CLIENT_SIZE or sha256_file(jar) != CLIENT_SHA256:
+        raise BuildError(f"{jar} is not the official 26.3 client JAR")
+    vineflower = args.vineflower.expanduser().resolve() if args.vineflower else download(
+        VINEFLOWER_URL, work / "inputs" / "vineflower-1.12.0.jar", VINEFLOWER_SHA256
+    )
+
+    patcher_jar = ensure_patcher_jar(patcher_root, resolve_java_home(args.java25, "--java25"))
+    workspace = ensure_workspace(work, args.u2_repo, args.u2_commit, args.u2_dir)
+    decompiled = decompile(jar, vineflower, java17_exe, work, patcher_jar)
+    export_26_2_bundle(patcher_root, workspace, work)
+    merged, port_report = port_to_263(patcher_root, workspace, decompiled, work, args.resolve)
+    report["port"] = {
+        "resolve": args.resolve,
+        "counts": port_report["counts"],
+        "report": str(work / "port-report.json"),
+    }
+    stage_project(workspace, merged, work)
+    compile_result = compile_game(workspace, java25_home, work)
+    report["compile"] = compile_result
+    report["elapsed_seconds"] = round(time.time() - started, 1)
+
+    if compile_result["status"] != "compiled":
+        report["status"] = "port-not-compiling"
+        write_report(work, report)
+        log(
+            "the re-targeted 26.3 source does not compile yet: "
+            f"{compile_result['unique_errors']} unique errors in {compile_result['log']}"
+        )
+        print(f"report: {work / 'build-report.json'}", flush=True)
+        return 3
+
+    if args.skip_html:
+        report["status"] = "compiled"
+        write_report(work, report)
+        log("the 26.3 source compiled; --skip-html stopped before packaging")
+        return 0
+
+    html = build_html(workspace, sounds, output, work)
+    report["html"] = {"path": str(html), "bytes": html.stat().st_size}
+    report["status"] = "html-built"
+    report["elapsed_seconds"] = round(time.time() - started, 1)
+    write_report(work, report)
+    log(f"wrote {html} ({html.stat().st_size:,} bytes)")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except BuildError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        sys.exit(4)

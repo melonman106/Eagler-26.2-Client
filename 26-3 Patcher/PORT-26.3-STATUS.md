@@ -1,0 +1,111 @@
+# 26.3 source status — measured 2026-12-08
+
+This is a lab report, not a release claim. All generated Minecraft source and
+patch bundles stayed outside the repository.
+
+## Environment
+
+- Official 26.3 client JAR, SHA-1 `e877b6a07acd633fb3bb475002175cec036e7b87`,
+  41,483,720 bytes.
+- Pinned Vineflower 1.12.0 (`1dfcfe97…`) on Temurin 17.0.21.1.
+- 15 GiB RAM, 4 vCPU, Linux x64. Decompiler heap 8 GiB.
+
+## 1. Patcher accepts the regular 26.3 JAR — PASS
+
+`create-dev` on the official 26.3 JAR completed in **45.82 s** on the first
+pinned run; pinned runs vary with host load from 41.24 s to 55.4 s (56.9 s on
+the first, unpinned run):
+
+- `"status": "decompiled-source-ready"`
+- `"minecraft_version": "26.3"`, `"client_profile": "vanilla-26.3"`
+- `"patch_apply_status": "skipped"` (no 26.3 patch bundle exists)
+- **7,301** Java files
+- baseline manifest SHA-256
+  `1e546ee328faa880ae010416ee8a5293339855dbe0f2e5872e81455549776306`
+
+The decompiler log had zero errors or exceptions. The 26.3 client JAR is not
+obfuscated and class files are major version 69 (Java 25), which the pinned
+decompiler handles.
+
+The JAR identity is checked by exact size, SHA-1 and SHA-256, and `version.json`
+must report the pinned 26.3 metadata (`world_version` 5023, `protocol_version`
+777, `java_version` 25). A modified JAR is rejected before decompilation.
+
+## 2. 26.2 regression — PASS
+
+The upstream source repository does not ship its release inputs, so the missing
+26.2 bundle was rebuilt from the public workspace:
+
+- All 13 public commits of `kingjoeishere/Eaglercraft-26.2-u2-workspace` export
+  the same bundle, SHA-256
+  `a8433093e9967ab1894ab55c9ffc967d548c23a93921be5aa18b4d539ca595af`
+  (94 adds, 577 modifies, 3 deletes).
+- `patcher/java-cli/test.sh` with the official 26.2 JAR and that bundle:
+  **PASS** — decompile, source patch, tampered JAR/bundle/preimage rejection
+  (48 s on the first run, 88 s on the post-restart run).
+- `PatcherModeProfileTest`, `BuildMemoryBudgetTest`, `JavaRuntimeContractTest`,
+  `WispcraftInjectionTest`, `MusicEpkStagingTest`, `SoundsContractTest`,
+  `SingleFileLauncherTest`, `JarProfileTest` and `Gui263CommandTest`: PASS.
+- The Swing GUI itself cannot launch in this headless VM (no Fontconfig), so the
+  GUI self-test and an actual click-through were not run; its 26.3 command
+  assembly is covered by `Gui263CommandTest`.
+
+The published source pins `1d7de4b8…` in `PatchEngine` while its README and the
+public workspace use `a8433093…`. The fork accepts both known u2 identities; the
+release/JAR input remains the preferred `1d7de4b8…` value.
+
+## 3. 26.2 → 26.3 source port — ATTEMPTED, NOT COMPILING
+
+`tools/port_263.py` replayed the 26.2 Eaglercraft patch set onto the 26.3 source
+as a three-way merge. The 26.3 renderer moved from `com.mojang.blaze3d.opengl` /
+`vulkan` to `com.mojang.renderpearl.*`; `--map-by-basename` follows that move
+and rewrites the old qualified names.
+
+| Result | Count |
+| --- | --- |
+| Clean three-way merges | 6,808 |
+| Conflicts resolved to the 26.3 side | 93 |
+| 26.2 classes moved to a new 26.3 class | 120 |
+| Eaglercraft-added files copied | 94 |
+| Eaglercraft-deleted files removed | 3 |
+| Modified files with no 26.3 counterpart | 151 |
+| Merged output | 7,392 Java files |
+
+A Gradle compile was attempted with the 26.2 platform skeleton, 26.3 library
+versions (authlib 10.0.77, brigadier 1.3.11, jtracy 1.14.38, Netty 4.2.16,
+JOML 1.10.9) and Temurin 25. After repairing the structural damage left by the
+93 conflict resolutions, the build went from 652 diagnostics to **312 raw /
+151 unique semantic errors**. The biggest groups:
+
+1. **Pack resources refactor.** 26.3 changed `PackResources` /
+   `VanillaPackResources`; Eaglercraft's `EaglerEPKPackResources` and
+   `EaglerModPackResources` use the old constructor and `ResourceOutput`
+   location.
+2. **Codec generics.** `Codec` / `RecordCodecBuilder` signatures changed in
+   `SignText`, `NormalNoise`, `VeryBiasedToBottomInt`, `LevelChunk`, `Entity`,
+   loot and feature codecs.
+3. **Removed/renamed game APIs** targeted by 26.2 patches: `IntegratedServer`,
+   `WeatherEffectRenderer` vertex builder, `EquipmentClientInfo`,
+   `FossilFeature`.
+4. **Authlib 10 package move** (`com.mojang.authlib.yggdrasil`), 2 errors.
+5. **Decompiler/renderpearl static-context artifacts**, 4 errors.
+
+This confirms the merge is a useful starting point but not a working 26.3 build.
+Of the 151 unmapped files, 76 are 26.3 worldgen/levelgen refactors, 14 are loot,
+29 are other game code and 10 are `package-info`; those 26.2 changes are largely
+unrelated to the client platform. The platform-relevant remainder is 16 renderer
+and 6 client files. The renderer basename map is what recovered the large
+majority of the 26.3 platform patch.
+
+## What is not included
+
+- No Minecraft `.java`, `.class`, client JAR, source patch bundle, resource
+  overlay or project skeleton is stored in this repository.
+- The Setup JAR's release inputs (`source-patch-bundle.zip`,
+  `project-skeleton-v5.zip`, `resource-overlay-normal.zip`) are still required
+  for a playable 26.2 build and are not redistributed.
+
+## Reproduce
+
+See `README-26.3.md` for the 26.3 command, the baseline pin, the 26.2 bundle
+export and the port tool invocation.

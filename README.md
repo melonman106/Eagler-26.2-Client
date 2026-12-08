@@ -576,17 +576,25 @@ You do not need to install Java, Gradle, or Node.js locally to run the repositor
 
 ### Build Workflow
 
-The repository has two workflows:
+The repository has three workflows:
 
 | Workflow | Purpose |
 |---|---|
 | `02 - Compile HTML (Eaglercraft 26.2 VBV + Herz)` | Builds the native VBV + Herz browser client, then boots it headlessly |
 | `03 - Compile Signed Web Bundle (.swbn)` | Packages the browser build from workflow 02 as a signed Chrome Isolated Web App |
+| `09 - Compile 26.3 Client (single HTML)` | Runs the unfinished 26.2 → 26.3 source port and writes a standalone HTML only once the re-targeted source compiles |
 
 Both can be started by hand. Workflow 02 builds the branch it is started from (select
 `Dev-Beta` instead of `main` for development builds). Workflow 03 starts automatically
 after a successful 02 run, or can be run manually against the latest successful 02 build
 on the selected branch (or a specific build run ID).
+
+Workflow 09 is the 26.3 attempt: it downloads the official 26.3 client, decompiles it,
+replays the 26.2 Eaglercraft patch set onto it with `26-3 Patcher/tools/port_263.py` and
+compiles the result. No 26.3 patch set exists yet, so the re-targeted source does not
+compile and the run ends red with the measured compile errors and the port report attached;
+the same run starts writing `eaglercraft-26.3-single.html` once that source compiles. See
+`26-3 Patcher/README-26.3.md` for the individual steps and the local command.
 
 ### Step 1: Compile the Client
 
@@ -762,7 +770,7 @@ Build caching is enabled where supported, and Java compilation is kept separate 
 ```text
 Eagler-26.2-Client/
 │
-├── .github/workflows/        02 compile, 03 signed web bundle (.swbn), 06 deploy Friends, 07 plain-JVM checks
+├── .github/workflows/        02 compile, 03 signed web bundle (.swbn), 06 deploy Friends, 07 plain-JVM checks, 08 server mod, 09 26.3 compile
 │
 ├── VBV/
 │   ├── src/main/java/        native client code (com.melonman106.vbvclient)

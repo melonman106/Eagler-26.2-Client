@@ -1,0 +1,102 @@
+# Eaglercraft 26.2 patcher — 26.3 client support
+
+This folder is the 26.2-u2 source-reconstruction patcher from the Radicle
+`rad:z2BWVCwcwTyoQ2veMJLb1eFpMtJDj` repository, with a 26.3 client profile added.
+It is a source checkout, not the shipped Setup JAR: the original release inputs
+(`source-patch-bundle.zip`, `project-skeleton-v5.zip`, `resource-overlay.zip`)
+are deliberately not in the upstream repository and are still not included here.
+
+## What the 26.3 profile does
+
+`create-dev` now accepts the regular official 26.3 client JAR:
+
+```
+https://piston-data.mojang.com/v1/objects/e877b6a07acd633fb3bb475002175cec036e7b87/client.jar
+sha1   e877b6a07acd633fb3bb475002175cec036e7b87
+sha256 4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d
+size   41,483,720
+```
+
+The patcher reads `version.json` from the JAR and accepts only the exact 26.2 or
+26.3 identity (version, `world_version`, `protocol_version`, `java_version`,
+size, SHA-1 and SHA-256). 26.3 decompiles with the same pinned Vineflower 1.12.0
+and Java 17 runtime as 26.2.
+
+Because no accepted 26.3 source patch bundle exists yet, a 26.3 run stops after
+decompilation and writes a receipt with `"status": "decompiled-source-ready"` and
+the measured source baseline. A later run can be pinned to that measurement:
+
+```sh
+java -jar patcher/java-cli/build/eaglercraft-26.2-java-cli.jar create-dev \
+  --jar /path/to/client-26.3.jar \
+  --output /path/to/new-project \
+  --vineflower /path/to/vineflower-1.12.0.jar \
+  --java17 /path/to/java17/bin/java \
+  --expected-baseline-file-count 7301 \
+  --expected-baseline-manifest-sha256 1e546ee328faa880ae010416ee8a5293339855dbe0f2e5872e81455549776306
+```
+
+That baseline was measured from the official 26.3 JAR on 2026-12-08 with the
+pinned decompiler settings. The measurement is recorded, not yet review-accepted
+as a release identity.
+
+## GUI
+
+Choose **Source project**, select the official 26.3 client JAR plus Vineflower,
+Java 17 and an output folder. The GUI hashes the JAR; when it is the exact 26.3
+client it skips the 26.2 source patch bundle, skeleton and resource overlay
+together with their hash fields, and runs the same `create-dev` flow. The
+receipt records `decompiled-source-ready` and the measured baseline. Standalone
+HTML and Isolated Web App remain 26.2-only.
+
+26.2 still requires the accepted patch bundle and keeps its original baseline
+and JAR pins. `build-standalone` and `build-iwa` remain 26.2-only because they
+need the hash-pinned 26.2 skeleton and resource overlay.
+
+## Rebuilding the 26.2 patch bundle
+
+The public 26.2 workspace contains both trees the bundle was exported from, so
+the accepted bundle can be reproduced exactly (SHA-256
+`a8433093e9967ab1894ab55c9ffc967d548c23a93921be5aa18b4d539ca595af`):
+
+```sh
+python3 patcher/source-patches/export_source_patches.py export \
+  --base  /path/to/Eaglercraft-26.2-u2-workspace/source \
+  --final /path/to/Eaglercraft-26.2-u2-workspace/game/src/main/java \
+  --output /tmp/source-patch \
+  --archive /tmp/source-patch-bundle.zip
+```
+
+`source/` contains a few non-Java files, so point `--base` at a Java-only copy of
+it (the exporter rejects other file types).
+
+## Attempting a 26.2 → 26.3 source port
+
+`tools/port_263.py` replays the accepted 26.2 patch set onto the decompiled 26.3
+source as a three-way merge (`git merge-file`): base is vanilla 26.2, theirs is
+patched 26.2, ours is vanilla 26.3. Files added by Eaglercraft are copied and
+files it deleted are removed. `--map-by-basename` follows Mojang's 26.3 move of
+`com.mojang.blaze3d.opengl/vulkan/...` into `com.mojang.renderpearl...` and
+rewrites the moved qualified names.
+
+This is a porting aid, not a supported build. See `PORT-26.3-STATUS.md` for the
+measured merge and compile results.
+
+## Building the 26.3 client in GitHub Actions
+
+`.github/workflows/09-compile-eagler-263.yml` (Actions → **09 - Compile 26.3
+Client**, manual dispatch) runs the whole chain on a runner: official 26.3 JAR →
+pinned decompile → 26.2 patch replay → Java 25 compile → TeaVM/Wasm package. It
+uploads `eaglercraft-26.3-single.html` once the replayed source compiles; while
+the port is unfinished it ends red with the measured compile diagnostics, the
+port report and the build logs as artifacts.
+
+`tools/build_263.py` is the same chain for local use:
+
+```sh
+python3 "26-3 Patcher/tools/build_263.py" --work /tmp/eagler-263 \
+  --java17 /path/to/jdk17 --java25 /path/to/jdk25
+```
+
+It exits 0 only after writing the HTML, 3 when the merged source does not
+compile yet, and 4 when an input, download or tool step fails.
