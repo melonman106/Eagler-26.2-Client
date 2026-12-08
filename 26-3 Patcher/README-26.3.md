@@ -98,8 +98,10 @@ python3 "26-3 Patcher/tools/build_263.py" --work /tmp/eagler-263 \
   --java17 /path/to/jdk17 --java25 /path/to/jdk25
 ```
 
-It exits 0 only after writing the HTML, 3 when the merged source does not
-compile yet, and 4 when an input, download or tool step fails.
+It exits 0 when the HTML was written (or, with `--skip-html`, once the source
+compiles), 3 when the merged source does not compile yet, and 4 when an input,
+download or tool step fails. `test_build_263.py` checks the driver's own
+packager patch, report text and error counting without any Minecraft inputs.
 
 Both the compile and the packaging run use Java 25 bytecode. The Wasm linker in
 the pinned 26.2 workspace documents support only through Java 24, so a first

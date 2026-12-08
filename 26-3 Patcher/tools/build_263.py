@@ -27,7 +27,7 @@ support only through Java 24, so a first successful compile may still need a
 linker update before the HTML packages.
 
 Exit codes:
-    0  the single HTML file was written
+    0  the single HTML file was written, or --skip-html stopped after a clean compile
     3  the re-targeted 26.3 source does not compile yet (the current state)
     4  another pipeline step failed (bad input, download, or tool failure)
 
@@ -106,6 +106,44 @@ COMPILE_CAP_MIB = {
 }
 
 
+#: The edits workflow 02 applies to the packager for a lean build, with the
+#: source text as published upstream. Keep the two lists in step.
+PACKAGER_PATCHES = (
+    (
+        "if (!fs.existsSync(musicSource)) {\n"
+        "  fail(`missing music EPK at ${musicSource}; build the regular TeaVM web assets first`);\n"
+        "}",
+        "if (withMusic && !fs.existsSync(musicSource)) {\n"
+        "  fail(`missing music EPK at ${musicSource}; build the regular TeaVM web assets first`);\n"
+        "}",
+    ),
+    (
+        "if (withoutMusic && !liteBuild) {\n"
+        "  const musicPack = spawnSync(process.execPath, [",
+        "if (withoutMusic && !liteBuild && fs.existsSync(musicSource)) {\n"
+        "  const musicPack = spawnSync(process.execPath, [",
+    ),
+    (
+        '} else if (liteBuild) {\n'
+        '  console.log("[single-html] Lite mode: optional music pack export skipped");\n'
+        "}",
+        "} else if (withoutMusic && !liteBuild) {\n"
+        '  console.log("[single-html] No music.epk present; optional music pack export skipped");\n'
+        "} else if (liteBuild) {\n"
+        '  console.log("[single-html] Lite mode: optional music pack export skipped");\n'
+        "}",
+    ),
+    (
+        "if (withoutMusic && outputBytes > target && !diagnosticBuild && !fastPackage) {\n"
+        "  fail(`lean standalone exceeded the size target by ${(outputBytes - target).toLocaleString()} bytes`);\n"
+        "}",
+        "if (withoutMusic && outputBytes > target && !diagnosticBuild && !fastPackage) {\n"
+        '  console.log("[single-html] Standalone size target exceeded; continuing because output size is unrestricted");\n'
+        "}",
+    ),
+)
+
+
 class BuildError(RuntimeError):
     """A step other than the 26.3 compile failed."""
 
@@ -136,7 +174,7 @@ def run(command: list[str], *, cwd: Path | None = None, env: dict[str, str] | No
     log("$ " + " ".join(command))
     completed = subprocess.run(command, cwd=str(cwd) if cwd else None, env=env)
     if completed.returncode != 0:
-        raise BuildError(f"command exited with {completed.returncode}: {command[0]}")
+        raise BuildError(f"exit code {completed.returncode} from: {' '.join(command)}")
 
 
 def run_logged(command: list[str], log_path: Path, *, cwd: Path, env: dict[str, str] | None = None) -> int:
@@ -425,6 +463,12 @@ def stage_project(workspace: Path, merged: Path, work: Path) -> None:
     log(f"staged {files} merged Java files into {destination}")
 
 
+def reported_error_count(log_text: str, fallback: int) -> int:
+    """javac's own total; Gradle prints its diagnostic list twice."""
+    matches = re.findall(r"(?m)^\s*(\d+) errors?$", log_text)
+    return int(matches[-1]) if matches else fallback
+
+
 def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
     stage("compile-26.3")
     log_path = work / "logs" / "gradle-compile.log"
@@ -457,10 +501,7 @@ def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
             relative = source.name
         errors.append((relative, int(match.group("line")), match.group("message")))
     unique = sorted(set(errors))
-    # Gradle prints javac's diagnostics twice (inline and again in the failure
-    # block); javac's own footer is the authoritative total.
-    reported = re.findall(r"(?m)^\s*(\d+) errors?$", text)
-    raw_errors = int(reported[-1]) if reported else len(errors)
+    raw_errors = reported_error_count(text, len(errors))
     messages: dict[str, int] = {}
     files: dict[str, int] = {}
     for relative, _, message in unique:
@@ -483,60 +524,23 @@ def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
 def patch_single_html_packager(workspace: Path) -> None:
     """Allow a lean standalone build when no music.epk is produced.
 
-    The same three edits workflow 02 applies inline to the packager; keep the
-    two in step when the upstream toolchain changes.
+    Applies PACKAGER_PATCHES, the same edits workflow 02 applies inline; keep
+    the two in step when the upstream toolchain changes.
     """
     path = workspace / "wasm-toolchain" / "build-single-html.js"
     text = path.read_text(encoding="utf-8")
     original = text
-    old_guard = (
-        "if (!fs.existsSync(musicSource)) {\n"
-        "  fail(`missing music EPK at ${musicSource}; build the regular TeaVM web assets first`);\n"
-        "}"
-    )
-    new_guard = (
-        "if (withMusic && !fs.existsSync(musicSource)) {\n"
-        "  fail(`missing music EPK at ${musicSource}; build the regular TeaVM web assets first`);\n"
-        "}"
-    )
-    if old_guard in text:
-        text = text.replace(old_guard, new_guard, 1)
-    elif new_guard not in text:
-        raise BuildError("cannot find the music source guard in build-single-html.js")
-
-    old_export = (
-        "} else if (liteBuild) {\n"
-        '  console.log("[single-html] Lite mode: optional music pack export skipped");\n'
-        "}"
-    )
-    new_export = (
-        "} else if (withoutMusic) {\n"
-        '  console.log("[single-html] No music.epk present; optional music pack export skipped");\n'
-        "} else if (liteBuild) {\n"
-        '  console.log("[single-html] Lite mode: optional music pack export skipped");\n'
-        "}"
-    )
-    if old_export in text:
-        text = text.replace(old_export, new_export, 1)
-    elif "No music.epk present" not in text:
-        raise BuildError("cannot find the optional music pack export in build-single-html.js")
-
-    old_size = (
-        "if (withoutMusic && outputBytes > target && !diagnosticBuild && !fastPackage) {\n"
-        "  fail(`lean standalone exceeded the size target by ${(outputBytes - target).toLocaleString()} bytes`);\n"
-        "}"
-    )
-    new_size = (
-        "if (withoutMusic && outputBytes > target && !diagnosticBuild && !fastPackage) {\n"
-        '  console.log("[single-html] Standalone size target exceeded; continuing because output size is unrestricted");\n'
-        "}"
-    )
-    if old_size in text:
-        text = text.replace(old_size, new_size, 1)
-    elif "Standalone size target exceeded" not in text:
-        raise BuildError("cannot find the standalone size guard in build-single-html.js")
+    for old, new in PACKAGER_PATCHES:
+        # Some replacements contain their own original text, so the finished
+        # form has to be checked before the source form.
+        if new in text:
+            continue
+        if old not in text:
+            raise BuildError(f"cannot find the packager text to patch: {old.splitlines()[0]}")
+        text = text.replace(old, new, 1)
     if text != original:
         path.write_text(text, encoding="utf-8")
+        log(f"patched the standalone packager for a lean build ({len(PACKAGER_PATCHES)} edits)")
 
 
 def build_html(workspace: Path, sounds: Path, output: Path, work: Path) -> Path:
@@ -663,7 +667,8 @@ def main() -> int:
                         help="workspace to clone; a different one must still export the accepted patch bundle")
     parser.add_argument("--u2-commit", default=U2_COMMIT)
     parser.add_argument("--resolve", choices=("ours", "theirs", "markers"), default="ours",
-                        help="conflict side for the 26.2 → 26.3 merge (default: ours, the 26.3 side)")
+                        help="conflict side for the 26.2 → 26.3 merge (default: ours, the 26.3 side; "
+                             "'theirs' is for comparison only and gives a worse tree)")
     parser.add_argument("--output", type=Path, help="standalone HTML path (default: <work>/eaglercraft-26.3.html)")
     parser.add_argument("--sounds", type=Path, help="sounds.epk to embed (default: VBV/sounds.epk)")
     parser.add_argument("--skip-html", action="store_true", help="stop after the Java compile")

@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       resolve:
-        description: "Conflict side for the 26.2 -> 26.3 three-way merge"
+        description: "Conflict side for the 26.2 -> 26.3 merge ('theirs' is for comparison only)"
         required: false
         default: "ours"
         type: choice
@@ -97,6 +97,12 @@ jobs:
           git --version
           free -h
           df -h "$RUNNER_TEMP"
+
+      - name: Check the 26.3 build driver
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "26-3 Patcher/tools/test_build_263.py"
 
       - name: Decompile 26.3, replay the 26.2 patch set, compile and package
         id: build
