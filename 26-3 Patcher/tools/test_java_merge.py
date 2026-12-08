@@ -253,6 +253,14 @@ class ReconcileTests(unittest.TestCase):
         self.assertNotIn("void removed()", self.text)
         self.assertIn("type Sample removed()", self.info.dropped)
 
+    def test_member_deleted_by_patched_is_kept_when_26_3_still_has_it(self):
+        base = "package p;\n\nclass A {\n   void gone() {\n   }\n}\n"
+        target = "package p;\n\nclass A {\n   void gone() {\n   }\n   void fresh() {\n   }\n}\n"
+        patched = "package p;\n\nclass A {\n   void fresh() {\n   }\n}\n"
+        text, info = java_merge.reconcile(target, base, patched)
+        self.assertIn("void gone()", text)
+        self.assertIn("type A gone()", info.dropped)
+
     def test_import_rebinding_is_recorded(self):
         base = "package p;\n\nclass A {\n}\n"
         target = ("package p;\n\nimport old.pkg.Thing;\n\nclass A {\n"

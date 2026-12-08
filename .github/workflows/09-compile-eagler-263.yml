@@ -50,6 +50,16 @@ on:
         required: false
         default: true
         type: boolean
+      port_bundle_url:
+        description: "Optional URL of an external 26.3 port bundle (zip); the bundle is not stored in this repository"
+        required: false
+        default: ""
+        type: string
+      port_bundle_sha256:
+        description: "SHA-256 of the port bundle; required when port_bundle_url is set"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -115,6 +125,30 @@ jobs:
           set -euo pipefail
           python3 "26-3 Patcher/tools/test_build_263.py"
           python3 "26-3 Patcher/tools/test_java_merge.py"
+          python3 "26-3 Patcher/tools/test_port_bundle_263.py"
+
+      - name: Fetch the 26.3 port bundle
+        if: inputs.port_bundle_url != ''
+        shell: bash
+        env:
+          PORT_BUNDLE_URL: ${{ inputs.port_bundle_url }}
+          PORT_BUNDLE_SHA256: ${{ inputs.port_bundle_sha256 }}
+        run: |
+          set -euo pipefail
+          expected="${PORT_BUNDLE_SHA256,,}"
+          if [ -z "$expected" ]; then
+            echo "::error::port_bundle_sha256 is required when port_bundle_url is set"
+            exit 1
+          fi
+          target="$RUNNER_TEMP/port-26.3-bundle.zip"
+          curl --fail --location --retry 3 --output "$target" "$PORT_BUNDLE_URL"
+          actual="$(sha256sum "$target" | cut -d' ' -f1)"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::port bundle SHA-256 is $actual, expected $expected"
+            exit 1
+          fi
+          echo "PORT_BUNDLE=$target" >> "$GITHUB_ENV"
+          echo "Port bundle: $actual"
 
       - name: Decompile 26.3, replay the 26.2 patch set, compile and package
         id: build
@@ -126,6 +160,7 @@ jobs:
           RESOLVE: ${{ inputs.resolve }}
           BUILD_HTML: ${{ inputs.build_html }}
           REPAIR_MERGE: ${{ inputs.repair_merge }}
+          PORT_BUNDLE_SHA256: ${{ inputs.port_bundle_sha256 }}
         run: |
           set -Eeuo pipefail
           # Name the exit code in the log. The report step below owns the one
@@ -149,6 +184,9 @@ jobs:
           fi
           if [ "${REPAIR_MERGE:-true}" != "true" ]; then
             args+=(--no-merge-repair)
+          fi
+          if [ -n "${PORT_BUNDLE:-}" ]; then
+            args+=(--port-bundle "$PORT_BUNDLE" --port-bundle-sha256 "${PORT_BUNDLE_SHA256:-}")
           fi
           python3 "26-3 Patcher/tools/build_263.py" "${args[@]}"
 

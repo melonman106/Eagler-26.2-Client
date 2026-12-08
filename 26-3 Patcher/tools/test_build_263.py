@@ -600,10 +600,20 @@ def test_port_bundle_application(build) -> None:
         )
         before = (tree / "net" / "Example.java").read_text(encoding="utf-8")
         try:
-            build.apply_port_bundle(archive, "0" * 64, workspace, work)
+            build.apply_port_bundle(archive, "0" * 64, workspace, root / "other-work")
             check("driver refuses a wrong port-bundle digest", False)
         except build.BuildError as error:
             check("driver refuses a wrong port-bundle digest", "not the pinned" in str(error))
+        other_final = root / "other-final"
+        (other_final / "net").mkdir(parents=True)
+        (other_final / "net" / "Example.java").write_text("class Example { long other; }\n", encoding="utf-8")
+        other = root / "other-bundle.zip"
+        other_created = build.port_bundle_263.create_bundle(base, other_final, other)
+        try:
+            build.apply_port_bundle(other, other_created["sha256"], workspace, work)
+            check("driver refuses a second bundle in one --work", False)
+        except build.BuildError as error:
+            check("driver refuses a second bundle in one --work", "fresh --work" in str(error))
         check(
             "a refused bundle leaves the staged tree alone",
             (tree / "net" / "Example.java").read_text(encoding="utf-8") == before,

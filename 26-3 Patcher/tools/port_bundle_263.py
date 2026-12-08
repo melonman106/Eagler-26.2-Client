@@ -14,9 +14,15 @@ Bundle layout (a zip):
     files/<relative path>        one entry per added or modified Java file
 
 ``manifest.json`` records the format, the base/final Java file counts and, for
-every entry, the relative path, byte size and SHA-256. Deleted files are listed
-by path (their content is not needed). Creation is deterministic: sorted
+every entry, the relative path, byte size, SHA-256, and the base file's size and
+SHA-256 (or nulls when the file is new). Deleted files are listed with the base
+size and SHA-256 of the file they remove. Creation is deterministic: sorted
 entries, fixed timestamps, fixed compression settings.
+
+``apply`` verifies the archive identity, every payload digest **and the base
+tree** before it writes anything: a bundle made from replay A refuses replay B,
+so a drifted merge cannot be silently half-overwritten. Writes are per-file
+atomic (temporary file + rename), and symlinked destinations are refused.
 
 Usage::
 
@@ -30,7 +36,8 @@ Usage::
         --tree /tmp/work/game/src/main/java \
         --expect-sha256 <hex>
 
-Exit codes: 0 on success, 2 on a bad input or a bundle that does not verify.
+Exit codes: 0 on success, 2 on a bad input, a drifted base, or a bundle that
+does not verify.
 """
 
 from __future__ import annotations
@@ -38,11 +45,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 import zipfile
 from pathlib import Path
 
-FORMAT = "eaglercraft-26.3-port-bundle-v1"
+FORMAT = "eaglercraft-26.3-port-bundle-v2"
 MANIFEST = "manifest.json"
 PREFIX = "files/"
 
@@ -81,18 +89,35 @@ def safe_relative(name: str) -> str:
     candidate = Path(name)
     if candidate.is_absolute() or ".." in candidate.parts or not name.endswith(".java"):
         raise BundleError(f"refusing unsafe bundle path: {name!r}")
+    if candidate.as_posix() != name:
+        raise BundleError(f"refusing non-canonical bundle path: {name!r}")
     return candidate.as_posix()
+
+
+def base_record(data: bytes | None) -> dict:
+    if data is None:
+        return {"base_size": None, "base_sha256": None}
+    return {"base_size": len(data), "base_sha256": sha256_bytes(data)}
 
 
 def create_bundle(base: Path, final: Path, archive: Path) -> dict:
     base_files = java_files(base)
     final_files = java_files(final)
+    if not final_files:
+        raise BundleError(f"{final} has no Java files")
     entries: list[dict] = []
     for relative, data in final_files.items():
-        if base_files.get(relative) == data:
+        old = base_files.get(relative)
+        if old == data:
             continue
-        entries.append({"path": relative, "size": len(data), "sha256": sha256_bytes(data)})
-    deleted = sorted(set(base_files) - set(final_files))
+        entry = {"path": relative, "size": len(data), "sha256": sha256_bytes(data)}
+        entry.update(base_record(old))
+        entries.append(entry)
+    deleted = []
+    for relative in sorted(set(base_files) - set(final_files)):
+        record = {"path": relative}
+        record.update(base_record(base_files[relative]))
+        deleted.append(record)
     manifest = {
         "format": FORMAT,
         "base": {"files": len(base_files)},
@@ -137,6 +162,51 @@ def read_manifest(bundle: zipfile.ZipFile) -> dict:
     return manifest
 
 
+def check_base(tree: Path, entry: dict, label: str) -> None:
+    """Refuse to apply to a tree that is not the replay the bundle was made from."""
+    expected = entry.get("base_sha256")
+    if expected is None:
+        return
+    current = tree / safe_relative(label)
+    if not current.is_file():
+        raise BundleError(
+            f"the base tree is not the replay this bundle expects: {label} is missing"
+        )
+    if current.stat().st_size != entry.get("base_size") or sha256_file(current) != expected:
+        raise BundleError(
+            f"the base tree is not the replay this bundle expects: {label} has different content"
+        )
+
+
+def resolved_inside(tree: Path, relative: str) -> Path:
+    """Return the destination, refusing symlinks that leave the tree."""
+    destination = tree / relative
+    root = tree.resolve()
+    for parent in [destination, *destination.parents]:
+        if parent == tree:
+            break
+        if parent.is_symlink():
+            raise BundleError(f"refusing to write through a symlink: {parent}")
+    if destination.is_symlink():
+        raise BundleError(f"refusing to replace a symlink: {destination}")
+    try:
+        destination.resolve().relative_to(root)
+    except ValueError as error:
+        raise BundleError(f"refusing to write outside the tree: {destination}") from error
+    return destination
+
+
+def write_atomic(destination: Path, data: bytes) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".port-bundle-tmp")
+    try:
+        temporary.write_bytes(data)
+        os.replace(temporary, destination)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
+
 def apply_bundle(archive: Path, tree: Path, expect_sha256: str | None = None) -> dict:
     if not archive.is_file():
         raise BundleError(f"the port bundle does not exist: {archive}")
@@ -147,18 +217,19 @@ def apply_bundle(archive: Path, tree: Path, expect_sha256: str | None = None) ->
         raise BundleError(
             f"{archive} has SHA-256 {digest}, not the pinned {expect_sha256.lower()}"
         )
-    written = 0
     with zipfile.ZipFile(archive) as bundle:
         manifest = read_manifest(bundle)
         entries = manifest.get("entries")
         deleted = manifest.get("deleted", [])
         if not isinstance(entries, list) or not isinstance(deleted, list):
             raise BundleError("the bundle manifest has no valid entry list")
-        # Verify every entry before touching the tree, so a corrupt bundle
-        # cannot leave a half-patched source tree behind.
+        # Verify every payload and the whole base tree before touching anything,
+        # so a corrupt bundle or a drifted replay cannot leave a mixed tree.
         payloads: list[tuple[str, bytes]] = []
         for entry in entries:
             relative = safe_relative(str(entry.get("path", "")))
+            resolved_inside(tree, relative)
+            check_base(tree, entry, relative)
             try:
                 data = bundle.read(PREFIX + relative)
             except KeyError as error:
@@ -166,15 +237,17 @@ def apply_bundle(archive: Path, tree: Path, expect_sha256: str | None = None) ->
             if len(data) != entry.get("size") or sha256_bytes(data) != entry.get("sha256"):
                 raise BundleError(f"{relative} does not match its manifest size/SHA-256")
             payloads.append((relative, data))
-        for relative in deleted:
-            safe_relative(str(relative))
+        removals: list[str] = []
+        for entry in deleted:
+            relative = safe_relative(str(entry.get("path", "")))
+            if not isinstance(entry, dict):
+                raise BundleError(f"the deleted entry {relative} is not an object")
+            check_base(tree, entry, relative)
+            removals.append(relative)
         for relative, data in payloads:
-            destination = tree / relative
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes(data)
-            written += 1
+            write_atomic(tree / relative, data)
         removed = 0
-        for relative in deleted:
+        for relative in removals:
             target = tree / relative
             if target.is_file():
                 target.unlink()
@@ -182,7 +255,7 @@ def apply_bundle(archive: Path, tree: Path, expect_sha256: str | None = None) ->
     return {
         "archive": str(archive),
         "sha256": digest,
-        "written": written,
+        "written": len(payloads),
         "removed": removed,
         "entries": len(entries),
         "deleted": len(deleted),

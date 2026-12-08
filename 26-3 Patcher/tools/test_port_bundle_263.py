@@ -45,6 +45,30 @@ def read_tree(root: pathlib.Path) -> dict[str, str]:
     }
 
 
+def copy_tree(source: pathlib.Path, destination: pathlib.Path) -> None:
+    for path in source.rglob("*.java"):
+        write(destination / path.relative_to(source), path.read_text(encoding="utf-8"))
+
+
+def rewrite_zip(archive: pathlib.Path, manifest: dict) -> None:
+    """Replace just the manifest, keeping the payload entries untouched."""
+    with zipfile.ZipFile(archive) as source:
+        payloads = {
+            name: source.read(name)
+            for name in source.namelist()
+            if name != "manifest.json"
+        }
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+        bundle.writestr("manifest.json", json.dumps(manifest) + "\n")
+        for name, data in payloads.items():
+            bundle.writestr(name, data)
+
+
+def manifest_of(archive: pathlib.Path) -> dict:
+    with zipfile.ZipFile(archive) as bundle:
+        return json.loads(bundle.read("manifest.json"))
+
+
 def main() -> int:
     bundle = load_tool()
     with tempfile.TemporaryDirectory() as temporary:
@@ -63,15 +87,21 @@ def main() -> int:
         check("create: archive exists", archive.is_file())
         check("create: two changed files", created["entries"] == 2, json.dumps(created))
         check("create: one deletion", created["deleted"] == 1, json.dumps(created))
-        with zipfile.ZipFile(archive) as zipped:
-            manifest = json.loads(zipped.read("manifest.json"))
-            check("create: format recorded", manifest["format"] == bundle.FORMAT)
-            check("create: deleted path listed", manifest["deleted"] == ["net/Gone.java"])
-            check(
-                "create: entries are sorted",
-                [entry["path"] for entry in manifest["entries"]]
-                == ["net/Added.java", "net/Example.java"],
-            )
+        manifest = manifest_of(archive)
+        check("create: v2 format recorded", manifest["format"] == bundle.FORMAT)
+        check(
+            "create: deleted path lists its base hash",
+            manifest["deleted"][0]["path"] == "net/Gone.java"
+            and len(manifest["deleted"][0]["base_sha256"] or "") == 64,
+        )
+        check(
+            "create: entries are sorted",
+            [entry["path"] for entry in manifest["entries"]]
+            == ["net/Added.java", "net/Example.java"],
+        )
+        changed = {entry["path"]: entry for entry in manifest["entries"]}
+        check("create: modified file records its base hash", changed["net/Example.java"]["base_sha256"] is not None)
+        check("create: added file has no base hash", changed["net/Added.java"]["base_sha256"] is None)
 
         second = root / "bundle2.zip"
         bundle.create_bundle(base, final, second)
@@ -81,8 +111,7 @@ def main() -> int:
         )
 
         target = root / "target"
-        for path in base.rglob("*.java"):
-            write(target / path.relative_to(base), path.read_text(encoding="utf-8"))
+        copy_tree(base, target)
         applied = bundle.apply_bundle(archive, target)
         check("apply: reports two writes", applied["written"] == 2, json.dumps(applied))
         check("apply: reports one removal", applied["removed"] == 1, json.dumps(applied))
@@ -94,31 +123,51 @@ def main() -> int:
         except bundle.BundleError as error:
             check("apply: rejects a wrong pinned digest", "not the pinned" in str(error))
 
-        corrupt = root / "corrupt.zip"
-        with zipfile.ZipFile(archive) as source, zipfile.ZipFile(
-            corrupt, "w", compression=zipfile.ZIP_DEFLATED
-        ) as destination:
-            for name in source.namelist():
-                destination.writestr(name, source.read(name))
-        with zipfile.ZipFile(corrupt) as zipped:
-            manifest = json.loads(zipped.read("manifest.json"))
+        manifest = manifest_of(archive)
         manifest["entries"][0]["sha256"] = "1" * 64
-        with zipfile.ZipFile(corrupt, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
-            zipped.writestr("manifest.json", json.dumps(manifest) + "\n")
-            with zipfile.ZipFile(archive) as source:
-                for name in source.namelist():
-                    if name != "manifest.json":
-                        zipped.writestr(name, source.read(name))
+        rewrite_zip(archive, manifest)
         untouched = root / "untouched"
-        for path in base.rglob("*.java"):
-            write(untouched / path.relative_to(base), path.read_text(encoding="utf-8"))
+        copy_tree(base, untouched)
         before = read_tree(untouched)
         try:
-            bundle.apply_bundle(corrupt, untouched)
-            check("apply: rejects a digest mismatch", False)
+            bundle.apply_bundle(archive, untouched)
+            check("apply: rejects a payload digest mismatch", False)
         except bundle.BundleError as error:
-            check("apply: rejects a digest mismatch", "size/SHA-256" in str(error))
+            check("apply: rejects a payload digest mismatch", "does not match" in str(error))
         check("apply: a rejected bundle writes nothing", read_tree(untouched) == before)
+
+        # Re-create a good bundle for the base-drift and symlink checks.
+        bundle.create_bundle(base, final, archive)
+        drifted = root / "drifted"
+        copy_tree(base, drifted)
+        write(drifted / "net" / "Example.java", "class Example { int drifted; }\n")
+        before = read_tree(drifted)
+        try:
+            bundle.apply_bundle(archive, drifted)
+            check("apply: refuses a drifted base tree", False)
+        except bundle.BundleError as error:
+            check("apply: refuses a drifted base tree", "not the replay" in str(error))
+        check("apply: a drifted base is left alone", read_tree(drifted) == before)
+
+        missing = root / "missing"
+        copy_tree(base, missing)
+        (missing / "net" / "Gone.java").unlink()
+        try:
+            bundle.apply_bundle(archive, missing)
+            check("apply: refuses a missing base file", False)
+        except bundle.BundleError as error:
+            check("apply: refuses a missing base file", "is missing" in str(error))
+
+        linked = root / "linked"
+        copy_tree(base, linked)
+        link = linked / "net" / "Example.java"
+        link.unlink()
+        link.symlink_to(root / "elsewhere.java")
+        try:
+            bundle.apply_bundle(archive, linked)
+            check("apply: refuses a symlinked destination", False)
+        except bundle.BundleError as error:
+            check("apply: refuses a symlinked destination", "symlink" in str(error))
 
         traversal = root / "traversal.zip"
         with zipfile.ZipFile(traversal, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
@@ -129,7 +178,15 @@ def main() -> int:
                         "format": bundle.FORMAT,
                         "base": {"files": 1},
                         "final": {"files": 1},
-                        "entries": [{"path": "../Escape.java", "size": 1, "sha256": "0" * 64}],
+                        "entries": [
+                            {
+                                "path": "../Escape.java",
+                                "size": 1,
+                                "sha256": "0" * 64,
+                                "base_size": None,
+                                "base_sha256": None,
+                            }
+                        ],
                         "deleted": [],
                     }
                 ),

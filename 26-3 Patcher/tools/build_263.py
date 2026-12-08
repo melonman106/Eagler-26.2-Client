@@ -517,10 +517,28 @@ def apply_port_bundle(bundle: Path, expected_sha256: str | None, workspace: Path
     stage("apply-port-bundle")
     archive = bundle.expanduser().resolve()
     tree = workspace / "game" / "src" / "main" / "java"
+    marker = work / ".port-bundle.json"
+    work.mkdir(parents=True, exist_ok=True)
+    if not archive.is_file():
+        raise BuildError(f"the port bundle does not exist: {archive}")
+    digest = port_bundle_263.sha256_file(archive)
+    if expected_sha256 is not None and digest != expected_sha256.lower():
+        raise BuildError(f"{archive} has SHA-256 {digest}, not the pinned {expected_sha256.lower()}")
+    if marker.is_file():
+        previous = json.loads(marker.read_text(encoding="utf-8"))
+        if previous.get("sha256") != digest:
+            raise BuildError(
+                f"this --work already holds port bundle {previous.get('sha256')}; "
+                "use a fresh --work for a different bundle"
+            )
+        log(f"reusing the applied 26.3 port bundle (SHA-256 {digest})")
+        previous["reused"] = True
+        return previous
     try:
         result = port_bundle_263.apply_bundle(archive, tree, expected_sha256)
     except port_bundle_263.BundleError as error:
         raise BuildError(str(error)) from error
+    marker.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     log(
         f"applied the 26.3 port bundle ({result['written']} files, {result['removed']} removed, "
         f"SHA-256 {result['sha256']})"
@@ -1088,13 +1106,20 @@ def build_263(args, report, started, work, patcher_root, output, sounds) -> int:
         applied = apply_port_bundle(args.port_bundle, args.port_bundle_sha256, workspace, work)
         report["port_bundle"] = applied
     compile_result = compile_game(workspace, java25_home, work)
-    compile_result, repairs = repair_until_stable(
-        args.repair_merge,
-        compile_result,
-        work,
-        workspace,
-        lambda: compile_game(workspace, java25_home, work),
-    )
+    if args.port_bundle:
+        # The bundle is the authoritative port; a member merge must not
+        # overwrite its files, and the bundle's base hashes require the tree to
+        # stay the replay it was made from.
+        report["merge_repair"] = "off (the port bundle is authoritative)"
+        repairs = []
+    else:
+        compile_result, repairs = repair_until_stable(
+            args.repair_merge,
+            compile_result,
+            work,
+            workspace,
+            lambda: compile_game(workspace, java25_home, work),
+        )
     report["merge_repairs"] = repairs
     report["compile"] = compile_result
     report["elapsed_seconds"] = round(time.time() - started, 1)

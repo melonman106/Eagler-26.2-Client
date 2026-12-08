@@ -114,13 +114,21 @@ python3 "26-3 Patcher/tools/build_263.py" --work /tmp/eagler-263 \
   --port-bundle-sha256 <sha256 from create>
 ```
 
-A bundle records every added or modified Java file with its size and SHA-256,
-plus the deleted paths. `apply` verifies the archive identity and all entries
-before writing anything, so a truncated or edited bundle leaves the staged tree
-alone, and it refuses absolute paths, `..` traversal and non-Java entries. The
-driver records the applied bundle's SHA-256 and counts in `build-report.json`.
-Without `--port-bundle` the build behaves exactly as before: the replay is
-measured, and an unfinished port ends with exit 3.
+The bundle is made from the raw replay tree, not from a repaired one: it
+records every added or modified Java file with its size, SHA-256 and the base
+file's size and SHA-256, plus the deleted paths. `apply` verifies the archive
+identity, every payload and the **base tree** before writing anything, so a
+bundle made from replay A refuses replay B and cannot half-overwrite a drifted
+merge. Writes are per-file atomic, and symlinked destinations are refused.
+With `--port-bundle`, the member-merge repair is off: the bundle is
+authoritative, so a later repair cannot overwrite ported code. The driver
+records the applied bundle's SHA-256 and counts in `build-report.json`, and
+refuses to reuse a `--work` for a different bundle.
+
+Workflow 09 accepts the same input: set `port_bundle_url` and
+`port_bundle_sha256` on a manual run to download and verify an external bundle
+before the build. Without it the workflow behaves as before and still ends red
+while the replay is the only source.
 
 ## Building the 26.3 client in GitHub Actions
 

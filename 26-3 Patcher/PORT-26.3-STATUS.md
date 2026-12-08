@@ -151,9 +151,10 @@ the replay), and it was packaged as an **external** port bundle, because a
 source patch set cannot be stored in this repository (see *What is not
 included*):
 
-- `tools/port_bundle_263.py create` from the replay tree to the ported tree:
-  **782 added/modified files**, 0 deletions, archive SHA-256
-  `bdd59ed3b70f1691b6ea3a6762b80a2528b74201afc818406007179c0445d3bf`.
+- `tools/port_bundle_263.py create` from the **raw replay tree** (not a repaired
+  one) to the ported tree: **783 added/modified files**, 0 deletions, archive
+  SHA-256
+  `693c9ee16fe8744bf4ef882a8aeed1ec6ccc57a2fbd1460ac225adc838e9009d`.
 - A **fresh** pipeline run (new pinned 26.2 clone, new official-26.3
   decompile, new replay, `--port-bundle` with the pinned SHA-256, Temurin 25,
   `--skip-html`) ended `"status": "compiled"`, `raw_errors: 0`,
