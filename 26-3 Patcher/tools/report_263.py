@@ -23,10 +23,19 @@ def annotation(report: dict | None) -> str:
         worst = list((compile_result.get("errors_by_file") or {}).items())[:3]
         worst_text = ", ".join(f"{Path(path).name} ({count})" for path, count in worst)
         detail = f"; worst: {worst_text}" if worst_text else ""
+        repairs = report.get("merge_repairs") or []
+        repaired = ""
+        if repairs:
+            remaining = len(compile_result.get("syntax_files") or [])
+            repaired = (
+                f" {len(repairs)} file(s) the line merge left unparseable were re-merged at "
+                "member granularity"
+                + (f"; {remaining} still do not parse." if remaining else ".")
+            )
         return (
             "::error title=26.3 port does not compile (expected while unfinished)::"
             f"{compile_result.get('unique_errors', 0)} distinct of "
-            f"{compile_result.get('raw_errors', 0)} reported compile errors{detail}. "
+            f"{compile_result.get('raw_errors', 0)} reported compile errors{detail}.{repaired} "
             "The 26.2 -> 26.3 port is unfinished, so no HTML was produced; the step "
             "log lists one error per file and the build report artifact has the full list."
         )

@@ -57,7 +57,8 @@ release/JAR input remains the preferred `1d7de4b8…` value.
 ## 3. 26.2 → 26.3 source port — ATTEMPTED, NOT COMPILING
 
 `tools/port_263.py` replayed the 26.2 Eaglercraft patch set onto the 26.3 source
-as a three-way merge. The 26.3 renderer moved from `com.mojang.blaze3d.opengl` /
+as a three-way merge; `tools/java_merge.py` provides the member-level merge used
+for the repair. The 26.3 renderer moved from `com.mojang.blaze3d.opengl` /
 `vulkan` to `com.mojang.renderpearl.*`; `--map-by-basename` follows that move
 and rewrites the old qualified names.
 
@@ -73,22 +74,45 @@ and rewrites the old qualified names.
 
 A Gradle compile was attempted with the 26.2 platform skeleton, 26.3 library
 versions (authlib 10.0.77, brigadier 1.3.11, jtracy 1.14.38, Netty 4.2.16,
-JOML 1.10.9) and Temurin 25. After repairing the structural damage left by the
-93 conflict resolutions, the build went from 652 diagnostics to **312 raw /
-151 unique semantic errors**. The biggest groups:
+JOML 1.10.9) and Temurin 25.
 
-1. **Pack resources refactor.** 26.3 changed `PackResources` /
-   `VanillaPackResources`; Eaglercraft's `EaglerEPKPackResources` and
-   `EaglerModPackResources` use the old constructor and `ResourceOutput`
-   location.
-2. **Codec generics.** `Codec` / `RecordCodecBuilder` signatures changed in
-   `SignText`, `NormalNoise`, `VeryBiasedToBottomInt`, `LevelChunk`, `Entity`,
-   loot and feature codecs.
-3. **Removed/renamed game APIs** targeted by 26.2 patches: `IntegratedServer`,
-   `WeatherEffectRenderer` vertex builder, `EquipmentClientInfo`,
-   `FossilFeature`.
-4. **Authlib 10 package move** (`com.mojang.authlib.yggdrasil`), 2 errors.
-5. **Decompiler/renderpearl static-context artifacts**, 4 errors.
+The line merge left six files unparseable (41 parse diagnostics: orphaned
+`else`/`case`, missing and extra braces). The build driver re-merges a file only
+when javac cannot parse it, at Java member granularity, and compiles again. All
+six were repaired that way and the compile then reported **314 distinct of 340
+diagnostics with no parse failures**: every remaining error is semantic. The
+repair left 20 members those six files changed in common with 26.3 to the 26.3
+side and dropped 43 members 26.3 removed; both lists are in the build report.
+
+| Remaining diagnostic | Count |
+| --- | --- |
+| `cannot find symbol` | 220 |
+| `incompatible types: invalid method reference` | 11 |
+| `method does not override or implement a method from a supertype` | 10 |
+| `MouseHandler.onMove` no longer applicable | 4 |
+| `pipelineLayout` in a static context | 4 |
+| `com.mojang.authlib.yggdrasil` package missing | 3 |
+
+**The 26.3 decompilation does not compile on its own either.** The same Gradle
+build over the untouched 7,301-file decompile reports 563 distinct of 1,202
+diagnostics (427 distinct messages in 301 files), nearly all Vineflower generics
+recovery: `ImmutableMap<Object,Object> cannot be converted to
+Map<String,String>`, `cannot infer type-variable(s)`, `non-static type variable`.
+That is a second, independent blocker: a compiling 26.3 tree needs those
+artifacts fixed, or a decompiler configuration that recovers the signatures,
+before the port's own errors are the only thing left.
+
+The biggest semantic groups in the merged tree:
+
+1. **Missing symbols (220).** 26.2 hooks calling methods and fields 26.3 renamed
+   or removed, plus Eaglercraft's pack and mod layers.
+2. **Pack resources refactor.** `PackResources` / `VanillaPackResources`
+   changed; `EaglerEPKPackResources` and `EaglerModPackResources` use the old
+   constructor and `ResourceOutput` location.
+3. **Overrides and method references** that no longer match 26.3 signatures
+   (`MouseHandler.onMove`, `DebugScreenOverlay.extractLines`,
+   `SectionRenderDispatcher` visibility).
+4. **Authlib 10 package move** (`com.mojang.authlib.yggdrasil`), 3 errors.
 
 This confirms the merge is a useful starting point but not a working 26.3 build.
 Of the 151 unmapped files, 76 are 26.3 worldgen/levelgen refactors, 14 are loot,

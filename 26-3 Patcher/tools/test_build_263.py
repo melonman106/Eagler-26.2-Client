@@ -260,6 +260,41 @@ def test_report_annotation() -> None:
     check("annotation keeps the fourth file out", "LevelRenderer.java" not in port, port)
     check("annotation is a single annotation", port.startswith("::error ") and port.count("::") == 2, port)
 
+    with_repairs = report.annotation(
+        {
+            "status": "port-not-compiling",
+            "compile": {
+                "unique_errors": 314,
+                "raw_errors": 340,
+                "errors_by_file": {"net/minecraft/network/Connection.java": 41},
+                "syntax_files": [],
+            },
+            "merge_repairs": [{"file": "net/minecraft/client/Minecraft.java", "mode": "member-merge"}],
+        }
+    )
+    check(
+        "annotation says the merge damage was repaired",
+        "1 file(s) the line merge left unparseable were re-merged" in with_repairs,
+        with_repairs,
+    )
+    check(
+        "annotation does not claim a repair that did not happen",
+        "re-merged" not in report.annotation(
+            {"status": "port-not-compiling", "compile": {"unique_errors": 2, "raw_errors": 2}}
+        ),
+    )
+    check(
+        "annotation reports files that still do not parse",
+        "1 still do not parse"
+        in report.annotation(
+            {
+                "status": "port-not-compiling",
+                "compile": {"unique_errors": 2, "raw_errors": 2, "syntax_files": ["x/A.java"]},
+                "merge_repairs": [{"file": "x/A.java", "mode": "26.3-source"}],
+            }
+        ),
+    )
+
     pipeline = report.annotation({"status": "pipeline-failed", "stage": "decompile-26.3", "error": "the JAR is missing"})
     check("pipeline annotation names the stage", "pipeline failed at decompile-26.3" in pipeline, pipeline)
     check("pipeline annotation quotes the error", "the JAR is missing" in pipeline, pipeline)
@@ -313,6 +348,92 @@ def test_error_count(build) -> None:
     check("error count falls back without a footer", build.reported_error_count("no footer", 7) == 7)
 
 
+def test_syntax_damage_detection(build) -> None:
+    errors = [
+        ("net/minecraft/client/MouseHandler.java", 468, "';' expected"),
+        ("net/minecraft/client/Minecraft.java", 2414, "'else' without 'if'"),
+        ("net/minecraft/client/Options.java", 1860, "cannot find symbol"),
+        ("net/minecraft/client/Options.java", 1900, "incompatible types: int cannot be converted to long"),
+    ]
+    damaged = build.syntax_damaged_files(errors)
+    check(
+        "parse failures name their files",
+        damaged == ["net/minecraft/client/Minecraft.java", "net/minecraft/client/MouseHandler.java"],
+        str(damaged),
+    )
+    check(
+        "type errors are not counted as parse damage",
+        "net/minecraft/client/Options.java" not in damaged,
+        str(damaged),
+    )
+
+
+def test_merge_repair(build) -> None:
+    work = pathlib.Path(tempfile.mkdtemp(prefix="repair-"))
+    try:
+        workspace = work / "workspace"
+        target_dir = work / "263-source" / "source" / "p"
+        base_dir = work / "vanilla-262-java" / "p"
+        patched_dir = work / "patched-262-java" / "p"
+        merged_dir = work / "merged-java" / "p"
+        staged_dir = workspace / "game" / "src" / "main" / "java" / "p"
+        for directory in (target_dir, base_dir, patched_dir, merged_dir, staged_dir):
+            directory.mkdir(parents=True, exist_ok=True)
+        target = "package p;\n\nclass A {\n   void tick() {\n      count++;\n   }\n}\n"
+        base = (
+            "package p;\n\nclass A {\n   void tick() {\n      count++;\n   }\n\n"
+            "   void gone() {\n   }\n}\n"
+        )
+        patched = (
+            "package p;\n\nclass A {\n   void tick() {\n      count++;\n   }\n\n"
+            "   void gone() {\n   }\n\n   void plus() {\n      eagler();\n   }\n}\n"
+        )
+        (target_dir / "A.java").write_text(target, encoding="utf-8")
+        (base_dir / "A.java").write_text(base, encoding="utf-8")
+        (patched_dir / "A.java").write_text(patched, encoding="utf-8")
+        broken = "package p;\n\nclass A {\n   void tick() {\n      count++;\n   }\n}\n   }\n"
+        (merged_dir / "A.java").write_text(broken, encoding="utf-8")
+        (staged_dir / "A.java").write_text(broken, encoding="utf-8")
+        # A file with no 26.2 counterpart must fall back to the 26.3 source.
+        (target_dir / "B.java").write_text("package p;\n\nclass B {\n}\n", encoding="utf-8")
+
+        outcome = build.repair_merge_damage(["p/A.java", "p/B.java"], work, workspace)
+        by_file = {item["file"]: item for item in outcome}
+        check("a parse failure is re-merged by member", by_file["p/A.java"]["mode"] == "member-merge", str(by_file))
+        a_text = (staged_dir / "A.java").read_text(encoding="utf-8")
+        check("the repaired file parses", build.java_merge.check_balance(a_text)[0], a_text)
+        check("the Eaglercraft addition survives the repair", "void plus()" in a_text, a_text)
+        check("the member 26.3 removed stays removed", "void gone()" not in a_text, a_text)
+        check("the repair is recorded in the report", by_file["p/A.java"]["dropped_total"] == 1, str(by_file))
+        check(
+            "the merged tree gets the same repair as the staged tree",
+            (merged_dir / "A.java").read_text(encoding="utf-8") == a_text,
+        )
+        check("a file without a 26.2 counterpart uses the 26.3 source", by_file["p/B.java"]["mode"] == "26.3-source", str(by_file))
+
+        report = {
+            "status": "port-not-compiling",
+            "merge_repairs": outcome,
+            "compile": {
+                "status": "failed",
+                "unique_errors": 3,
+                "raw_errors": 3,
+                "errors_by_message": {"cannot find symbol": 3},
+                "errors_by_file": {"p/A.java": 3},
+                "syntax_errors_first": False,
+                "sample_errors": ["p/A.java:1: cannot find symbol"],
+            },
+        }
+        build.write_report(work, report)
+        markdown = (work / "build-report.md").read_text(encoding="utf-8")
+        check("the report names the repair", "### Merge repair" in markdown, markdown)
+        check("the report names the repaired file", "`p/A.java`: member-merge" in markdown, markdown)
+        saved = json.loads((work / "build-report.json").read_text(encoding="utf-8"))
+        check("the report JSON keeps the repair list", saved.get("merge_repairs") == outcome)
+    finally:
+        shutil.rmtree(work)
+
+
 def main() -> int:
     build = load_driver()
     test_packager_patch(build)
@@ -322,6 +443,8 @@ def main() -> int:
     test_report_annotation()
     test_compile_failure_classes(build)
     test_error_count(build)
+    test_syntax_damage_detection(build)
+    test_merge_repair(build)
     if FAILURES:
         print(f"\n{len(FAILURES)} check(s) failed")
         return 1

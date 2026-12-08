@@ -50,6 +50,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import java_merge
+
 CLIENT_URL = "https://piston-data.mojang.com/v1/objects/e877b6a07acd633fb3bb475002175cec036e7b87/client.jar"
 CLIENT_SHA1 = "e877b6a07acd633fb3bb475002175cec036e7b87"
 CLIENT_SHA256 = "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d"
@@ -82,6 +86,8 @@ LWJGL_TARGET_VERSION = "3.4.3"
 LWJGL_RE = re.compile(r"(org\.lwjgl:[A-Za-z0-9._-]+):3\.4\.1\b")
 
 COMPILE_ERROR_RE = re.compile(r"^(?P<file>.*?\.java):(?P<line>\d+): error: (?P<message>.*)$")
+#: javac parse failures. The pinned 26.3 decompilation has none of these, so a
+#: file that reports one was damaged by the line merge and is repaired below.
 SYNTAX_ERRORS = frozenset(
     {
         "';' expected",
@@ -94,8 +100,16 @@ SYNTAX_ERRORS = frozenset(
         "illegal start of expression",
         "illegal start of type",
         "orphaned case",
+        "'}' expected",
+        "'{' expected",
+        "')' expected",
+        "not a statement",
+        "reached end of file while parsing",
+        "statements not expected outside of methods and initializers",
+        "invalid method declaration; return type required",
     }
 )
+MAX_MERGE_REPAIRS = 2
 COMPILE_CAP_MIB = {
     "EAGLER_LINK_CAP_MIB": "13312",
     "EAGLER_LINK_HEAP_MIB": "11264",
@@ -370,6 +384,11 @@ def export_26_2_bundle(patcher_root: Path, workspace: Path, work: Path) -> Path:
 
 def port_to_263(patcher_root: Path, workspace: Path, decompiled: Path, work: Path, resolve: str) -> tuple[Path, dict]:
     stage("port-26.3")
+    # Keep the replayed 26.2 tree: the build workspace gets the merged tree in
+    # its place, and the merge repair below needs the original to merge from.
+    snapshot = work / "patched-262-java"
+    if not snapshot.is_dir() and not (work / ".staged").is_file():
+        shutil.copytree(workspace / "game" / "src" / "main" / "java", snapshot)
     merged = work / "merged-java"
     report_path = work / "port-report.json"
     if merged.is_dir() and report_path.is_file():
@@ -521,6 +540,7 @@ def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
         errors.append((relative, int(match.group("line")), match.group("message")))
     unique = sorted(set(errors))
     raw_errors = reported_error_count(text, len(errors))
+    syntax_files = syntax_damaged_files(unique)
     messages: dict[str, int] = {}
     files: dict[str, int] = {}
     for relative, _, message in unique:
@@ -536,6 +556,7 @@ def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
         "errors_by_message": dict(sorted(messages.items(), key=lambda item: (-item[1], item[0]))),
         "errors_by_file": dict(sorted(files.items(), key=lambda item: (-item[1], item[0]))),
         "sample_errors": sample_errors_one_per_file(unique),
+        "syntax_files": syntax_files,
         "log_tail": [line for line in text.splitlines() if line.strip()][-12:],
         "log": str(log_path),
     }
@@ -602,6 +623,74 @@ def format_compile_digest(result: dict, limit: int = 8) -> list[str]:
     if result.get("log"):
         lines.append(f"  full log: {result['log']}")
     return lines
+
+
+def syntax_damaged_files(errors: list[tuple[str, int, str]]) -> list[str]:
+    """Files whose diagnostics are parse failures, not type errors."""
+    return sorted(
+        {
+            relative
+            for relative, _, message in errors
+            if any(token in message for token in SYNTAX_ERRORS)
+        }
+    )
+
+
+def repair_merge_damage(files: list[str], work: Path, workspace: Path) -> list[dict]:
+    """Re-merge, at Java member granularity, the files javac cannot parse.
+
+    The line merge splices both sides' edits together inside one method, which
+    is how a body ends up with an orphaned `else` or a second `}`. The member
+    merge keeps whole members, so its result parses. It is only used for files
+    that actually failed to parse, so code the line merge got right is left
+    exactly as it was. When even the member merge cannot produce a balanced
+    file, the 26.3 source is used, which always parses.
+    """
+    stage("repair-merge-damage")
+    target_root = work / "263-source" / "source"
+    base_root = work / "vanilla-262-java"
+    patched_root = work / "patched-262-java"
+    merged_root = work / "merged-java"
+    staged_root = workspace / "game" / "src" / "main" / "java"
+    repaired: list[dict] = []
+    for relative in files:
+        target = target_root / relative
+        if not target.is_file():
+            continue
+        target_text = target.read_text(encoding="utf-8", errors="surrogateescape")
+        outcome: dict = {"file": relative, "mode": "26.3-source"}
+        source = target_text
+        base = base_root / relative
+        patched = patched_root / relative
+        if base.is_file() and patched.is_file():
+            try:
+                merged_text, info = java_merge.reconcile(
+                    target_text,
+                    base.read_text(encoding="utf-8", errors="surrogateescape"),
+                    patched.read_text(encoding="utf-8", errors="surrogateescape"),
+                )
+            except Exception as error:  # a splitter miss must not stop the build
+                outcome["reason"] = f"{type(error).__name__}: {error}"
+            else:
+                ok, reason = java_merge.check_balance(merged_text)
+                if ok:
+                    outcome = {
+                        "file": relative,
+                        "mode": "member-merge",
+                        "conceded_total": len(info.conceded),
+                        "conceded": info.conceded[:10],
+                        "dropped_total": len(info.dropped),
+                    }
+                    source = merged_text
+                else:
+                    outcome["reason"] = reason
+        else:
+            outcome["reason"] = "no 26.2 counterpart to merge from"
+        for destination in (merged_root / relative, staged_root / relative):
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(source, encoding="utf-8", errors="surrogateescape", newline="")
+        repaired.append(outcome)
+    return repaired
 
 
 def patch_single_html_packager(workspace: Path) -> None:
@@ -696,15 +785,40 @@ def write_report(work: Path, report: dict) -> None:
                 lines.append(f"| `{relative}` | {count} |")
         if compile_result["syntax_errors_first"]:
             files = len(compile_result["errors_by_file"])
-            lines.extend(
-                [
-                    "",
-                    f"javac stops before type attribution while syntax errors remain, so this "
-                    f"count is a floor: {files} file(s) above still carry structural damage "
-                    "from resolving the merge conflicts, and only then can the remaining "
-                    "semantic errors be measured.",
-                ]
+            note = (
+                f"javac stops before type attribution while syntax errors remain, so this "
+                f"count is a floor: {files} file(s) above still carry structural damage, and "
+                "only then can the remaining semantic errors be measured."
             )
+            if report.get("merge_repairs"):
+                note += (
+                    " The merge-damaged files were already re-merged before this compile, so "
+                    "what remains is either a second splice in the same file or a defect the "
+                    "member merge could not place."
+                )
+            lines.extend(["", note])
+    repairs = report.get("merge_repairs") or []
+    if repairs:
+        lines.extend(
+            [
+                "",
+                "### Merge repair",
+                "",
+                f"The line merge left {len(repairs)} file(s) that javac could not parse. Each was "
+                "re-merged at Java member granularity, which keeps whole members instead of "
+                "splicing lines:",
+                "",
+            ]
+        )
+        for item in repairs[:12]:
+            detail = item["mode"]
+            if item.get("conceded_total"):
+                detail += f", {item['conceded_total']} member(s) left to 26.3"
+            if item.get("reason"):
+                detail += f", {item['reason']}"
+            lines.append(f"- `{item['file']}`: {detail}")
+        if len(repairs) > 12:
+            lines.append(f"- and {len(repairs) - 12} more in `build-report.json`")
     if report.get("html"):
         lines.extend(["", f"- HTML: `{report['html']['path']}` ({report['html']['bytes']:,} bytes)"])
     if status == "pipeline-failed":
@@ -754,6 +868,9 @@ def main() -> int:
     parser.add_argument("--output", type=Path, help="standalone HTML path (default: <work>/eaglercraft-26.3.html)")
     parser.add_argument("--sounds", type=Path, help="sounds.epk to embed (default: VBV/sounds.epk)")
     parser.add_argument("--skip-html", action="store_true", help="stop after the Java compile")
+    parser.add_argument("--no-merge-repair", dest="repair_merge", action="store_false",
+                        help="do not re-merge files the line merge left unparseable (they stay "
+                             "in the compile diagnostics instead)")
     args = parser.parse_args()
 
     started = time.time()
@@ -826,6 +943,25 @@ def build_263(args, report, started, work, patcher_root, output, sounds) -> int:
     }
     stage_project(workspace, merged, work)
     compile_result = compile_game(workspace, java25_home, work)
+    # A parse error can only come from the line merge: the pinned 26.3
+    # decompilation has none. Repair those files with the Java-aware merge and
+    # compile again, so a stale splice cannot masquerade as a port failure.
+    repairs: list[dict] = []
+    attempted: set[str] = set()
+    for _ in range(MAX_MERGE_REPAIRS if args.repair_merge else 0):
+        damaged = [
+            name for name in compile_result.get("syntax_files", []) if name not in attempted
+        ]
+        if not damaged:
+            break
+        attempted.update(damaged)
+        repaired = repair_merge_damage(damaged, work, workspace)
+        if not repaired:
+            break
+        repairs.extend(repaired)
+        log(f"re-merged {len(repaired)} file(s) the line merge left unparseable; compiling again")
+        compile_result = compile_game(workspace, java25_home, work)
+    report["merge_repairs"] = repairs
     report["compile"] = compile_result
     report["elapsed_seconds"] = round(time.time() - started, 1)
 

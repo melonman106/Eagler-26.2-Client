@@ -79,6 +79,16 @@ files it deleted are removed. `--map-by-basename` follows Mojang's 26.3 move of
 `com.mojang.blaze3d.opengl/vulkan/...` into `com.mojang.renderpearl...` and
 rewrites the moved qualified names.
 
+Line merging is the wrong granularity for Java: when both sides edit the same
+method, `git merge-file` splices their edits into one body and can leave an
+orphaned `else`, a second `}` or duplicated statements. `tools/java_merge.py`
+merges whole members instead (fields, methods, nested types, initialisers) and
+reports the members both sides changed. `port_263.py --reconcile members` uses
+it for every modified file; the build driver uses it only where the line merge
+produced text javac cannot parse, so code the line merge got right is left
+alone. Nothing in either tool stores Minecraft source; they only move around the
+trees they are pointed at.
+
 This is a porting aid, not a supported build. See `PORT-26.3-STATUS.md` for the
 measured merge and compile results.
 
@@ -103,6 +113,12 @@ compiles), 3 when the merged source does not compile yet, and 4 when an input,
 download or tool step fails. A Gradle run that fails without any javac
 diagnostic is treated as a tool failure (4), not as the unfinished-port state.
 
+The pinned 26.3 decompilation has no parse errors, so a file javac rejects as
+unparseable was damaged by the line merge. The driver re-merges exactly those
+files with `java_merge.py` and compiles again (up to two passes), then records
+each repair in the report; `--no-merge-repair` turns that off and the workflow
+exposes it as the `repair_merge` input.
+
 On exit 3 it prints the worst files and one error per file to the log before
 leaving, so a red Actions run explains itself without the artifact; the build
 report keeps the full list. `tools/report_263.py` turns that report into the
@@ -110,8 +126,9 @@ single workflow annotation (worst files for 3, failing stage for 4); it is a
 separate script so the wording is testable without a runner.
 
 `test_build_263.py` checks the driver's packager patch, report text, error
-counting, error sampling and the workflow annotation without any Minecraft
-inputs.
+counting, error sampling, parse-damage detection, the merge repair and the
+workflow annotation without any Minecraft inputs; `test_java_merge.py` checks
+the member merge itself against synthetic sources.
 
 Both the compile and the packaging run use Java 25 bytecode. The Wasm linker in
 the pinned 26.2 workspace documents support only through Java 24, so a first

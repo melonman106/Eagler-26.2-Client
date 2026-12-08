@@ -28,7 +28,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import java_merge
+
 MARKERS = ("<<<<<<<", "|||||||", "=======", ">>>>>>>")
+CONCEDED_SAMPLE_LIMIT = 400
 
 
 def java_files(root: Path) -> dict[str, Path]:
@@ -90,6 +95,44 @@ def merge_file(target: Path, base: Path, patched: Path, destination: Path,
     return completed.returncode
 
 
+def read_text(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="surrogateescape")
+
+
+def reconcile_members(target: Path, base: Path, patched: Path, destination: Path,
+                      prefer: str = "target", removed: str = "drop") -> dict:
+    """Merge one file at Java member granularity and write the result.
+
+    The line merge stays the reference: it is used for every file the patched
+    side did not touch, and whenever this merge cannot produce a structurally
+    sound file, so a splitter miss can never make the port worse.
+    """
+    target_text = read_text(target)
+    base_text = read_text(base)
+    patched_text = read_text(patched)
+    if patched_text == base_text:
+        return {"status": "unchanged"}
+    try:
+        merged, info = java_merge.reconcile(target_text, base_text, patched_text,
+                                           prefer=prefer, removed=removed)
+    except Exception as error:  # a splitter miss must never break the replay
+        return {"status": "failed", "reason": f"{type(error).__name__}: {error}"}
+    ok, reason = java_merge.check_balance(merged)
+    if not ok:
+        return {"status": "failed", "reason": f"unbalanced result: {reason}"}
+    if not merged.lstrip().startswith(("package ", "import ", "/**", "/*", "//")):
+        return {"status": "failed", "reason": "result does not start like a Java source file"}
+    destination.write_text(merged, encoding="utf-8", errors="surrogateescape", newline="")
+    return {
+        "status": "merged",
+        "conceded": info.conceded,
+        "dropped": info.dropped,
+        "kept": info.kept_removed,
+        "added": len(info.added),
+        "patched_members": info.patched_members,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base-262", required=True, type=Path, help="decompiled vanilla 26.2 Java tree")
@@ -100,6 +143,16 @@ def main() -> int:
     parser.add_argument("--resolve", choices=("markers", "ours", "theirs"), default="markers",
                         help="keep conflict markers (default), or resolve every conflict to the 26.3 "
                              "side (ours) or the patched 26.2 side (theirs)")
+    parser.add_argument("--reconcile-prefer", choices=("target", "patched"), default="target",
+                        help="member text kept when both sides changed it: 'target' is the 26.3 "
+                             "decompiled body, 'patched' is the hand-written 26.2 Eaglercraft body")
+    parser.add_argument("--reconcile-removed", choices=("drop", "keep"), default="drop",
+                        help="members Eaglercraft kept but 26.3 removed: 'drop' follows 26.3, "
+                             "'keep' preserves calls that still use them")
+    parser.add_argument("--reconcile", choices=("members", "none"), default="none",
+                        help="merge each modified file at Java member granularity instead of "
+                             "line by line; 'none' (default) keeps the plain line merge, which "
+                             "build_263.py repairs only where javac cannot parse the result")
     parser.add_argument("--map-by-basename", action="store_true",
                         help="when a patched 26.2 file has no exact 26.3 path, merge it into the unique "
                              "26.3 class with the same file name and rewrite the old qualified names "
@@ -133,6 +186,13 @@ def main() -> int:
     deleted: list[str] = []
     renamed: list[dict[str, str]] = []
     ambiguous: list[dict[str, object]] = []
+    reconciled: list[str] = []
+    reconcile_failed: list[dict[str, str]] = []
+    conceded: list[str] = []
+    dropped_members: list[str] = []
+    kept_members: list[str] = []
+    added_members = 0
+    replayed_members = 0
 
     target_by_name: dict[str, list[str]] = {}
     if args.map_by_basename:
@@ -170,6 +230,22 @@ def main() -> int:
                 missing_target.append(relative)
                 continue
         code = merge_file(target[target_relative], base[merge_base], patched_file, destination, labels)
+        if args.reconcile == "members":
+            outcome = reconcile_members(
+                target[target_relative], base[merge_base], patched_file, destination,
+                prefer=args.reconcile_prefer, removed=args.reconcile_removed,
+            )
+            if outcome["status"] == "merged":
+                reconciled.append(relative)
+                conceded.extend(outcome["conceded"])
+                dropped_members.extend(outcome["dropped"])
+                kept_members.extend(outcome["kept"])
+                added_members += outcome["added"]
+                replayed_members += outcome["patched_members"]
+            elif outcome["status"] == "failed":
+                reconcile_failed.append({"file": relative, "reason": outcome["reason"]})
+                code = merge_file(target[target_relative], base[merge_base], patched_file,
+                                  destination, labels)
         if code == 0:
             clean.append(relative)
         elif args.resolve == "markers":
@@ -203,6 +279,22 @@ def main() -> int:
         "target_263": str(args.target_263),
         "output": str(args.output),
         "resolve": args.resolve,
+        "reconcile": {
+            "mode": args.reconcile,
+            "prefer": args.reconcile_prefer,
+            "removed": args.reconcile_removed,
+            "files_reconciled": len(reconciled),
+            "failed": reconcile_failed,
+            "members_from_patched": replayed_members,
+            "members_added_by_patched": added_members,
+            "members_conceded_to_263": len(conceded),
+            "members_dropped_with_263": len(dropped_members),
+            "members_kept_after_263_removal": len(kept_members),
+            "conceded": conceded[:CONCEDED_SAMPLE_LIMIT],
+            "conceded_truncated": max(0, len(conceded) - CONCEDED_SAMPLE_LIMIT),
+            "dropped": dropped_members[:CONCEDED_SAMPLE_LIMIT],
+            "kept": kept_members[:CONCEDED_SAMPLE_LIMIT],
+        },
         "counts": {
             "base_files": len(base),
             "patched_files": len(patched),
@@ -227,8 +319,14 @@ def main() -> int:
         "clean": clean,
     }
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(report["counts"], indent=2))
+    print(json.dumps({"counts": report["counts"], "reconcile": {
+        key: value for key, value in report["reconcile"].items()
+        if key not in ("conceded", "dropped", "kept", "failed")
+    }}, indent=2))
     print(f"report: {args.report}")
+    if report["reconcile"]["failed"]:
+        print(f"\\n{len(report['reconcile']['failed'])} file(s) could not be merged at member "
+              "granularity; the plain line merge was kept for those", file=sys.stderr)
     if conflicts:
         print(f"unresolved conflicts: {len(conflicts)} (first: {conflicts[0]})", file=sys.stderr)
     return 0
