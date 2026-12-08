@@ -11,7 +11,9 @@ anything.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import pathlib
 import shutil
@@ -262,6 +264,23 @@ def test_report_annotation() -> None:
     check("pipeline annotation names the stage", "pipeline failed at decompile-26.3" in pipeline, pipeline)
     check("pipeline annotation quotes the error", "the JAR is missing" in pipeline, pipeline)
     check("missing report is a pipeline failure", "did not write a report" in report.annotation(None))
+
+    work = pathlib.Path(tempfile.mkdtemp(prefix="badreport-"))
+    try:
+        broken = work / "build-report.json"
+        broken.write_text("{oops", encoding="utf-8")
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = report.main(["report_263.py", str(broken)])
+        text = buffer.getvalue()
+        check(
+            "a corrupt report still produces an annotation",
+            text.startswith("::error ") and "could not be read" in text,
+            text,
+        )
+        check("a corrupt report does not fail the reporter", code == 0)
+    finally:
+        shutil.rmtree(work)
 
 
 def test_compile_failure_classes(build) -> None:

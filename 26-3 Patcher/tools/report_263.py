@@ -44,7 +44,12 @@ def main(argv: list[str]) -> int:
     path = Path(argv[1]) if len(argv) > 1 else None
     report = None
     if path is not None and path.is_file() and path.stat().st_size:
-        report = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            report = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError) as error:
+            # A truncated report still has to produce a usable annotation.
+            print(f"::error title=26.3 pipeline failed::the build report could not be read ({error})")
+            return 0
     print(annotation(report))
     return 0
 
