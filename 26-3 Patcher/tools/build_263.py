@@ -11,15 +11,19 @@ The chain, in the order this script runs it:
      as a three-way merge with ``port_263.py``;
   4. seed the merged tree into the public 26.2 build workspace, with the
      dependency versions the 26.3 client declares;
+  4b. when ``--port-bundle`` names an external 26.3 port bundle, apply it to the
+     staged tree before compiling (the bundle is a release input, like the 26.2
+     one, and is never stored in this repository);
   5. compile the result with Java 25;
   6. package it with the Wasm toolchain (``npm run build:single``).
 
-Step 3 is the unfinished part. There is no released 26.3 Eaglercraft source
-patch bundle, so the merge is a re-targeting aid: it is not known to compile.
-The script therefore never writes an HTML file it cannot back with a successful
-Java compile. When the merged source does not compile it records the measured
-diagnostics and exits 3; the same command then builds the HTML once the port
-does compile.
+Step 3 is the unfinished part when no 26.3 port bundle is supplied: the replay
+is a re-targeting aid, not a port, and is not known to compile. A finished port
+is consumed with ``--port-bundle`` (an external, hash-pinned release input; see
+``tools/port_bundle_263.py``), which is applied to the staged tree before the
+compile. The script never writes an HTML file it cannot back with a successful
+Java compile. When the staged source does not compile it records the measured
+diagnostics and exits 3.
 
 Steps 5 and 6 both emit Java 25 bytecode, because 26.3 source can need 25
 preview features. The Wasm linker in the pinned 26.2 workspace documents
@@ -53,6 +57,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import java_merge
+import port_bundle_263
 
 CLIENT_URL = "https://piston-data.mojang.com/v1/objects/e877b6a07acd633fb3bb475002175cec036e7b87/client.jar"
 CLIENT_SHA1 = "e877b6a07acd633fb3bb475002175cec036e7b87"
@@ -499,6 +504,28 @@ def stage_project(workspace: Path, merged: Path, work: Path) -> None:
     pin_26_3_dependencies(workspace, merged)
     marker.write_text(json.dumps({"files": files, "merged": str(merged)}) + "\n", encoding="utf-8")
     log(f"staged {files} merged Java files into {destination}")
+
+
+def apply_port_bundle(bundle: Path, expected_sha256: str | None, workspace: Path,
+                     work: Path) -> dict:
+    """Apply the external 26.3 port bundle to the staged tree.
+
+    This is how a finished 26.3 port is consumed without storing Minecraft
+    source here: the bundle is a release input, pinned by SHA-256, and every
+    file it writes is verified against the manifest before the tree is touched.
+    """
+    stage("apply-port-bundle")
+    archive = bundle.expanduser().resolve()
+    tree = workspace / "game" / "src" / "main" / "java"
+    try:
+        result = port_bundle_263.apply_bundle(archive, tree, expected_sha256)
+    except port_bundle_263.BundleError as error:
+        raise BuildError(str(error)) from error
+    log(
+        f"applied the 26.3 port bundle ({result['written']} files, {result['removed']} removed, "
+        f"SHA-256 {result['sha256']})"
+    )
+    return result
 
 
 def reported_error_count(log_text: str, fallback: int) -> int:
@@ -977,6 +1004,11 @@ def main() -> int:
                              "'theirs' is for comparison only and gives a worse tree)")
     parser.add_argument("--output", type=Path, help="standalone HTML path (default: <work>/eaglercraft-26.3.html)")
     parser.add_argument("--sounds", type=Path, help="sounds.epk to embed (default: VBV/sounds.epk)")
+    parser.add_argument("--port-bundle", type=Path,
+                        help="external 26.3 port bundle (zip) to apply before compiling; "
+                             "the bundle is not stored in this repository")
+    parser.add_argument("--port-bundle-sha256",
+                        help="refuse the port bundle unless it has this SHA-256")
     parser.add_argument("--skip-html", action="store_true", help="stop after the Java compile")
     parser.add_argument("--no-merge-repair", dest="repair_merge", action="store_false",
                         help="do not re-merge files the line merge broke into an unparseable or "
@@ -1052,6 +1084,9 @@ def build_263(args, report, started, work, patcher_root, output, sounds) -> int:
         "report": str(work / "port-report.json"),
     }
     stage_project(workspace, merged, work)
+    if args.port_bundle:
+        applied = apply_port_bundle(args.port_bundle, args.port_bundle_sha256, workspace, work)
+        report["port_bundle"] = applied
     compile_result = compile_game(workspace, java25_home, work)
     compile_result, repairs = repair_until_stable(
         args.repair_merge,

@@ -572,6 +572,46 @@ def test_repair_fallback(build) -> None:
         shutil.rmtree(work)
 
 
+def test_port_bundle_application(build) -> None:
+    root = pathlib.Path(tempfile.mkdtemp(prefix="port-bundle-"))
+    try:
+        work = root / "work"
+        workspace = root / "workspace"
+        tree = workspace / "game" / "src" / "main" / "java"
+        base = root / "base"
+        final = root / "final"
+        for directory, text in (
+            (base / "net" / "Example.java", "class Example {}\n"),
+            (final / "net" / "Example.java", "class Example { int ported; }\n"),
+            (final / "net" / "Ported.java", "class Ported {}\n"),
+        ):
+            directory.parent.mkdir(parents=True, exist_ok=True)
+            directory.write_text(text, encoding="utf-8")
+        tree.mkdir(parents=True)
+        (tree / "net").mkdir()
+        (tree / "net" / "Example.java").write_text("class Example {}\n", encoding="utf-8")
+        archive = root / "port-26.3.zip"
+        created = build.port_bundle_263.create_bundle(base, final, archive)
+        applied = build.apply_port_bundle(archive, created["sha256"], workspace, work)
+        check("driver applies the port bundle", applied["written"] == 2, str(applied))
+        check(
+            "driver leaves the ported file in the tree",
+            (tree / "net" / "Ported.java").read_text(encoding="utf-8") == "class Ported {}\n",
+        )
+        before = (tree / "net" / "Example.java").read_text(encoding="utf-8")
+        try:
+            build.apply_port_bundle(archive, "0" * 64, workspace, work)
+            check("driver refuses a wrong port-bundle digest", False)
+        except build.BuildError as error:
+            check("driver refuses a wrong port-bundle digest", "not the pinned" in str(error))
+        check(
+            "a refused bundle leaves the staged tree alone",
+            (tree / "net" / "Example.java").read_text(encoding="utf-8") == before,
+        )
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def main() -> int:
     build = load_driver()
     test_packager_patch(build)
@@ -586,6 +626,7 @@ def main() -> int:
     test_patched_tree_verification(build)
     test_repair_loop(build)
     test_repair_fallback(build)
+    test_port_bundle_application(build)
     if FAILURES:
         print(f"\n{len(FAILURES)} check(s) failed")
         return 1

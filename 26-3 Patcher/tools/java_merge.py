@@ -453,8 +453,11 @@ def merge_members(target: list[Member], base: list[Member], patched: list[Member
         ancestor = base_by_key.get(member.key)
         if other is None:
             if ancestor is not None:
+                # Eaglercraft deleted this member, but 26.3 still declares and
+                # uses it. Keeping 26.3's copy is what makes the callers it
+                # already has in this file type-check, and the member is 26.3's
+                # own text, so it stays consistent with the rest of the tree.
                 info.dropped.append(f"{prefix}{member.key}")
-                continue
             merged.append(member)
             continue
         if ancestor is not None and other.norm == ancestor.norm:

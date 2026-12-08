@@ -92,6 +92,36 @@ trees they are pointed at.
 This is a porting aid, not a supported build. See `PORT-26.3-STATUS.md` for the
 measured merge and compile results.
 
+## Applying a finished 26.3 port bundle
+
+The port itself is a release input, not repository content: like the accepted
+26.2 bundle it carries Minecraft source text, and `PORT-26.3-STATUS.md` says no
+such tree or patch bundle is stored here. `tools/port_bundle_263.py` packages a
+port result outside the repository and `build_263.py --port-bundle` applies it
+to the staged tree before compiling, pinned by SHA-256.
+
+```sh
+# Package the difference between the replayed tree and a ported tree.
+python3 "26-3 Patcher/tools/port_bundle_263.py" create \
+  --base /tmp/eagler-263/merged-java \
+  --final /path/to/ported/game/src/main/java \
+  --archive /tmp/port-26.3-bundle.zip
+
+# Build with it. The bundle is verified before the tree is touched.
+python3 "26-3 Patcher/tools/build_263.py" --work /tmp/eagler-263 \
+  --java17 /path/to/jdk17 --java25 /path/to/jdk25 \
+  --port-bundle /tmp/port-26.3-bundle.zip \
+  --port-bundle-sha256 <sha256 from create>
+```
+
+A bundle records every added or modified Java file with its size and SHA-256,
+plus the deleted paths. `apply` verifies the archive identity and all entries
+before writing anything, so a truncated or edited bundle leaves the staged tree
+alone, and it refuses absolute paths, `..` traversal and non-Java entries. The
+driver records the applied bundle's SHA-256 and counts in `build-report.json`.
+Without `--port-bundle` the build behaves exactly as before: the replay is
+measured, and an unfinished port ends with exit 3.
+
 ## Building the 26.3 client in GitHub Actions
 
 `.github/workflows/09-compile-eagler-263.yml` (Actions → **09 - Compile 26.3

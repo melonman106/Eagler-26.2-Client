@@ -54,7 +54,7 @@ The published source pins `1d7de4b8…` in `PatchEngine` while its README and th
 public workspace use `a8433093…`. The fork accepts both known u2 identities; the
 release/JAR input remains the preferred `1d7de4b8…` value.
 
-## 3. 26.2 → 26.3 source port — ATTEMPTED, NOT COMPILING
+## 3. 26.2 → 26.3 source port — COMPILES WITH AN EXTERNAL PORT BUNDLE
 
 `tools/port_263.py` replayed the 26.2 Eaglercraft patch set onto the 26.3 source
 as a three-way merge; `tools/java_merge.py` provides the member-level merge used
@@ -143,10 +143,47 @@ unrelated to the client platform. The platform-relevant remainder is 16 renderer
 and 6 client files. The renderer basename map is what recovered the large
 majority of the 26.3 platform patch.
 
+## 4. Port result — PASS with the external bundle
+
+The replay alone does not compile, but a finished port does. A ported tree was
+produced in the lab workspace (hand porting of the 26.3 API changes on top of
+the replay), and it was packaged as an **external** port bundle, because a
+source patch set cannot be stored in this repository (see *What is not
+included*):
+
+- `tools/port_bundle_263.py create` from the replay tree to the ported tree:
+  **782 added/modified files**, 0 deletions, archive SHA-256
+  `bdd59ed3b70f1691b6ea3a6762b80a2528b74201afc818406007179c0445d3bf`.
+- A **fresh** pipeline run (new pinned 26.2 clone, new official-26.3
+  decompile, new replay, `--port-bundle` with the pinned SHA-256, Temurin 25,
+  `--skip-html`) ended `"status": "compiled"`, `raw_errors: 0`,
+  `unique_errors: 0`, exit 0. The driver applied the bundle before compiling
+  (`applied the 26.3 port bundle (782 files, 0 removed, SHA-256 bdd59ed3…)`).
+- A forced full recompile of that staged tree (`gradlew :game:compileJava
+  --rerun-tasks`) also finished `BUILD SUCCESSFUL`, 0 `error:` lines, so the
+  result is not a Gradle build-cache artifact.
+- What the port changes: 26.3 pack-resource API (`PackResources` /
+  `AbstractPackMetadataResources` / `Pack.ResourcesSupplier`), authlib 10
+  services, `MouseHandler.onMove`, `SectionRenderDispatcher` mesh-worker
+  dispatch, ModelManager's single `MaterialBaker`, the decompiler's generic
+  witnesses and the 26.3 renderer's renamed members.
+
+The bundle itself is a release input and is **not** committed; the lab run
+keeps it untracked at `.artifacts/port-26.3-bundle.zip`, and
+`build_263.py --port-bundle <zip> --port-bundle-sha256 <hex>` reproduces the
+compiled tree from a fresh workspace. Packaging was not run: `--skip-html` stopped after the clean
+compile, so no HTML was produced or checked for this revision.
+
+`tools/test_port_bundle_263.py` covers the bundle format (deterministic
+creation, round-trip apply, pinned-digest enforcement, digest-mismatch rollback
+and path-traversal refusal) without Minecraft inputs.
+
 ## What is not included
 
 - No Minecraft `.java`, `.class`, client JAR, source patch bundle, resource
-  overlay or project skeleton is stored in this repository.
+  overlay or project skeleton is stored in this repository. That includes the
+  finished 26.3 port bundle from §4: it stays outside the repository and is
+  passed to `build_263.py --port-bundle`.
 - The Setup JAR's release inputs (`source-patch-bundle.zip`,
   `project-skeleton-v5.zip`, `resource-overlay-normal.zip`) are still required
   for a playable 26.2 build and are not redistributed.
