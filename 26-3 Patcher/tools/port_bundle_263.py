@@ -165,9 +165,15 @@ def read_manifest(bundle: zipfile.ZipFile) -> dict:
 def check_base(tree: Path, entry: dict, label: str) -> None:
     """Refuse to apply to a tree that is not the replay the bundle was made from."""
     expected = entry.get("base_sha256")
-    if expected is None:
-        return
     current = tree / safe_relative(label)
+    if expected is None:
+        # An addition: the replay did not have this file. Refuse to silently
+        # replace a different local file that already sits at the path.
+        if current.exists():
+            raise BundleError(
+                f"the base tree is not the replay this bundle expects: {label} already exists"
+            )
+        return
     if not current.is_file():
         raise BundleError(
             f"the base tree is not the replay this bundle expects: {label} is missing"

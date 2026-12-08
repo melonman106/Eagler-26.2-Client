@@ -159,7 +159,8 @@ included*):
   decompile, new replay, `--port-bundle` with the pinned SHA-256, Temurin 25,
   `--skip-html`) ended `"status": "compiled"`, `raw_errors: 0`,
   `unique_errors: 0`, exit 0. The driver applied the bundle before compiling
-  (`applied the 26.3 port bundle (782 files, 0 removed, SHA-256 bdd59ed3…)`).
+  (783 files, 0 removed, SHA-256 `693c9ee1…`) and kept the member-merge repair
+  off.
 - A forced full recompile of that staged tree (`gradlew :game:compileJava
   --rerun-tasks`) also finished `BUILD SUCCESSFUL`, 0 `error:` lines, so the
   result is not a Gradle build-cache artifact.
@@ -172,8 +173,17 @@ included*):
 The bundle itself is a release input and is **not** committed; the lab run
 keeps it untracked at `.artifacts/port-26.3-bundle.zip`, and
 `build_263.py --port-bundle <zip> --port-bundle-sha256 <hex>` reproduces the
-compiled tree from a fresh workspace. Packaging was not run: `--skip-html` stopped after the clean
-compile, so no HTML was produced or checked for this revision.
+compiled tree from a fresh workspace.
+
+Packaging was attempted once with the bundle. The game tree compiled with 0
+diagnostics, then the standalone step failed in the 26.2 `platform-teavm`
+skeleton: 193 diagnostics, mostly `com.mojang.blaze3d.shaders` / `textures` /
+`systems` and `GpuBufferSlice` symbols that 26.3 moved into
+`com.mojang.renderpearl.*` (exit 4, no HTML). The platform layer needs the same
+renderpearl rename before the client can package; that is port work on the 26.2
+skeleton, separate from the game compile. The driver now passes the Java 25
+`JAVA_HOME` to the packager's Gradle link, because the first attempt failed with
+`JAVA_HOME is not set and no 'java' command could be found in your PATH`.
 
 `tools/test_port_bundle_263.py` covers the bundle format (deterministic
 creation, round-trip apply, pinned-digest enforcement, digest-mismatch rollback

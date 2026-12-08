@@ -170,9 +170,10 @@ single workflow annotation (worst files for 3, failing stage for 4); it is a
 separate script so the wording is testable without a runner.
 
 `test_build_263.py` checks the driver's packager patch, report text, error
-counting, error sampling, parse-damage detection, the merge repair and the
-workflow annotation without any Minecraft inputs; `test_java_merge.py` checks
-the member merge itself against synthetic sources.
+counting, error sampling, parse-damage detection, the merge repair, the
+port-bundle application and the workflow annotation without any Minecraft
+inputs; `test_java_merge.py` checks the member merge itself against synthetic
+sources; `test_port_bundle_263.py` checks the bundle format and its refusals.
 
 Both the compile and the packaging run use Java 25 bytecode. The Wasm linker in
 the pinned 26.2 workspace documents support only through Java 24, so a first

@@ -169,6 +169,15 @@ def main() -> int:
         except bundle.BundleError as error:
             check("apply: refuses a symlinked destination", "symlink" in str(error))
 
+        local = root / "local"
+        copy_tree(base, local)
+        write(local / "net" / "Added.java", "class Local {}\n")
+        try:
+            bundle.apply_bundle(archive, local)
+            check("apply: refuses to replace a file absent from the base", False)
+        except bundle.BundleError as error:
+            check("apply: refuses to replace a file absent from the base", "already exists" in str(error))
+
         traversal = root / "traversal.zip"
         with zipfile.ZipFile(traversal, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
             zipped.writestr(

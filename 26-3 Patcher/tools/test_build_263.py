@@ -622,6 +622,25 @@ def test_port_bundle_application(build) -> None:
         shutil.rmtree(root, ignore_errors=True)
 
 
+def test_port_state_guard(build) -> None:
+    root = pathlib.Path(tempfile.mkdtemp(prefix="port-state-"))
+    try:
+        (root / ".port-bundle.json").write_text('{"sha256": "' + "a" * 64 + '"}\n', encoding="utf-8")
+        try:
+            build.check_port_state(root, None)
+            check("driver refuses a ported --work without the bundle", False)
+        except build.BuildError as error:
+            check("driver refuses a ported --work without the bundle", "ported tree" in str(error))
+        build.check_port_state(root, root / "bundle.zip")
+        check("driver accepts a ported --work with the bundle", True)
+        empty = root / "empty"
+        empty.mkdir()
+        build.check_port_state(empty, None)
+        check("driver accepts a replay --work", True)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def main() -> int:
     build = load_driver()
     test_packager_patch(build)
@@ -637,6 +656,7 @@ def main() -> int:
     test_repair_loop(build)
     test_repair_fallback(build)
     test_port_bundle_application(build)
+    test_port_state_guard(build)
     if FAILURES:
         print(f"\n{len(FAILURES)} check(s) failed")
         return 1

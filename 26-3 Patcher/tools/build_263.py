@@ -32,7 +32,7 @@ linker update before the HTML packages.
 
 Exit codes:
     0  the single HTML file was written, or --skip-html stopped after a clean compile
-    3  the re-targeted 26.3 source does not compile yet (the current state)
+    3  the staged 26.3 source does not compile yet (the replay without a port bundle)
     4  another pipeline step failed (bad input, download, or tool failure)
 
 Nothing here distributes Minecraft code: the JAR is downloaded from Mojang's
@@ -506,6 +506,25 @@ def stage_project(workspace: Path, merged: Path, work: Path) -> None:
     log(f"staged {files} merged Java files into {destination}")
 
 
+def check_port_state(work: Path, port_bundle: Path | None) -> None:
+    """Refuse to report a bundle-ported tree as if the replay compiled.
+
+    The staged tree is reused between runs, so a --work that holds a ported tree
+    would otherwise compile with the bundle absent and the report would claim the
+    replay itself reached zero diagnostics.
+    """
+    marker = work / ".port-bundle.json"
+    if marker.is_file() and not port_bundle:
+        try:
+            previous = json.loads(marker.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            previous = {}
+        raise BuildError(
+            f"this --work holds a ported tree (port bundle {previous.get('sha256', 'unknown')}); "
+            "pass --port-bundle or use a fresh --work"
+        )
+
+
 def apply_port_bundle(bundle: Path, expected_sha256: str | None, workspace: Path,
                      work: Path) -> dict:
     """Apply the external 26.3 port bundle to the staged tree.
@@ -856,7 +875,7 @@ def patch_single_html_packager(workspace: Path) -> None:
         log(f"patched the standalone packager for a lean build ({len(PACKAGER_PATCHES)} edits)")
 
 
-def build_html(workspace: Path, sounds: Path, output: Path, work: Path) -> Path:
+def build_html(workspace: Path, java25_home: Path, sounds: Path, output: Path, work: Path) -> Path:
     stage("build-single-html")
     if not sounds.is_file():
         raise BuildError(f"the sounds archive is missing: {sounds}")
@@ -866,6 +885,10 @@ def build_html(workspace: Path, sounds: Path, output: Path, work: Path) -> Path:
     shutil.copy2(sounds, web / "sounds.epk")
     env = dict(os.environ)
     env.update(COMPILE_CAP_MIB)
+    # The packager shells out to gradlew for the TeaVM link, so it needs the
+    # same Java 25 the compile used, not whatever the caller's shell had.
+    env["JAVA_HOME"] = str(java25_home)
+    env["PATH"] = f"{java25_home / 'bin'}{os.pathsep}{env.get('PATH', '')}"
     if shutil.which("npm") is None:
         raise BuildError("npm is not on PATH")
     run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=workspace, env=env)
@@ -1102,6 +1125,7 @@ def build_263(args, report, started, work, patcher_root, output, sounds) -> int:
         "report": str(work / "port-report.json"),
     }
     stage_project(workspace, merged, work)
+    check_port_state(work, args.port_bundle)
     if args.port_bundle:
         applied = apply_port_bundle(args.port_bundle, args.port_bundle_sha256, workspace, work)
         report["port_bundle"] = applied
@@ -1144,7 +1168,7 @@ def build_263(args, report, started, work, patcher_root, output, sounds) -> int:
         log("the 26.3 source compiled; --skip-html stopped before packaging")
         return 0
 
-    html = build_html(workspace, sounds, output, work)
+    html = build_html(workspace, java25_home, sounds, output, work)
     report["html"] = {"path": str(html), "bytes": html.stat().st_size}
     report["status"] = "html-built"
     report["elapsed_seconds"] = round(time.time() - started, 1)
