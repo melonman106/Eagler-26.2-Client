@@ -187,7 +187,7 @@ jobs:
           retention-days: 14
 
       - name: Report the 26.3 port state
-        if: steps.build.outcome != 'success'
+        if: always() && steps.build.outcome != 'success'
         shell: bash
         run: |
           set -euo pipefail
@@ -203,9 +203,10 @@ jobs:
               compile_result = report["compile"]
               print(
                   "::error title=26.3 source does not compile::"
-                  f"{compile_result['unique_errors']} unique compile errors "
-                  f"({compile_result['raw_errors']} raw). The 26.2 -> 26.3 port is "
-                  "unfinished, so no HTML was produced; see the build report artifact."
+                  f"{compile_result['unique_errors']} distinct of "
+                  f"{compile_result['raw_errors']} reported compile errors. "
+                  "The 26.2 -> 26.3 port is unfinished, so no HTML was produced; "
+                  "see the build report artifact."
               )
           else:
               print(f"::error title=26.3 build failed::status={status}")

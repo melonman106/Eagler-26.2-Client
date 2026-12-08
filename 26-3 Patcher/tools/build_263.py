@@ -46,6 +46,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -77,7 +78,7 @@ GAME_PINS = (
     ("org.joml:joml:1.10.8", "org.joml:joml:1.10.9"),
 )
 
-LWJGL_VERSION = ("3.4.1", "3.4.3")
+LWJGL_TARGET_VERSION = "3.4.3"
 LWJGL_RE = re.compile(r"(org\.lwjgl:[A-Za-z0-9._-]+):3\.4\.1\b")
 
 COMPILE_ERROR_RE = re.compile(r"^(?P<file>.*?\.java):(?P<line>\d+): error: (?P<message>.*)$")
@@ -208,10 +209,20 @@ def download(url: str, destination: Path, expected_sha256: str, expected_size: i
         destination.unlink()
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name(destination.name + ".part")
-    log(f"downloading {url}")
-    request = urllib.request.Request(url, headers={"User-Agent": "eaglercraft-26.3-build"})
-    with urllib.request.urlopen(request, timeout=180) as response, temporary.open("wb") as stream:
-        shutil.copyfileobj(response, stream, 1024 * 1024)
+    for attempt in range(1, 4):
+        log(f"downloading {url} (attempt {attempt})")
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "eaglercraft-26.3-build"})
+            with urllib.request.urlopen(request, timeout=180) as response, temporary.open("wb") as stream:
+                shutil.copyfileobj(response, stream, 1024 * 1024)
+            break
+        except (urllib.error.URLError, OSError) as error:
+            if temporary.exists():
+                temporary.unlink()
+            if attempt == 3:
+                raise BuildError(f"could not download {url}: {error}") from error
+            log(f"download attempt {attempt} failed ({error}); retrying")
+            time.sleep(2 * attempt)
     digest = sha256_file(temporary)
     if expected_size is not None and temporary.stat().st_size != expected_size:
         temporary.unlink()
@@ -285,13 +296,16 @@ def decompile(jar: Path, vineflower: Path, java17: str, work: Path, patcher_jar:
     receipt_path = output / "receipt.json"
     if receipt_path.is_file():
         receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        source = output / "source"
+        on_disk = sum(1 for _ in source.rglob("*.java")) if source.is_dir() else 0
         if (
             receipt.get("status") == "decompiled-source-ready"
             and receipt.get("final_java_file_count") == BASELINE_FILE_COUNT
             and receipt.get("final_manifest_sha256") == BASELINE_MANIFEST_SHA256
+            and on_disk == BASELINE_FILE_COUNT
         ):
             log("reusing the pinned 26.3 decompilation")
-            return output / "source"
+            return source
     stage("decompile-26.3")
     if output.exists():
         shutil.rmtree(output)
@@ -364,8 +378,13 @@ def port_to_263(patcher_root: Path, workspace: Path, decompiled: Path, work: Pat
             raise BuildError(
                 "the previous merge used a different conflict side; use a fresh --work"
             )
-        log("reusing the previous 26.3 merge")
-        return merged, previous
+        on_disk = sum(1 for _ in merged.rglob("*.java"))
+        if on_disk == previous.get("counts", {}).get("output_files"):
+            log("reusing the previous 26.3 merge")
+            return merged, previous
+        log("the previous merge is incomplete; merging again")
+        shutil.rmtree(merged)
+        report_path.unlink()
     run(
         [
             sys.executable, str(patcher_root / "tools" / "port_263.py"),
@@ -391,7 +410,7 @@ def pin_26_3_dependencies(workspace: Path, merged: Path) -> None:
         if old not in text:
             raise BuildError(f"{build_file} no longer contains the pinned coordinate {old}")
         text = text.replace(old, new)
-    text = LWJGL_RE.sub(lambda match: f"{match.group(1)}:{LWJGL_VERSION[1]}", text)
+    text = LWJGL_RE.sub(lambda match: f"{match.group(1)}:{LWJGL_TARGET_VERSION}", text)
     references_sdl = any(
         "org.lwjgl.sdl" in path.read_text(encoding="utf-8", errors="replace")
         for path in merged.rglob("*.java")
@@ -575,7 +594,6 @@ STATUS_LABELS = {
     "compiled": "source compiled; packaging skipped",
     "port-not-compiling": "the re-targeted 26.3 source does not compile",
     "pipeline-failed": "the pipeline stopped before the HTML was built",
-    "started": "started",
 }
 
 
@@ -774,8 +792,4 @@ def build_263(args, report, started, work, patcher_root, output, sounds) -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except BuildError as error:
-        print(f"ERROR: {error}", file=sys.stderr)
-        sys.exit(4)
+    sys.exit(main())
