@@ -37,7 +37,7 @@
 9. `tools/build_263.py` (new): the 26.3 build driver (download → decompile →
    patch export/replay → Java 25 compile → single HTML) used by
    `.github/workflows/09-compile-eagler-263.yml` and runnable locally.
-9. `README-26.3.md` and `PORT-26.3-STATUS.md` (new): usage and measured status.
+10. `README-26.3.md` and `PORT-26.3-STATUS.md` (new): usage and measured status.
 
 Everything under `patcher/`, `wasm-toolchain/`, `GUIDE.md` and the original
 `README.md` is upstream code, except for the files named above.

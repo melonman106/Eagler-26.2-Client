@@ -21,6 +21,11 @@ Java compile. When the merged source does not compile it records the measured
 diagnostics and exits 3; the same command then builds the HTML once the port
 does compile.
 
+Steps 5 and 6 both emit Java 25 bytecode, because 26.3 source can need 25
+preview features. The Wasm linker in the pinned 26.2 workspace documents
+support only through Java 24, so a first successful compile may still need a
+linker update before the HTML packages.
+
 Exit codes:
     0  the single HTML file was written
     3  the re-targeted 26.3 source does not compile yet (the current state)
@@ -105,11 +110,17 @@ class BuildError(RuntimeError):
     """A step other than the 26.3 compile failed."""
 
 
+#: The last stage that started, so a failed run can say where it stopped.
+CURRENT_STAGE = "start"
+
+
 def log(message: str) -> None:
     print(f"[26.3] {message}", flush=True)
 
 
 def stage(name: str) -> None:
+    global CURRENT_STAGE
+    CURRENT_STAGE = name
     print(f"PROGRESS stage={name}", flush=True)
 
 
@@ -188,8 +199,6 @@ def java_executable(value: str | None, label: str) -> str | None:
     home = resolve_java_home(value, label)
     if home is None:
         return None
-    if home.is_file():
-        return str(home)
     candidate = home / "bin" / "java"
     if not candidate.is_file():
         raise BuildError(f"{label} does not look like a Java home: {home}")
@@ -448,6 +457,10 @@ def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
             relative = source.name
         errors.append((relative, int(match.group("line")), match.group("message")))
     unique = sorted(set(errors))
+    # Gradle prints javac's diagnostics twice (inline and again in the failure
+    # block); javac's own footer is the authoritative total.
+    reported = re.findall(r"(?m)^\s*(\d+) errors?$", text)
+    raw_errors = int(reported[-1]) if reported else len(errors)
     messages: dict[str, int] = {}
     files: dict[str, int] = {}
     for relative, _, message in unique:
@@ -457,7 +470,7 @@ def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
     return {
         "exit_code": code,
         "status": "compiled" if code == 0 else "failed",
-        "raw_errors": len(errors),
+        "raw_errors": raw_errors,
         "unique_errors": len(unique),
         "syntax_errors_first": syntax_limited,
         "errors_by_message": dict(sorted(messages.items(), key=lambda item: (-item[1], item[0]))),
@@ -468,7 +481,11 @@ def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
 
 
 def patch_single_html_packager(workspace: Path) -> None:
-    """Allow a lean standalone build when no music.epk is produced."""
+    """Allow a lean standalone build when no music.epk is produced.
+
+    The same three edits workflow 02 applies inline to the packager; keep the
+    two in step when the upstream toolchain changes.
+    """
     path = workspace / "wasm-toolchain" / "build-single-html.js"
     text = path.read_text(encoding="utf-8")
     original = text
@@ -549,24 +566,38 @@ def build_html(workspace: Path, sounds: Path, output: Path, work: Path) -> Path:
     return output
 
 
+STATUS_LABELS = {
+    "html-built": "HTML built",
+    "compiled": "source compiled; packaging skipped",
+    "port-not-compiling": "the re-targeted 26.3 source does not compile",
+    "pipeline-failed": "the pipeline stopped before the HTML was built",
+    "started": "started",
+}
+
+
 def write_report(work: Path, report: dict) -> None:
+    report["stage"] = CURRENT_STAGE
     (work / "build-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    status = report["status"]
     lines = [
         "## Eaglercraft 26.3 single HTML",
         "",
-        f"- Status: **{report['status']}**",
+        f"- Status: **{STATUS_LABELS.get(status, status)}**",
         f"- Official 26.3 client: `{CLIENT_SHA256}` ({CLIENT_SIZE:,} bytes)",
-        f"- Merge: `{report['port']['resolve']}` conflicts, "
-        f"{report['port']['counts']['output_files']} output Java files "
-        f"({report['port']['counts']['merged_clean']} clean, "
-        f"{report['port']['counts']['resolved']} resolved, "
-        f"{report['port']['counts']['target_missing']} unmapped)",
     ]
+    port = report.get("port")
+    if port:
+        counts = port["counts"]
+        lines.append(
+            f"- Merge: `{port['resolve']}` conflicts, {counts['output_files']} output Java files "
+            f"({counts['merged_clean']} clean, {counts['resolved']} resolved, "
+            f"{counts['target_missing']} unmapped)"
+        )
     compile_result = report.get("compile")
     if compile_result:
         lines.append(
             f"- Java compile: **{compile_result['status']}** "
-            f"({compile_result['unique_errors']} unique / {compile_result['raw_errors']} raw errors)"
+            f"({compile_result['unique_errors']} distinct of {compile_result['raw_errors']} reported errors)"
         )
         if compile_result["errors_by_message"]:
             lines.extend(["", "| Compile error | Count |", "| --- | --- |"])
@@ -590,7 +621,23 @@ def write_report(work: Path, report: dict) -> None:
             )
     if report.get("html"):
         lines.extend(["", f"- HTML: `{report['html']['path']}` ({report['html']['bytes']:,} bytes)"])
-    if report["status"] != "html-built":
+    if status == "pipeline-failed":
+        lines.extend(
+            [
+                "",
+                f"The pipeline stopped at stage `{report.get('stage')}`: {report.get('error')}. "
+                "No HTML was produced.",
+            ]
+        )
+    elif status == "compiled":
+        lines.extend(
+            [
+                "",
+                "The re-targeted 26.3 source compiled. This run was asked to stop before packaging "
+                "(`build_html` was off), so no HTML was produced here.",
+            ]
+        )
+    elif status != "html-built":
         lines.extend(
             [
                 "",
@@ -612,7 +659,8 @@ def main() -> int:
     parser.add_argument("--java17", help="Java 17 home or java executable for the decompiler")
     parser.add_argument("--java25", help="Java 25 home or java executable for the Gradle build")
     parser.add_argument("--u2-dir", type=Path, help="existing checkout of the pinned 26.2 workspace")
-    parser.add_argument("--u2-repo", default=U2_REPO)
+    parser.add_argument("--u2-repo", default=U2_REPO,
+                        help="workspace to clone; a different one must still export the accepted patch bundle")
     parser.add_argument("--u2-commit", default=U2_COMMIT)
     parser.add_argument("--resolve", choices=("ours", "theirs", "markers"), default="ours",
                         help="conflict side for the 26.2 → 26.3 merge (default: ours, the 26.3 side)")
@@ -628,6 +676,36 @@ def main() -> int:
     repo_root = patcher_root.parent
     output = (args.output or (work / "eaglercraft-26.3.html")).expanduser().resolve()
     sounds = (args.sounds or (repo_root / "VBV" / "sounds.epk")).expanduser().resolve()
+    report: dict = {
+        "format": "eaglercraft-26.3-build-report-v1",
+        "status": "started",
+        "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
+        "client": {"sha1": CLIENT_SHA1, "sha256": CLIENT_SHA256, "size": CLIENT_SIZE},
+    }
+    try:
+        return build_263(args, report, started, work, patcher_root, output, sounds)
+    except BuildError as error:
+        # Every failed run still leaves a report that names the stage it stopped at.
+        report["status"] = "pipeline-failed"
+        report["error"] = str(error)
+        report["elapsed_seconds"] = round(time.time() - started, 1)
+        write_report(work, report)
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 4
+
+
+REQUIRED_FREE_MIB = 4096
+
+
+def build_263(args, report, started, work, patcher_root, output, sounds) -> int:
+    # The decompiler reports a bare exit code when it cannot write its output,
+    # so check for room first and say what is actually wrong.
+    free_mib = shutil.disk_usage(work).free // (1024 * 1024)
+    if free_mib < REQUIRED_FREE_MIB:
+        raise BuildError(
+            f"{work} has {free_mib} MiB free; the 26.3 sources and workspaces need about "
+            f"{REQUIRED_FREE_MIB} MiB"
+        )
     java25_home = resolve_java_home(args.java25, "--java25") if args.java25 else resolve_java_home(
         os.environ.get("JAVA_HOME"), "--java25"
     )
@@ -637,13 +715,6 @@ def main() -> int:
     java17_exe = java_executable(java17, "--java17")
     if java17_exe is None or not Path(java17_exe).is_file():
         raise BuildError("set --java17 (or JAVA17_HOME) to a Java 17 JDK")
-
-    report: dict = {
-        "format": "eaglercraft-26.3-build-report-v1",
-        "status": "started",
-        "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
-        "client": {"sha1": CLIENT_SHA1, "sha256": CLIENT_SHA256, "size": CLIENT_SIZE},
-    }
 
     jar = args.client_jar.expanduser().resolve() if args.client_jar else download(
         CLIENT_URL, work / "inputs" / "client-26.3.jar", CLIENT_SHA256, CLIENT_SIZE
@@ -656,7 +727,7 @@ def main() -> int:
         VINEFLOWER_URL, work / "inputs" / "vineflower-1.12.0.jar", VINEFLOWER_SHA256
     )
 
-    patcher_jar = ensure_patcher_jar(patcher_root, resolve_java_home(args.java25, "--java25"))
+    patcher_jar = ensure_patcher_jar(patcher_root, java25_home)
     workspace = ensure_workspace(work, args.u2_repo, args.u2_commit, args.u2_dir)
     decompiled = decompile(jar, vineflower, java17_exe, work, patcher_jar)
     export_26_2_bundle(patcher_root, workspace, work)
@@ -676,7 +747,8 @@ def main() -> int:
         write_report(work, report)
         log(
             "the re-targeted 26.3 source does not compile yet: "
-            f"{compile_result['unique_errors']} unique errors in {compile_result['log']}"
+            f"{compile_result['unique_errors']} distinct of {compile_result['raw_errors']} "
+            f"reported errors in {compile_result['log']}"
         )
         print(f"report: {work / 'build-report.json'}", flush=True)
         return 3

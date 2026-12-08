@@ -18,6 +18,10 @@ run-name: "09 - Compile 26.3 HTML"
 # The pipeline lives in 26-3 Patcher/tools/build_263.py so it can be run
 # locally: python3 "26-3 Patcher/tools/build_263.py" --work /tmp/eagler-263
 # --java17 /path/to/jdk17 --java25 /path/to/jdk25
+#
+# Both halves build Java 25 bytecode, which the pinned TeaVM/Wasm linker
+# documents support for only through Java 24: a first successful compile may
+# still need a linker update before the HTML packages.
 
 on:
   workflow_dispatch:

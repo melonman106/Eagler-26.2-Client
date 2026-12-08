@@ -584,7 +584,7 @@ The repository has three client build workflows:
 | `03 - Compile Signed Web Bundle (.swbn)` | Packages the browser build from workflow 02 as a signed Chrome Isolated Web App |
 | `09 - Compile 26.3 Client (single HTML)` | Runs the unfinished 26.2 → 26.3 source port and writes a standalone HTML only once the re-targeted source compiles |
 
-Both can be started by hand. Workflow 02 builds the branch it is started from (select
+All three can be started by hand. Workflow 02 builds the branch it is started from (select
 `Dev-Beta` instead of `main` for development builds). Workflow 03 starts automatically
 after a successful 02 run, or can be run manually against the latest successful 02 build
 on the selected branch (or a specific build run ID).
