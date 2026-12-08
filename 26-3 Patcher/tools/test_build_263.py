@@ -33,12 +33,16 @@ def check(name: str, condition: bool, detail: str = "") -> None:
     print(f"FAIL {name}{f': {detail}' if detail else ''}")
 
 
-def load_driver():
-    spec = importlib.util.spec_from_file_location("build_263", TOOLS / "build_263.py")
+def load_tool(name: str):
+    spec = importlib.util.spec_from_file_location(name, TOOLS / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
     return module
+
+
+def load_driver():
+    return load_tool("build_263")
 
 
 def test_packager_patch(build) -> None:
@@ -193,6 +197,73 @@ def test_compile_digest(build) -> None:
     )
 
 
+def test_error_sampling(build) -> None:
+    errors = [
+        ("net/minecraft/client/Minecraft.java", 2414, "'else' without 'if'"),
+        ("net/minecraft/client/Minecraft.java", 2542, "'try' without 'catch'"),
+        ("net/minecraft/client/MouseHandler.java", 468, "illegal start of type"),
+        ("net/minecraft/client/renderer/LevelRenderer.java", 1040, "'finally' without 'try'"),
+    ]
+    samples = build.sample_errors_one_per_file(errors)
+    check(
+        "sampling shows one error per file first",
+        samples[:3]
+        == [
+            "net/minecraft/client/Minecraft.java:2414: 'else' without 'if'",
+            "net/minecraft/client/MouseHandler.java:468: illegal start of type",
+            "net/minecraft/client/renderer/LevelRenderer.java:1040: 'finally' without 'try'",
+        ],
+        samples,
+    )
+    check("sampling then adds the remaining errors", samples[3].endswith("2542: 'try' without 'catch'"), samples)
+    check("sampling respects the limit", len(build.sample_errors_one_per_file(errors, limit=2)) == 2)
+    cascade_first = [
+        ("A.java", 1, "compact source file should not have package declaration"),
+        ("A.java", 40, "illegal start of type"),
+        ("B.java", 1, "compact source file should not have package declaration"),
+        ("B.java", 90, "';' expected"),
+    ]
+    picked = build.sample_errors_one_per_file(cascade_first)
+    check(
+        "sampling skips a file's package-declaration cascade",
+        picked[:2] == ["A.java:40: illegal start of type", "B.java:90: ';' expected"],
+        picked,
+    )
+
+
+def test_report_annotation() -> None:
+    report = load_tool("report_263")
+    port = report.annotation(
+        {
+            "status": "port-not-compiling",
+            "compile": {
+                "unique_errors": 41,
+                "raw_errors": 42,
+                "errors_by_file": {
+                    "net/minecraft/client/MouseHandler.java": 24,
+                    "net/minecraft/client/Minecraft.java": 5,
+                    "net/minecraft/client/resources/model/ModelManager.java": 5,
+                    "net/minecraft/client/renderer/LevelRenderer.java": 3,
+                },
+            },
+        }
+    )
+    check("annotation names the port state as expected", "title=26.3 port does not compile (expected while unfinished)" in port, port)
+    check("annotation keeps both counts", "41 distinct of 42" in port, port)
+    check(
+        "annotation names the three worst files",
+        "MouseHandler.java (24)" in port and "ModelManager.java (5)" in port and "Minecraft.java (5)" in port,
+        port,
+    )
+    check("annotation keeps the fourth file out", "LevelRenderer.java" not in port, port)
+    check("annotation is a single annotation", port.startswith("::error ") and port.count("::") == 2, port)
+
+    pipeline = report.annotation({"status": "pipeline-failed", "stage": "decompile-26.3", "error": "the JAR is missing"})
+    check("pipeline annotation names the stage", "pipeline failed at decompile-26.3" in pipeline, pipeline)
+    check("pipeline annotation quotes the error", "the JAR is missing" in pipeline, pipeline)
+    check("missing report is a pipeline failure", "did not write a report" in report.annotation(None))
+
+
 def test_compile_failure_classes(build) -> None:
     javac_failure = {"status": "failed", "unique_errors": 41, "raw_errors": 42}
     tool_failure = {"status": "failed", "unique_errors": 0, "raw_errors": 0}
@@ -228,6 +299,8 @@ def main() -> int:
     test_packager_patch(build)
     test_report_statuses(build)
     test_compile_digest(build)
+    test_error_sampling(build)
+    test_report_annotation()
     test_compile_failure_classes(build)
     test_error_count(build)
     if FAILURES:

@@ -535,10 +535,35 @@ def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
         "syntax_errors_first": syntax_limited,
         "errors_by_message": dict(sorted(messages.items(), key=lambda item: (-item[1], item[0]))),
         "errors_by_file": dict(sorted(files.items(), key=lambda item: (-item[1], item[0]))),
-        "sample_errors": [f"{relative}:{line}: {message}" for relative, line, message in unique[:20]],
+        "sample_errors": sample_errors_one_per_file(unique),
         "log_tail": [line for line in text.splitlines() if line.strip()][-12:],
         "log": str(log_path),
     }
+
+
+PACKAGE_CASCADE = "compact source file should not have package declaration"
+
+
+def sample_errors_one_per_file(errors: list[tuple[str, int, str]], limit: int = 20) -> list[str]:
+    """First error of every file, then the remaining errors, so no file is hidden.
+
+    javac reports "compact source file ... package declaration" at line 1 of every
+    file whose class braces were knocked out by an earlier syntax error; taking
+    that as a file's sample would hide the real defect, so it is filtered first.
+    """
+    errors = [error for error in errors if PACKAGE_CASCADE not in error[2]] or errors
+    samples: list[str] = []
+    seen: set[str] = set()
+    for relative, line, message in errors:
+        if relative in seen:
+            continue
+        seen.add(relative)
+        samples.append(f"{relative}:{line}: {message}")
+    for relative, line, message in errors:
+        sample = f"{relative}:{line}: {message}"
+        if sample not in samples:
+            samples.append(sample)
+    return samples[:limit]
 
 
 def compile_failed_without_diagnostics(result: dict) -> bool:
@@ -561,12 +586,10 @@ def format_compile_digest(result: dict, limit: int = 8) -> list[str]:
         lines.append("  worst files:")
         for relative, count in worst:
             lines.append(f"    {relative}: {count}")
-    # javac emits "compact source file ... package declaration" at line 1 whenever an
-    # earlier brace imbalance hid the class; it says nothing about the actual defect.
+    # Sampling already drops the package-declaration cascade; keep the filter for
+    # reports written by older versions.
     samples = [
-        sample
-        for sample in result.get("sample_errors", [])
-        if "compact source file should not have package declaration" not in sample
+        sample for sample in result.get("sample_errors", []) if PACKAGE_CASCADE not in sample
     ][:limit]
     if not samples:
         samples = list(result.get("sample_errors", []))[:limit]
