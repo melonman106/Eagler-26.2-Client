@@ -115,7 +115,15 @@ jobs:
           BUILD_HTML: ${{ inputs.build_html }}
         run: |
           set -Eeuo pipefail
-          trap 'status=$?; echo "::error::The 26.3 build step failed at line $LINENO: $BASH_COMMAND (exit $status)"; exit "$status"' ERR
+          # Name the exit code, so the annotation on a red run says whether the
+          # port is simply unfinished (3) or a real pipeline step broke (4).
+          trap 'status=$?
+            case "$status" in
+              3) echo "::error title=26.3 port does not compile (expected while unfinished)::exit 3 from build_263.py: the re-targeted 26.3 source still has compile errors, so no HTML was produced. The step log above lists the worst files and the first errors; the build report artifact has the full list." ;;
+              4) echo "::error title=26.3 pipeline failed::exit 4 from build_263.py: an input, download or tool step failed before the compile. The build report artifact names the stage." ;;
+              *) echo "::error::The 26.3 build step failed at line $LINENO: $BASH_COMMAND (exit $status)" ;;
+            esac
+            exit "$status"' ERR
           args=(
             --work "$RUNNER_TEMP/eagler-263"
             --output "$GITHUB_WORKSPACE/eaglercraft-26.3-single.html"
@@ -201,12 +209,18 @@ jobs:
           status = report.get("status")
           if status == "port-not-compiling":
               compile_result = report["compile"]
+              worst = list(compile_result.get("errors_by_file", {}).items())[:3]
+              worst_text = ", ".join(
+                  f"{path.rsplit('/', 1)[-1]} ({count})" for path, count in worst
+              )
+              detail = f"; worst: {worst_text}" if worst_text else ""
               print(
-                  "::error title=26.3 source does not compile::"
+                  "::error title=26.3 port does not compile (expected while unfinished)::"
                   f"{compile_result['unique_errors']} distinct of "
-                  f"{compile_result['raw_errors']} reported compile errors. "
+                  f"{compile_result['raw_errors']} reported compile errors{detail}. "
                   "The 26.2 -> 26.3 port is unfinished, so no HTML was produced; "
-                  "see the build report artifact."
+                  "the step log above lists the first errors and the build report "
+                  "artifact has the full list."
               )
           else:
               print(f"::error title=26.3 build failed::status={status}")

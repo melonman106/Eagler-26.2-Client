@@ -100,7 +100,10 @@ python3 "26-3 Patcher/tools/build_263.py" --work /tmp/eagler-263 \
 
 It exits 0 when the HTML was written (or, with `--skip-html`, once the source
 compiles), 3 when the merged source does not compile yet, and 4 when an input,
-download or tool step fails. `test_build_263.py` checks the driver's own
+download or tool step fails. On exit 3 it prints the worst files and the first
+errors to the log before leaving, so a red Actions run explains itself without
+the artifact; the build report keeps the full list. The workflow uses the same
+wording in its annotation and names the code that failed (3 or 4). `test_build_263.py` checks the driver's own
 packager patch, report text and error counting without any Minecraft inputs.
 
 Both the compile and the packaging run use Java 25 bytecode. The Wasm linker in

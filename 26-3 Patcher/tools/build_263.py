@@ -540,6 +540,37 @@ def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
     }
 
 
+def format_compile_digest(result: dict, limit: int = 8) -> list[str]:
+    """The failure summary printed to the step log, so the artifact is optional."""
+    lines = [
+        f"the re-targeted 26.3 source does not compile: {result.get('unique_errors', 0)} distinct of "
+        f"{result.get('raw_errors', 0)} reported errors",
+    ]
+    worst = list(result.get("errors_by_file", {}).items())[:limit]
+    if worst:
+        lines.append("  worst files:")
+        for relative, count in worst:
+            lines.append(f"    {relative}: {count}")
+    # javac emits "compact source file ... package declaration" at line 1 whenever an
+    # earlier brace imbalance hid the class; it says nothing about the actual defect.
+    samples = [
+        sample
+        for sample in result.get("sample_errors", [])
+        if "compact source file should not have package declaration" not in sample
+    ][:limit]
+    if not samples:
+        samples = list(result.get("sample_errors", []))[:limit]
+    if samples:
+        lines.append("  first errors:")
+        for sample in samples:
+            lines.append(f"    {sample}")
+    if result.get("syntax_errors_first"):
+        lines.append("  (javac stops at the syntax errors, so this count is a floor)")
+    if result.get("log"):
+        lines.append(f"  full log: {result['log']}")
+    return lines
+
+
 def patch_single_html_packager(workspace: Path) -> None:
     """Allow a lean standalone build when no music.epk is produced.
 
@@ -768,11 +799,7 @@ def build_263(args, report, started, work, patcher_root, output, sounds) -> int:
     if compile_result["status"] != "compiled":
         report["status"] = "port-not-compiling"
         write_report(work, report)
-        log(
-            "the re-targeted 26.3 source does not compile yet: "
-            f"{compile_result['unique_errors']} distinct of {compile_result['raw_errors']} "
-            f"reported errors in {compile_result['log']}"
-        )
+        print("\n".join(format_compile_digest(compile_result)), flush=True)
         print(f"report: {work / 'build-report.json'}", flush=True)
         return 3
 

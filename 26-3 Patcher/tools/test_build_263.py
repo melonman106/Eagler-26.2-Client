@@ -146,6 +146,53 @@ def test_report_statuses(build) -> None:
         shutil.rmtree(work)
 
 
+def test_compile_digest(build) -> None:
+    result = {
+        "unique_errors": 41,
+        "raw_errors": 42,
+        "errors_by_file": {
+            "net/minecraft/client/MouseHandler.java": 24,
+            "net/minecraft/client/Minecraft.java": 5,
+        },
+        "sample_errors": [
+            "net/minecraft/client/MouseHandler.java:468: illegal start of type",
+            "net/minecraft/client/Minecraft.java:2414: 'else' without 'if'",
+        ],
+        "syntax_errors_first": True,
+        "log": "/tmp/logs/gradle-compile.log",
+    }
+    lines = build.format_compile_digest(result)
+    text = "\n".join(lines)
+    check("digest states both counts", "41 distinct of 42 reported errors" in text)
+    check("digest names the worst file", "net/minecraft/client/MouseHandler.java: 24" in text)
+    check("digest shows the first errors", "MouseHandler.java:468: illegal start of type" in text)
+    check("digest says the count is a floor", "count is a floor" in text)
+    check("digest points at the log", "/tmp/logs/gradle-compile.log" in text)
+    check(
+        "digest limit truncates the list",
+        len(build.format_compile_digest(result, limit=1)) < len(lines),
+    )
+    check(
+        "digest survives an empty result",
+        build.format_compile_digest({})[0].startswith("the re-targeted 26.3 source does not compile"),
+    )
+    cascade = {
+        "unique_errors": 2,
+        "raw_errors": 2,
+        "errors_by_file": {"net/minecraft/client/Minecraft.java": 2},
+        "sample_errors": [
+            "net/minecraft/client/Minecraft.java:1: compact source file should not have package declaration",
+            "net/minecraft/client/Minecraft.java:2414: 'else' without 'if'",
+        ],
+    }
+    cascade_text = "\n".join(build.format_compile_digest(cascade))
+    check(
+        "digest drops the package-declaration cascade",
+        "compact source file" not in cascade_text and "'else' without 'if'" in cascade_text,
+        cascade_text,
+    )
+
+
 def test_error_count(build) -> None:
     duplicated = (
         "/x/A.java:1: error: ';' expected\n"
@@ -162,6 +209,7 @@ def main() -> int:
     build = load_driver()
     test_packager_patch(build)
     test_report_statuses(build)
+    test_compile_digest(build)
     test_error_count(build)
     if FAILURES:
         print(f"\n{len(FAILURES)} check(s) failed")
