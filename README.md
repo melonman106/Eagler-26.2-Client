@@ -576,7 +576,7 @@ You do not need to install Java, Gradle, or Node.js locally to run the repositor
 
 ### Build Workflow
 
-The repository has three workflows:
+The repository has three client build workflows:
 
 | Workflow | Purpose |
 |---|---|

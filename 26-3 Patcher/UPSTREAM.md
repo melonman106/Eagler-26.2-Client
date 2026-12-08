@@ -34,6 +34,9 @@
    `test-mode-contract.sh`.
 8. `test.sh`: acceptance evidence now stays in the test's temporary directory
    instead of writing generated Java under `output/`.
+9. `tools/build_263.py` (new): the 26.3 build driver (download → decompile →
+   patch export/replay → Java 25 compile → single HTML) used by
+   `.github/workflows/09-compile-eagler-263.yml` and runnable locally.
 9. `README-26.3.md` and `PORT-26.3-STATUS.md` (new): usage and measured status.
 
 Everything under `patcher/`, `wasm-toolchain/`, `GUIDE.md` and the original

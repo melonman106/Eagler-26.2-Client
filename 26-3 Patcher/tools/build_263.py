@@ -272,23 +272,22 @@ def export_26_2_bundle(patcher_root: Path, workspace: Path, work: Path) -> Path:
     """Export the accepted 26.2 source patch set and check its identity."""
     stage("export-26.2-patches")
     archive = work / "source-patch-bundle.zip"
+    java_only = work / "vanilla-262-java"
+    if not java_only.is_dir():
+        copied = 0
+        for source in (workspace / "source").rglob("*.java"):
+            if not source.is_file():
+                continue
+            destination = java_only / source.relative_to(workspace / "source")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+            copied += 1
+        if copied == 0:
+            raise BuildError("the 26.2 workspace has no javac source to export")
+        log(f"copied {copied} Java files from the 26.2 workspace source/ tree")
     if archive.is_file() and sha256_file(archive) == SOURCE_BUNDLE_SHA256:
         log("reusing the accepted 26.2 source patch bundle")
         return archive
-    java_only = work / "vanilla-262-java"
-    if java_only.exists():
-        shutil.rmtree(java_only)
-    copied = 0
-    for source in (workspace / "source").rglob("*.java"):
-        if not source.is_file():
-            continue
-        destination = java_only / source.relative_to(workspace / "source")
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, destination)
-        copied += 1
-    if copied == 0:
-        raise BuildError("the 26.2 workspace has no javac source to export")
-    log(f"copied {copied} Java files from the 26.2 workspace source/ tree")
     run(
         [
             sys.executable, str(patcher_root / "patcher" / "source-patches" / "export_source_patches.py"), "export",
@@ -383,6 +382,16 @@ def pin_26_3_dependencies(workspace: Path, merged: Path) -> None:
         count=1,
     )
     settings.write_text(settings_text, encoding="utf-8")
+
+    # The packaging run does not use the compile step's CLI property, so pin the
+    # same bytecode level in gradle.properties and both runs agree.
+    properties = workspace / "gradle.properties"
+    properties_text = properties.read_text(encoding="utf-8")
+    if re.search(r"(?m)^eaglerJavaRelease=\d+$", properties_text):
+        properties_text = re.sub(r"(?m)^eaglerJavaRelease=\d+$", "eaglerJavaRelease=25", properties_text)
+    else:
+        properties_text = properties_text.rstrip("\n") + "\neaglerJavaRelease=25\n"
+    properties.write_text(properties_text, encoding="utf-8")
 
 
 def stage_project(workspace: Path, merged: Path, work: Path) -> None:
