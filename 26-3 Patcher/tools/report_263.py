@@ -32,7 +32,8 @@ def annotation(report: dict | None) -> str:
                 f" {len(repairs)} file(s) the line merge damaged were repaired"
                 f" ({member} by member merge"
                 + (
-                    f", {len(repairs) - member} from the 26.3 source"
+                    f", {len(repairs) - member} replaced with the 26.3 source, dropping "
+                    "their Eaglercraft changes"
                     if len(repairs) > member
                     else ""
                 )

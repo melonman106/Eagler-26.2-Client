@@ -635,11 +635,14 @@ def repair_until_stable(enabled: bool, compile_result: dict, work: Path, workspa
                         compile_again) -> tuple[dict, list[dict]]:
     """Re-merge the files the line merge damaged and compile again.
 
-    Two diagnostics mean merge damage: a file that does not parse, and a caller
-    whose declaration the merge left on the other side (`cannot find symbol`).
-    The pinned 26.3 decompilation has neither, so both are the merge's own. Each
-    file is attempted once; a file still reported after its repair is replaced
-    with the 26.3 source, so the pass cannot leave a known-broken file behind.
+    Two diagnostics can mean merge damage: a file that does not parse (the 26.3
+    decompilation has none, so this is always the merge) and a caller whose
+    declaration the merge left on the other side (`cannot find symbol`, which
+    the decompiler also produces, so a file Eaglercraft never touched is left
+    alone). Each file is attempted once. A file that still does not parse after
+    its own repair is replaced with the 26.3 source; a file that parses but has
+    semantic errors is left as it is, because replacing it would delete the port
+    from it, not repair it.
     """
     repairs: list[dict] = []
     attempted: set[str] = set()
@@ -647,7 +650,11 @@ def repair_until_stable(enabled: bool, compile_result: dict, work: Path, workspa
     for _ in range(MAX_MERGE_REPAIRS if enabled else 0):
         damaged = list(compile_result.get("merge_damaged_files") or [])
         fresh = [name for name in damaged if name not in attempted]
-        repeat = [name for name in damaged if name in attempted and name not in forced]
+        # Only structure is worth giving up a file's Eaglercraft changes for.
+        repeat = [
+            name for name in (compile_result.get("syntax_files") or [])
+            if name in attempted and name not in forced
+        ]
         if not fresh and not repeat:
             break
         attempted.update(fresh)
@@ -734,7 +741,7 @@ def repair_merge_damage(files: list[str], work: Path, workspace: Path,
         outcome: dict = {"file": relative, "mode": "26.3-source"}
         source = target_text
         if relative in forced:
-            outcome["reason"] = "still reported after a member merge"
+            outcome["reason"] = "still does not parse after a member merge"
             for destination in (merged_root / relative, staged_root / relative):
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_text(source, encoding="utf-8", errors="surrogateescape", newline="")
@@ -743,10 +750,16 @@ def repair_merge_damage(files: list[str], work: Path, workspace: Path,
         base = base_root / relative
         patched = patched_root / relative if patched_root is not None else None
         if patched is not None and base.is_file() and patched.is_file():
+            base_text = base.read_text(encoding="utf-8", errors="surrogateescape")
+            patched_text = patched.read_text(encoding="utf-8", errors="surrogateescape")
+            if base_text == patched_text:
+                # Eaglercraft never touched this file, so the diagnostic is the
+                # decompiler's own; merging it would only rewrite identical text.
+                continue
             merged_text, info, reason = java_merge.reconcile_checked(
                 target_text,
-                base.read_text(encoding="utf-8", errors="surrogateescape"),
-                patched.read_text(encoding="utf-8", errors="surrogateescape"),
+                base_text,
+                patched_text,
             )
             if merged_text is None:
                 outcome["reason"] = reason
@@ -893,7 +906,8 @@ def write_report(work: Path, report: dict) -> None:
                 f"{member} were re-merged at Java member granularity (whole members instead of "
                 "spliced lines)"
                 + (
-                    f", and {len(repairs) - member} fell back to the 26.3 source."
+                    f", and {len(repairs) - member} were replaced with the 26.3 source, which "
+                    "drops their Eaglercraft changes."
                     if len(repairs) > member
                     else "."
                 ),
@@ -908,6 +922,8 @@ def write_report(work: Path, report: dict) -> None:
                 detail += f" (+{item['conceded_truncated']} more)"
             if item.get("imports_replaced_total"):
                 detail += f", {item['imports_replaced_total']} import(s) rebound to 26.3"
+            if item["mode"] == "26.3-source":
+                detail += ", Eaglercraft changes in this file are gone"
             if item.get("reason"):
                 detail += f", {item['reason']}"
             lines.append(f"- `{item['file']}`: {detail}")
@@ -963,8 +979,8 @@ def main() -> int:
     parser.add_argument("--sounds", type=Path, help="sounds.epk to embed (default: VBV/sounds.epk)")
     parser.add_argument("--skip-html", action="store_true", help="stop after the Java compile")
     parser.add_argument("--no-merge-repair", dest="repair_merge", action="store_false",
-                        help="do not re-merge files the line merge left unparseable (they stay "
-                             "in the compile diagnostics instead)")
+                        help="do not re-merge files the line merge broke into an unparseable or "
+                             "symbol-less state (they stay in the compile diagnostics instead)")
     args = parser.parse_args()
 
     started = time.time()

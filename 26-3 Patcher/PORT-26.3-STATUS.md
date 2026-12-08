@@ -77,32 +77,37 @@ versions (authlib 10.0.77, brigadier 1.3.11, jtracy 1.14.38, Netty 4.2.16,
 JOML 1.10.9) and Temurin 25.
 
 The line merge damaged files in two ways: six did not parse (41 diagnostics:
-orphaned `else`/`case`, missing and extra braces), and 51 named a symbol the
-merge had left on the other side (a caller whose declaration went with 26.3).
-The pinned 26.3 decompilation has neither, so both are merge damage. The build
-driver re-merges exactly the files javac names, at Java member granularity,
-compiles again, and repeats once. A file still reported after its own repair is
-replaced with the 26.3 source; a class with no 26.2 counterpart is left alone,
-because there is nothing to merge from.
+orphaned `else`/`case`, missing and extra braces), and 51 named a symbol absent
+from the merged file but present on the other side (a caller whose declaration
+went with 26.3). The build driver re-merges exactly the files javac names, at
+Java member granularity, compiles again, and repeats once. A file that still
+does not parse after its own repair is replaced with the 26.3 source; a class
+with no 26.2 counterpart, or one whose 26.2 sides are identical, is skipped,
+because there is nothing for a merge to change.
 
-That two-pass repair reports **209 distinct of 217 diagnostics with no parse
-failures**: every remaining error is semantic. It repaired 46 files (44 by
-member merge, 2 from the 26.3 source), left 54 members those files changed in
-common with 26.3 to the 26.3 side, and rebound 46 imports. Repairing only parse
-failures, as the first version did, measures 314; the missing-symbol pass is
-worth 105 diagnostics.
+That two-pass repair reports **230 distinct of 241 diagnostics with no parse
+failures**: every remaining error is semantic. It re-merged 40 files at member
+granularity, left 54 members those files changed in common with 26.3 to the 26.3
+side, and rebound 46 imports. Repairing only parse failures, as the first
+version did, measures 314; the missing-symbol pass is worth 84.
 
-209 is the number for a tree that still contains the port. Replacing the six
-unparseable files with the untouched 26.3 source measures 292, smaller only
-because it deletes the Eaglercraft hooks those files add (`MouseHandler`
-grab/release, `Minecraft`'s platform loop, `LevelRenderer`'s mesh path). Every
-rebound import is recorded (46 across the repaired files, 12 in `Minecraft.java`
-alone): a repaired file can type-check against a different class with the same
-simple name, so the substitution is listed rather than silent.
+Every repaired file keeps the port. A file is replaced with the untouched 26.3
+source only if it still *does not parse* after its own repair; a file that parses
+but has type errors is left alone, because replacing it would delete the
+Eaglercraft code in it rather than repair anything. `Minecraft.java`, which had
+been replaced that way in an earlier revision, now keeps its platform loop. Four
+files Eaglercraft never touched (`VecDeltaCodec`, `CatSitOnBlockGoal`, `SignText`,
+`FossilFeature`) carry decompiler diagnostics of their own; they are skipped,
+since merging identical 26.2 sides cannot change them. No file was replaced this
+run: all 40 repairs are member merges, so every Eaglercraft hook still present
+after the line merge is still present after the repair. Rebinding is recorded (46 imports across the
+repaired files, 12 in `Minecraft.java` alone): a repaired file can type-check
+against a different class with the same simple name, so the substitution is
+listed rather than silent.
 
 | Remaining diagnostic | Count |
 | --- | --- |
-| `cannot find symbol` | 112 |
+| `cannot find symbol` | 133 |
 | `incompatible types: invalid method reference` | 11 |
 | `method does not override ... supertype` | 10 |
 | `method does not override or implement a method from a supertype` | 10 |

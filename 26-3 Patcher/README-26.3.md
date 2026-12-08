@@ -113,14 +113,17 @@ compiles), 3 when the merged source does not compile yet, and 4 when an input,
 download or tool step fails. A Gradle run that fails without any javac
 diagnostic is treated as a tool failure (4), not as the unfinished-port state.
 
-The pinned 26.3 decompilation has neither parse errors nor missing symbols, so
-either one in the merged tree is the line merge's damage. The driver re-merges
-exactly the files javac names with `java_merge.py`, compiles again, and repeats
-once; a file still reported after its repair is replaced with the 26.3 source,
-and a class with no 26.2 counterpart is skipped. Each repair is recorded in the
-report with its trigger (parse or symbol); `--no-merge-repair` turns the pass
-off and the workflow exposes it as the `repair_merge` input. It cannot invent an
-API that 26.3 removed: what remains is port work, not merge damage.
+The pinned 26.3 decompilation has no parse errors, so an unparseable merged file
+is the line merge's damage. `cannot find symbol` can come from the merge or from
+the decompiler itself, so a file whose 26.2 base and patched versions are
+identical is skipped. The driver re-merges exactly the files javac names with
+`java_merge.py`, compiles again, and repeats once; a file that still does not
+parse after its repair is replaced with the 26.3 source, and a file that parses
+is never replaced, because that would delete its Eaglercraft code instead of
+repairing it. Each repair is recorded with its trigger (parse or symbol);
+`--no-merge-repair` turns the pass off and the workflow exposes it as the
+`repair_merge` input. It cannot invent an API that 26.3 removed: what remains is
+port work, not merge damage.
 
 On exit 3 it prints the worst files and one error per file to the log before
 leaving, so a red Actions run explains itself without the artifact; the build

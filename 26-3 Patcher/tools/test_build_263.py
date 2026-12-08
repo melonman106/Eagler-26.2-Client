@@ -391,16 +391,23 @@ def test_merge_repair(build) -> None:
         (target_dir / "A.java").write_text(target, encoding="utf-8")
         (base_dir / "A.java").write_text(base, encoding="utf-8")
         (patched_dir / "A.java").write_text(patched, encoding="utf-8")
+        # A file Eaglercraft never touched: a diagnostic in it is not merge damage.
+        (base_dir / "C.java").write_text("package p;\n\nclass C {\n}\n", encoding="utf-8")
+        (patched_dir / "C.java").write_text("package p;\n\nclass C {\n}\n", encoding="utf-8")
+        (target_dir / "C.java").write_text("package p;\n\nclass C {\n}\n", encoding="utf-8")
         (work / "port-report.json").write_text(
-            json.dumps({"counts": {"patched_files": 1}}), encoding="utf-8"
+            json.dumps({"counts": {"patched_files": 2}}), encoding="utf-8"
         )
         broken = "package p;\n\nclass A {\n   void tick() {\n      count++;\n   }\n}\n   }\n"
         (merged_dir / "A.java").write_text(broken, encoding="utf-8")
         (staged_dir / "A.java").write_text(broken, encoding="utf-8")
+        (staged_dir / "C.java").write_text("package p;\n\nclass C {\n}\n", encoding="utf-8")
         # A file with no 26.2 counterpart cannot be repaired by merging.
         (target_dir / "B.java").write_text("package p;\n\nclass B {\n}\n", encoding="utf-8")
 
-        outcome = build.repair_merge_damage(["p/A.java", "p/B.java"], work, workspace)
+        outcome = build.repair_merge_damage(
+            ["p/A.java", "p/B.java", "p/C.java"], work, workspace
+        )
         by_file = {item["file"]: item for item in outcome}
         check("a parse failure is re-merged by member", by_file["p/A.java"]["mode"] == "member-merge", str(by_file))
         a_text = (staged_dir / "A.java").read_text(encoding="utf-8")
@@ -413,6 +420,15 @@ def test_merge_repair(build) -> None:
             (merged_dir / "A.java").read_text(encoding="utf-8") == a_text,
         )
         check("a file without a 26.2 counterpart is left alone", "p/B.java" not in by_file, str(by_file))
+        check(
+            "a file Eaglercraft never touched is left alone",
+            "p/C.java" not in by_file,
+            str(by_file),
+        )
+        check(
+            "an untouched file is not rewritten",
+            (staged_dir / "C.java").read_text(encoding="utf-8") == "package p;\n\nclass C {\n}\n",
+        )
 
         report = {
             "status": "port-not-compiling",
@@ -500,6 +516,22 @@ def test_repair_loop(build) -> None:
             str(seen),
         )
         check("the second attempt is recorded too", len(recorded) == 2, str(recorded))
+
+        # A file with only semantic errors is attempted once and then left alone:
+        # replacing it with the 26.3 source would delete the port, not repair it.
+        semantic = {"status": "failed", "syntax_files": [],
+                    "merge_damaged_files": ["p/A.java"]}
+        seen.clear()
+        calls.clear()
+        result, recorded = build.repair_until_stable(
+            True, semantic, work, workspace, lambda: semantic
+        )
+        check("a semantic failure is attempted once", len(seen) == 1, str(seen))
+        check(
+            "a semantic failure is never replaced by the 26.3 source",
+            seen == [(["p/A.java"], set())],
+            str(seen),
+        )
     finally:
         build.repair_merge_damage = original
         shutil.rmtree(work)
@@ -521,8 +553,10 @@ def test_repair_fallback(build) -> None:
             json.dumps({"counts": {"patched_files": 1}}), encoding="utf-8"
         )
         target = "package p;\n\nclass A {\n}\n"
-        for root in ("263-source/source", "vanilla-262-java", "patched-262-java", "merged-java"):
+        patched = "package p;\n\nclass A {\n   void eagler() {\n   }\n}\n"
+        for root in ("263-source/source", "vanilla-262-java", "merged-java"):
             (work / root / "p" / "A.java").write_text(target, encoding="utf-8")
+        (work / "patched-262-java" / "p" / "A.java").write_text(patched, encoding="utf-8")
         (workspace / "game" / "src" / "main" / "java" / "p" / "A.java").write_text(target, encoding="utf-8")
         original = build.java_merge.reconcile_checked
         build.java_merge.reconcile_checked = lambda t, b, p: (
