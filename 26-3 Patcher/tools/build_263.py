@@ -550,6 +550,12 @@ def apply_port_bundle(bundle: Path, expected_sha256: str | None, workspace: Path
                 f"this --work already holds port bundle {previous.get('sha256')}; "
                 "use a fresh --work for a different bundle"
             )
+        current = port_bundle_263.tree_digest(tree)
+        if previous.get("tree_digest") != current:
+            raise BuildError(
+                "the staged tree changed after the port bundle was applied; "
+                "use a fresh --work and re-apply the bundle"
+            )
         log(f"reusing the applied 26.3 port bundle (SHA-256 {digest})")
         previous["reused"] = True
         return previous
@@ -557,6 +563,7 @@ def apply_port_bundle(bundle: Path, expected_sha256: str | None, workspace: Path
         result = port_bundle_263.apply_bundle(archive, tree, expected_sha256)
     except port_bundle_263.BundleError as error:
         raise BuildError(str(error)) from error
+    result["tree_digest"] = port_bundle_263.tree_digest(tree)
     marker.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     log(
         f"applied the 26.3 port bundle ({result['written']} files, {result['removed']} removed, "

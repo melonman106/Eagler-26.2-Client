@@ -178,6 +178,34 @@ def main() -> int:
         except bundle.BundleError as error:
             check("apply: refuses to replace a file absent from the base", "already exists" in str(error))
 
+        outside = root / "outside"
+        write(outside / "Gone.java", "class Gone {}\n")
+        write(outside / "Same.java", "class Same {}\n")
+        linked_parent = root / "linked-parent"
+        linked_parent.mkdir()
+        (linked_parent / "net").symlink_to(outside, target_is_directory=True)
+        try:
+            bundle.apply_bundle(archive, linked_parent)
+            check("apply: refuses a deletion through a symlinked directory", False)
+        except bundle.BundleError as error:
+            check("apply: refuses a deletion through a symlinked directory", "symlink" in str(error))
+        check("apply: the outside file survives", (outside / "Gone.java").is_file())
+
+        for label, manifest in (
+            ("entry", {"format": bundle.FORMAT, "entries": ["not-an-object"], "deleted": []}),
+            ("deleted entry", {"format": bundle.FORMAT, "entries": [], "deleted": [1]}),
+        ):
+            broken = root / "broken.zip"
+            with zipfile.ZipFile(broken, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
+                zipped.writestr("manifest.json", json.dumps(manifest))
+            try:
+                bundle.apply_bundle(broken, untouched)
+                check(f"apply: rejects a non-object {label}", False)
+            except bundle.BundleError as error:
+                check(f"apply: rejects a non-object {label}", "non-object" in str(error))
+            except AttributeError:
+                check(f"apply: rejects a non-object {label}", False, "raised AttributeError")
+
         traversal = root / "traversal.zip"
         with zipfile.ZipFile(traversal, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
             zipped.writestr(

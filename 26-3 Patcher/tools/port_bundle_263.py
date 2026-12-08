@@ -202,6 +202,19 @@ def resolved_inside(tree: Path, relative: str) -> Path:
     return destination
 
 
+def tree_digest(tree: Path) -> str:
+    """SHA-256 over every Java path and its content, sorted by path."""
+    digest = hashlib.sha256()
+    for path in sorted(tree.rglob("*.java")):
+        if not path.is_file():
+            continue
+        digest.update(path.relative_to(tree).as_posix().encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(sha256_file(path).encode("ascii"))
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
 def write_atomic(destination: Path, data: bytes) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name(destination.name + ".port-bundle-tmp")
@@ -229,6 +242,12 @@ def apply_bundle(archive: Path, tree: Path, expect_sha256: str | None = None) ->
         deleted = manifest.get("deleted", [])
         if not isinstance(entries, list) or not isinstance(deleted, list):
             raise BundleError("the bundle manifest has no valid entry list")
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise BundleError("the bundle manifest has a non-object entry")
+        for entry in deleted:
+            if not isinstance(entry, dict):
+                raise BundleError("the bundle manifest has a non-object deleted entry")
         # Verify every payload and the whole base tree before touching anything,
         # so a corrupt bundle or a drifted replay cannot leave a mixed tree.
         payloads: list[tuple[str, bytes]] = []
@@ -246,8 +265,7 @@ def apply_bundle(archive: Path, tree: Path, expect_sha256: str | None = None) ->
         removals: list[str] = []
         for entry in deleted:
             relative = safe_relative(str(entry.get("path", "")))
-            if not isinstance(entry, dict):
-                raise BundleError(f"the deleted entry {relative} is not an object")
+            resolved_inside(tree, relative)
             check_base(tree, entry, relative)
             removals.append(relative)
         for relative, data in payloads:

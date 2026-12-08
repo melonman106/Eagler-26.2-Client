@@ -604,6 +604,13 @@ def test_port_bundle_application(build) -> None:
             check("driver refuses a wrong port-bundle digest", False)
         except build.BuildError as error:
             check("driver refuses a wrong port-bundle digest", "not the pinned" in str(error))
+        (tree / "net" / "Example.java").write_text("class Example { long edited; }\n", encoding="utf-8")
+        try:
+            build.apply_port_bundle(archive, created["sha256"], workspace, work)
+            check("driver refuses a tree edited after the bundle", False)
+        except build.BuildError as error:
+            check("driver refuses a tree edited after the bundle", "changed after" in str(error))
+        (tree / "net" / "Example.java").write_text("class Example { int ported; }\n", encoding="utf-8")
         other_final = root / "other-final"
         (other_final / "net").mkdir(parents=True)
         (other_final / "net" / "Example.java").write_text("class Example { long other; }\n", encoding="utf-8")
