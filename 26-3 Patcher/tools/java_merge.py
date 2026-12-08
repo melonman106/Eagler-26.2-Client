@@ -143,6 +143,7 @@ class TypePart:
     header: str      # from the declaration start through the opening brace
     members: list[Member]
     closer: str      # the text after the last member through the closing brace
+    prefix: str = ""  # comments and blank lines before the declaration
 
 
 @dataclass
@@ -257,7 +258,7 @@ def _member_key(tokens: list[Token]) -> str:
 
 
 def _split_members(source: str, tokens: list[Token], body_open: int,
-                   body_close: int) -> list[Member]:
+                   body_close: int) -> tuple[list[Member], int]:
     """Split a type body into member slices, keeping comments between them.
 
     A slice starts where the previous one ended, so javadoc and line comments
@@ -300,7 +301,7 @@ def _split_members(source: str, tokens: list[Token], body_open: int,
         end = _slice_end(source, span[-1].end)
         members.append(Member(key=key, tokens=span, text=source[cursor:end]))
         cursor = end
-    return members
+    return members, cursor
 
 
 def _declaration_start(tokens: list[Token], keyword_index: int) -> int:
@@ -338,12 +339,13 @@ def _declaration_start(tokens: list[Token], keyword_index: int) -> int:
     return start
 
 
-def split_types(source: str) -> tuple[str, list[TypePart]]:
-    """Split a compilation unit into its header and top-level types."""
+def split_types(source: str) -> tuple[str, list[TypePart], str]:
+    """Split a compilation unit into header, top-level types and trailer."""
     tokens = tokenize(source)
     parts: list[TypePart] = []
     index = 0
     first_keyword = None
+    cursor = 0
     while index < len(tokens):
         token = tokens[index]
         if token.kind == "ident" and token.text in TYPE_KEYWORDS and index + 1 < len(tokens) \
@@ -362,36 +364,45 @@ def split_types(source: str) -> tuple[str, list[TypePart]]:
             declaration = _declaration_start(tokens, index)
             header_start = _line_start(source, tokens[declaration].start)
             header = source[header_start:tokens[brace].end]
-            members = _split_members(source, tokens, brace, close)
-            closer_start = tokens[close].start
-            closer_start = _line_start(source, closer_start)
-            closer = source[closer_start:tokens[close].end]
+            members, body_end = _split_members(source, tokens, brace, close)
+            closer = source[body_end:tokens[close].end]
             if first_keyword is None:
                 first_keyword = declaration
-            parts.append(TypePart(key=f"type {name}", header=header, members=members, closer=closer))
+                cursor = header_start
+            prefix = source[cursor:header_start]
+            parts.append(
+                TypePart(key=f"type {name}", header=header, members=members,
+                         closer=closer, prefix=prefix)
+            )
+            cursor = tokens[close].end
             index = close + 1
             continue
         index += 1
     if not parts or first_keyword is None:
-        return source, []
+        return source, [], ""
     header_end = _line_start(source, tokens[first_keyword].start)
-    return source[:header_end], parts
+    return source[:header_end], parts, source[cursor:]
 
 
-def split_imports(header: str) -> tuple[str, list[str]]:
-    """Return the non-import header and the import statements, in order."""
+def split_imports(header: str) -> tuple[str, list[str], str]:
+    """Split the header into text before the imports, the imports, text after."""
+    before: list[str] = []
     imports: list[str] = []
-    kept: list[str] = []
+    after: list[str] = []
+    seen_import = False
     for line in header.splitlines(keepends=True):
         if line.strip().startswith("import "):
-            imports.append(line.strip())
+            imports.append(line if line.endswith("\n") else line + "\n")
+            seen_import = True
+        elif seen_import:
+            after.append(line)
         else:
-            kept.append(line)
-    return "".join(kept), imports
+            before.append(line)
+    return "".join(before), imports, "".join(after)
 
 
 def _import_name(statement: str) -> str:
-    return statement[len("import "):].rstrip(";").strip()
+    return statement.strip()[len("import "):].rstrip(";").strip()
 
 
 def merge_imports(target: list[str], patched: list[str],
@@ -484,22 +495,22 @@ def merge_members(target: list[Member], base: list[Member], patched: list[Member
 
 def _render_type(part: TypePart) -> str:
     body = "".join(member.text for member in part.members)
-    return part.header + body + part.closer
+    return part.prefix + part.header + body + part.closer
 
 
 def reconcile(target: str, base: str, patched: str) -> tuple[str, MergeInfo]:
     """Merge `target` and `patched` against `base` at member granularity."""
     info = MergeInfo()
-    target_header, target_types = split_types(target)
-    base_header, base_types = split_types(base)
-    patched_header, patched_types = split_types(patched)
+    target_header, target_types, target_trailer = split_types(target)
+    base_header, base_types, _ = split_types(base)
+    patched_header, patched_types, _ = split_types(patched)
     if not target_types or not patched_types:
         return target, info
 
     base_types_by_key = {part.key: part for part in base_types}
     patched_types_by_key = {part.key: part for part in patched_types}
-    target_header_text, target_imports = split_imports(target_header)
-    _, patched_imports = split_imports(patched_header)
+    before, target_imports, after = split_imports(target_header)
+    _, patched_imports, _ = split_imports(patched_header)
 
     output: list[TypePart] = []
     for part in target_types:
@@ -517,19 +528,21 @@ def reconcile(target: str, base: str, patched: str) -> tuple[str, MergeInfo]:
         members = merge_members(part.members, ancestor.members, other.members, info,
                                 prefix=f"{part.key} ")
         output.append(TypePart(key=part.key, header=header, members=members,
-                               closer=part.closer))
+                               closer=part.closer, prefix=part.prefix))
 
     known = {part.key for part in target_types}
     for part in patched_types:
         if part.key not in known and base_types_by_key.get(part.key) is None:
             output.append(part)
 
-    lines = [target_header_text.rstrip("\n")]
     imports = merge_imports(target_imports, patched_imports, info)
-    if imports:
-        lines.append("")
-        lines.extend(imports)
-    text = "\n".join(lines) + "\n\n" + "\n\n".join(_render_type(part) for part in output) + "\n"
+    text = (
+        before
+        + "".join(imports)
+        + after
+        + "".join(_render_type(part) for part in output)
+        + target_trailer
+    )
     return text, info
 
 

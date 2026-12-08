@@ -541,6 +541,10 @@ def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
     unique = sorted(set(errors))
     raw_errors = reported_error_count(text, len(errors))
     syntax_files = syntax_damaged_files(unique)
+    symbol_files = sorted(
+        {relative for relative, _, message in unique if "cannot find symbol" in message}
+    )
+    merge_damaged = sorted(set(syntax_files) | set(symbol_files))
     messages: dict[str, int] = {}
     files: dict[str, int] = {}
     for relative, _, message in unique:
@@ -557,6 +561,8 @@ def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
         "errors_by_file": dict(sorted(files.items(), key=lambda item: (-item[1], item[0]))),
         "sample_errors": sample_errors_one_per_file(unique),
         "syntax_files": syntax_files,
+        "symbol_files": symbol_files,
+        "merge_damaged_files": merge_damaged,
         "log_tail": [line for line in text.splitlines() if line.strip()][-12:],
         "log": str(log_path),
     }
@@ -625,28 +631,41 @@ def format_compile_digest(result: dict, limit: int = 8) -> list[str]:
     return lines
 
 
-def repair_until_parseable(enabled: bool, compile_result: dict, work: Path, workspace: Path,
-                           compile_again) -> tuple[dict, list[dict]]:
-    """Re-merge the files javac could not parse and compile again.
+def repair_until_stable(enabled: bool, compile_result: dict, work: Path, workspace: Path,
+                        compile_again) -> tuple[dict, list[dict]]:
+    """Re-merge the files the line merge damaged and compile again.
 
-    Only parse failures are repaired: the pinned 26.3 decompilation has none, so
-    a parse failure is merge damage, and a file that parses is left untouched.
-    Each file is attempted once, so the loop cannot spin.
+    Two diagnostics mean merge damage: a file that does not parse, and a caller
+    whose declaration the merge left on the other side (`cannot find symbol`).
+    The pinned 26.3 decompilation has neither, so both are the merge's own. Each
+    file is attempted once; a file still reported after its repair is replaced
+    with the 26.3 source, so the pass cannot leave a known-broken file behind.
     """
     repairs: list[dict] = []
     attempted: set[str] = set()
+    forced: set[str] = set()
     for _ in range(MAX_MERGE_REPAIRS if enabled else 0):
-        damaged = [
-            name for name in compile_result.get("syntax_files", []) if name not in attempted
-        ]
-        if not damaged:
+        damaged = list(compile_result.get("merge_damaged_files") or [])
+        fresh = [name for name in damaged if name not in attempted]
+        repeat = [name for name in damaged if name in attempted and name not in forced]
+        if not fresh and not repeat:
             break
-        attempted.update(damaged)
-        repaired = repair_merge_damage(damaged, work, workspace)
+        attempted.update(fresh)
+        forced.update(repeat)
+        triggers = {
+            name: "parse" if name in (compile_result.get("syntax_files") or []) else "symbol"
+            for name in fresh + repeat
+        }
+        repaired = repair_merge_damage(fresh + repeat, work, workspace, force_source=set(repeat))
         if not repaired:
             break
+        for item in repaired:
+            item["trigger"] = triggers.get(item["file"], "unknown")
         repairs.extend(repaired)
-        log(f"re-merged {len(repaired)} file(s) the line merge left unparseable; compiling again")
+        log(
+            f"repaired {len(repaired)} file(s) the line merge damaged"
+            f" ({len(repeat)} from the 26.3 source); compiling again"
+        )
         compile_result = compile_again()
     return compile_result, repairs
 
@@ -687,16 +706,19 @@ def verified_patched_tree(work: Path) -> Path | None:
     return snapshot
 
 
-def repair_merge_damage(files: list[str], work: Path, workspace: Path) -> list[dict]:
-    """Re-merge, at Java member granularity, the files javac cannot parse.
+def repair_merge_damage(files: list[str], work: Path, workspace: Path,
+                        force_source: set[str] | None = None) -> list[dict]:
+    """Re-merge, at Java member granularity, the files the line merge damaged.
 
     The line merge splices both sides' edits together inside one method, which
-    is how a body ends up with an orphaned `else` or a second `}`. The member
-    merge keeps whole members, so its result parses. It is only used for files
-    that actually failed to parse, so code the line merge got right is left
-    exactly as it was. When even the member merge cannot produce a balanced
-    file, the 26.3 source is used, which always parses.
+    is how a body ends up with an orphaned `else`, a second `}`, or a caller
+    whose declaration went to the other side. The member merge keeps whole
+    members, so its result parses and its declarations match its callers. It is
+    only used for files javac names, so code the line merge got right is left
+    alone. When the member merge cannot produce a balanced file, or a file is
+    still reported after one, the 26.3 source is used, which always parses.
     """
+    forced = force_source or set()
     stage("repair-merge-damage")
     target_root = work / "263-source" / "source"
     base_root = work / "vanilla-262-java"
@@ -711,6 +733,13 @@ def repair_merge_damage(files: list[str], work: Path, workspace: Path) -> list[d
         target_text = target.read_text(encoding="utf-8", errors="surrogateescape")
         outcome: dict = {"file": relative, "mode": "26.3-source"}
         source = target_text
+        if relative in forced:
+            outcome["reason"] = "still reported after a member merge"
+            for destination in (merged_root / relative, staged_root / relative):
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_text(source, encoding="utf-8", errors="surrogateescape", newline="")
+            repaired.append(outcome)
+            continue
         base = base_root / relative
         patched = patched_root / relative if patched_root is not None else None
         if patched is not None and base.is_file() and patched.is_file():
@@ -727,16 +756,19 @@ def repair_merge_damage(files: list[str], work: Path, workspace: Path) -> list[d
                     "mode": "member-merge",
                     "conceded_total": len(info.conceded),
                     "conceded": info.conceded[:10],
+                    "conceded_truncated": max(0, len(info.conceded) - 10),
                     "dropped_total": len(info.dropped),
+                    "dropped": info.dropped[:10],
+                    "dropped_truncated": max(0, len(info.dropped) - 10),
                     "imports_replaced_total": len(info.imports_replaced),
                     "imports_replaced": info.imports_replaced[:10],
+                    "imports_replaced_truncated": max(0, len(info.imports_replaced) - 10),
                 }
                 source = merged_text
         else:
-            outcome["reason"] = (
-                "the 26.2 tree could not be verified" if patched_root is None
-                else "no 26.2 counterpart to merge from"
-            )
+            # Nothing to merge from (a 26.3-only class, or an unverified 26.2
+            # tree): leave the line merge alone rather than claim a repair.
+            continue
         for destination in (merged_root / relative, staged_root / relative):
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(source, encoding="utf-8", errors="surrogateescape", newline="")
@@ -850,21 +882,30 @@ def write_report(work: Path, report: dict) -> None:
             lines.extend(["", note])
     repairs = report.get("merge_repairs") or []
     if repairs:
+        member = sum(1 for item in repairs if item["mode"] == "member-merge")
         lines.extend(
             [
                 "",
                 "### Merge repair",
                 "",
-                f"The line merge left {len(repairs)} file(s) that javac could not parse. Each was "
-                "re-merged at Java member granularity, which keeps whole members instead of "
-                "splicing lines:",
+                f"The line merge damaged {len(repairs)} file(s): they either did not parse or "
+                "named a declaration it had left on the other side. "
+                f"{member} were re-merged at Java member granularity (whole members instead of "
+                "spliced lines)"
+                + (
+                    f", and {len(repairs) - member} fell back to the 26.3 source."
+                    if len(repairs) > member
+                    else "."
+                ),
                 "",
             ]
         )
         for item in repairs[:12]:
-            detail = item["mode"]
+            detail = f"{item['mode']} ({item.get('trigger', '?')})"
             if item.get("conceded_total"):
                 detail += f", {item['conceded_total']} member(s) left to 26.3"
+            if item.get("conceded_truncated"):
+                detail += f" (+{item['conceded_truncated']} more)"
             if item.get("imports_replaced_total"):
                 detail += f", {item['imports_replaced_total']} import(s) rebound to 26.3"
             if item.get("reason"):
@@ -996,7 +1037,7 @@ def build_263(args, report, started, work, patcher_root, output, sounds) -> int:
     }
     stage_project(workspace, merged, work)
     compile_result = compile_game(workspace, java25_home, work)
-    compile_result, repairs = repair_until_parseable(
+    compile_result, repairs = repair_until_stable(
         args.repair_merge,
         compile_result,
         work,

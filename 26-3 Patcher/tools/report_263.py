@@ -26,10 +26,17 @@ def annotation(report: dict | None) -> str:
         repairs = report.get("merge_repairs") or []
         repaired = ""
         if repairs:
+            member = sum(1 for item in repairs if item.get("mode") == "member-merge")
             remaining = len(compile_result.get("syntax_files") or [])
             repaired = (
-                f" {len(repairs)} file(s) the line merge left unparseable were re-merged at "
-                "member granularity"
+                f" {len(repairs)} file(s) the line merge damaged were repaired"
+                f" ({member} by member merge"
+                + (
+                    f", {len(repairs) - member} from the 26.3 source"
+                    if len(repairs) > member
+                    else ""
+                )
+                + ")"
                 + (f"; {remaining} still do not parse." if remaining else ".")
             )
         return (

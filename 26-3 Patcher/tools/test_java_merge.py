@@ -148,7 +148,7 @@ class A {
    private int plain;
 }
 """
-        _, types = java_merge.split_types(source)
+        _, types, _ = java_merge.split_types(source)
         self.assertEqual([member.key for member in types[0].members],
                          ["field TABLE", "field plain"])
 
@@ -164,13 +164,13 @@ class A {
    }
 }
 """
-        _, types = java_merge.split_types(source)
+        _, types, _ = java_merge.split_types(source)
         keys = [member.key for member in types[0].members]
         self.assertEqual(keys, ["type Configs", "type Helper"])
 
     def test_members_on_one_line_are_split(self):
         source = "package p;\n\nclass A {\n   int x;   int y;\n}\n"
-        _, types = java_merge.split_types(source)
+        _, types, _ = java_merge.split_types(source)
         self.assertEqual([member.key for member in types[0].members], ["field x", "field y"])
         self.assertIn("int y", types[0].members[1].text)
 
@@ -193,12 +193,12 @@ class A {
         self.assertIn('String value() default "";', text)
 
     def test_split_finds_header_and_type(self):
-        header, types = java_merge.split_types(BASE)
+        header, types, _ = java_merge.split_types(BASE)
         self.assertIn("package example;", header)
         self.assertEqual([part.key for part in types], ["type Sample"])
 
     def test_members_keep_javadoc_and_order(self):
-        _, types = java_merge.split_types(BASE)
+        _, types, _ = java_merge.split_types(BASE)
         keys = [member.key for member in types[0].members]
         self.assertEqual(keys[0], "field count")
         self.assertIn("add(intleft,intright)", keys)
@@ -207,8 +207,23 @@ class A {
         self.assertIn("/**", add.text)
         self.assertIn("Helper.", add.text)
 
+    def test_comments_between_types_survive(self):
+        source = (
+            "package p;\n\n"
+            "class A {\n}\n\n"
+            "// between the types\n"
+            "class B {\n}\n\n"
+            "/* trailing note */\n"
+        )
+        text, info = java_merge.reconcile(source, source, source)
+        self.assertEqual(text, source)
+
+    def test_self_merge_is_byte_identical(self):
+        text, info = java_merge.reconcile(BASE, BASE, BASE)
+        self.assertEqual(text, BASE)
+
     def test_render_round_trips_unchanged_source(self):
-        header, types = java_merge.split_types(BASE)
+        header, types, _ = java_merge.split_types(BASE)
         rebuilt = header + "\n\n" + "\n\n".join(java_merge._render_type(part) for part in types) + "\n"
         self.assertEqual(java_merge.tokenize(rebuilt) and java_merge.normalized(java_merge.tokenize(rebuilt)),
                          java_merge.normalized(java_merge.tokenize(BASE)))
@@ -281,10 +296,16 @@ class ReconcileTests(unittest.TestCase):
         self.assertIn("type A type Configs", info.conceded)
         self.assertEqual(info.added, [])
 
-    def test_conflicting_files_stay_structurally_valid(self):
+    def test_damage_inside_one_side_is_kept_and_rejected(self):
+        # The merge moves text, it does not invent fixes: a member that is broken
+        # on one side stays broken, and the checked wrapper refuses it so the
+        # caller can fall back to the 26.3 source.
         broken = TARGET.replace("   public void keep() {", "   public void keep() {\n      }")
         text, info = java_merge.reconcile(broken, BASE, PATCHED)
-        self.assertTrue(java_merge.check_balance(text)[0])
+        self.assertFalse(java_merge.check_balance(text)[0])
+        checked, info, reason = java_merge.reconcile_checked(broken, BASE, PATCHED)
+        self.assertIsNone(checked)
+        self.assertTrue(reason)
 
 
 if __name__ == "__main__":

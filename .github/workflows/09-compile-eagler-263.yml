@@ -16,9 +16,10 @@ run-name: "09 - Compile 26.3 HTML"
 # workflow changes.
 #
 # A line merge can splice both sides' edits together inside one method, which
-# is how a file ends up unparseable. The driver re-merges exactly the files
-# javac rejects, at Java member granularity, and compiles again (input:
-# repair_merge), so what is left in the report is port work, not merge damage.
+# is how a file ends up unparseable or keeps a caller whose declaration went to
+# the other side. The driver re-merges exactly the files javac names, at Java
+# member granularity, and compiles again (input: repair_merge), so what is left
+# in the report is port work, not merge damage.
 #
 # The pipeline lives in 26-3 Patcher/tools/build_263.py so it can be run
 # locally: python3 "26-3 Patcher/tools/build_263.py" --work /tmp/eagler-263
@@ -45,7 +46,7 @@ on:
         default: true
         type: boolean
       repair_merge:
-        description: "Re-merge files the line merge left unparseable"
+        description: "Re-merge files the line merge broke (parse or missing symbol)"
         required: false
         default: true
         type: boolean

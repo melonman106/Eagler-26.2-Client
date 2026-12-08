@@ -274,7 +274,7 @@ def test_report_annotation() -> None:
     )
     check(
         "annotation says the merge damage was repaired",
-        "1 file(s) the line merge left unparseable were re-merged" in with_repairs,
+        "1 file(s) the line merge damaged were repaired (1 by member merge)" in with_repairs,
         with_repairs,
     )
     check(
@@ -397,7 +397,7 @@ def test_merge_repair(build) -> None:
         broken = "package p;\n\nclass A {\n   void tick() {\n      count++;\n   }\n}\n   }\n"
         (merged_dir / "A.java").write_text(broken, encoding="utf-8")
         (staged_dir / "A.java").write_text(broken, encoding="utf-8")
-        # A file with no 26.2 counterpart must fall back to the 26.3 source.
+        # A file with no 26.2 counterpart cannot be repaired by merging.
         (target_dir / "B.java").write_text("package p;\n\nclass B {\n}\n", encoding="utf-8")
 
         outcome = build.repair_merge_damage(["p/A.java", "p/B.java"], work, workspace)
@@ -412,7 +412,7 @@ def test_merge_repair(build) -> None:
             "the merged tree gets the same repair as the staged tree",
             (merged_dir / "A.java").read_text(encoding="utf-8") == a_text,
         )
-        check("a file without a 26.2 counterpart uses the 26.3 source", by_file["p/B.java"]["mode"] == "26.3-source", str(by_file))
+        check("a file without a 26.2 counterpart is left alone", "p/B.java" not in by_file, str(by_file))
 
         report = {
             "status": "port-not-compiling",
@@ -461,11 +461,18 @@ def test_patched_tree_verification(build) -> None:
 def test_repair_loop(build) -> None:
     work = pathlib.Path(tempfile.mkdtemp(prefix="loop-"))
     workspace = work / "ws"
-    first = {"status": "failed", "syntax_files": ["p/A.java"]}
-    second = {"status": "failed", "syntax_files": []}
+    first = {"status": "failed", "syntax_files": ["p/A.java"],
+             "merge_damaged_files": ["p/A.java"]}
+    second = {"status": "failed", "syntax_files": [], "merge_damaged_files": []}
     repairs = [{"file": "p/A.java", "mode": "member-merge"}]
     original = build.repair_merge_damage
-    build.repair_merge_damage = lambda files, path, ws: repairs
+    seen: list[tuple[list[str], set[str]]] = []
+
+    def fake_repair(files, path, ws, force_source=None):
+        seen.append((list(files), set(force_source or ())))
+        return repairs
+
+    build.repair_merge_damage = fake_repair
     try:
         calls = []
 
@@ -473,17 +480,26 @@ def test_repair_loop(build) -> None:
             calls.append(1)
             return second
 
-        result, recorded = build.repair_until_parseable(True, first, work, workspace, compile_again)
+        result, recorded = build.repair_until_stable(True, first, work, workspace, compile_again)
         check("a repair triggers a second compile", calls == [1], str(calls))
         check("the loop returns the second compile result", result is second)
         check("the loop records the repair", recorded == repairs, str(recorded))
+        check("the first repair is a member merge", seen == [(["p/A.java"], set())], str(seen))
 
         calls.clear()
-        result, recorded = build.repair_until_parseable(False, first, work, workspace, compile_again)
+        seen.clear()
+        result, recorded = build.repair_until_stable(False, first, work, workspace, compile_again)
         check("--no-merge-repair skips the repair", recorded == [] and result is first and calls == [])
 
-        result, recorded = build.repair_until_parseable(True, first, work, workspace, lambda: first)
-        check("a file that still does not parse is not retried", recorded == repairs, str(recorded))
+        seen.clear()
+        result, recorded = build.repair_until_stable(True, first, work, workspace, lambda: first)
+        check("a file still reported is retried once", len(seen) == 2, str(seen))
+        check(
+            "the retry falls back to the 26.3 source",
+            seen[-1] == (["p/A.java"], {"p/A.java"}),
+            str(seen),
+        )
+        check("the second attempt is recorded too", len(recorded) == 2, str(recorded))
     finally:
         build.repair_merge_damage = original
         shutil.rmtree(work)

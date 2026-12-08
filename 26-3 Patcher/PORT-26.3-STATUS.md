@@ -76,27 +76,35 @@ A Gradle compile was attempted with the 26.2 platform skeleton, 26.3 library
 versions (authlib 10.0.77, brigadier 1.3.11, jtracy 1.14.38, Netty 4.2.16,
 JOML 1.10.9) and Temurin 25.
 
-The line merge left six files unparseable (41 parse diagnostics: orphaned
-`else`/`case`, missing and extra braces). The build driver re-merges a file only
-when javac cannot parse it, at Java member granularity, and compiles again. All
-six were repaired that way and the compile then reported **314 distinct of 340
-diagnostics with no parse failures**: every remaining error is semantic. The
-repair left 20 members those six files changed in common with 26.3 to the 26.3
-side and dropped 43 members 26.3 removed; both lists are in the build report.
+The line merge damaged files in two ways: six did not parse (41 diagnostics:
+orphaned `else`/`case`, missing and extra braces), and 51 named a symbol the
+merge had left on the other side (a caller whose declaration went with 26.3).
+The pinned 26.3 decompilation has neither, so both are merge damage. The build
+driver re-merges exactly the files javac names, at Java member granularity,
+compiles again, and repeats once. A file still reported after its own repair is
+replaced with the 26.3 source; a class with no 26.2 counterpart is left alone,
+because there is nothing to merge from.
 
-314 is the number for a tree that still contains the port. Replacing the same
-six files with the untouched 26.3 source measures 292, smaller only because it
-deletes the Eaglercraft hooks those files add (`MouseHandler` grab/release,
-`Minecraft`'s platform loop, `LevelRenderer`'s mesh path). The repair also
-records every import it rebound to the 26.3 class (22 across the six files, 12
-in `Minecraft.java` alone): a repaired file can type-check against a different
-class with the same simple name, so the substitution is listed rather than
-silent.
+That two-pass repair reports **209 distinct of 217 diagnostics with no parse
+failures**: every remaining error is semantic. It repaired 46 files (44 by
+member merge, 2 from the 26.3 source), left 54 members those files changed in
+common with 26.3 to the 26.3 side, and rebound 46 imports. Repairing only parse
+failures, as the first version did, measures 314; the missing-symbol pass is
+worth 105 diagnostics.
+
+209 is the number for a tree that still contains the port. Replacing the six
+unparseable files with the untouched 26.3 source measures 292, smaller only
+because it deletes the Eaglercraft hooks those files add (`MouseHandler`
+grab/release, `Minecraft`'s platform loop, `LevelRenderer`'s mesh path). Every
+rebound import is recorded (46 across the repaired files, 12 in `Minecraft.java`
+alone): a repaired file can type-check against a different class with the same
+simple name, so the substitution is listed rather than silent.
 
 | Remaining diagnostic | Count |
 | --- | --- |
-| `cannot find symbol` | 220 |
+| `cannot find symbol` | 112 |
 | `incompatible types: invalid method reference` | 11 |
+| `method does not override ... supertype` | 10 |
 | `method does not override or implement a method from a supertype` | 10 |
 | `MouseHandler.onMove` no longer applicable | 4 |
 | `pipelineLayout` in a static context | 4 |
