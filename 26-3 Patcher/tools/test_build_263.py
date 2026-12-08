@@ -193,6 +193,24 @@ def test_compile_digest(build) -> None:
     )
 
 
+def test_compile_failure_classes(build) -> None:
+    javac_failure = {"status": "failed", "unique_errors": 41, "raw_errors": 42}
+    tool_failure = {"status": "failed", "unique_errors": 0, "raw_errors": 0}
+    compiled = {"status": "compiled", "unique_errors": 0, "raw_errors": 0}
+    check(
+        "javac errors are the unfinished-port state",
+        not build.compile_failed_without_diagnostics(javac_failure),
+    )
+    check(
+        "a compile with no diagnostics is a tool failure",
+        build.compile_failed_without_diagnostics(tool_failure),
+    )
+    check(
+        "a successful compile is not a failure",
+        not build.compile_failed_without_diagnostics(compiled),
+    )
+
+
 def test_error_count(build) -> None:
     duplicated = (
         "/x/A.java:1: error: ';' expected\n"
@@ -210,6 +228,7 @@ def main() -> int:
     test_packager_patch(build)
     test_report_statuses(build)
     test_compile_digest(build)
+    test_compile_failure_classes(build)
     test_error_count(build)
     if FAILURES:
         print(f"\n{len(FAILURES)} check(s) failed")

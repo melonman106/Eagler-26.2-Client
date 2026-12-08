@@ -536,8 +536,18 @@ def compile_game(workspace: Path, java25_home: Path, work: Path) -> dict:
         "errors_by_message": dict(sorted(messages.items(), key=lambda item: (-item[1], item[0]))),
         "errors_by_file": dict(sorted(files.items(), key=lambda item: (-item[1], item[0]))),
         "sample_errors": [f"{relative}:{line}: {message}" for relative, line, message in unique[:20]],
+        "log_tail": [line for line in text.splitlines() if line.strip()][-12:],
         "log": str(log_path),
     }
+
+
+def compile_failed_without_diagnostics(result: dict) -> bool:
+    """True when Gradle failed but javac reported nothing (toolchain, OOM, deps).
+
+    That is an infrastructure failure, not the expected unfinished-port state,
+    so it must not be labelled as one.
+    """
+    return result.get("status") == "failed" and not result.get("unique_errors")
 
 
 def format_compile_digest(result: dict, limit: int = 8) -> list[str]:
@@ -795,6 +805,13 @@ def build_263(args, report, started, work, patcher_root, output, sounds) -> int:
     compile_result = compile_game(workspace, java25_home, work)
     report["compile"] = compile_result
     report["elapsed_seconds"] = round(time.time() - started, 1)
+
+    if compile_failed_without_diagnostics(compile_result):
+        raise BuildError(
+            "the Gradle compile failed without any javac diagnostics, so this is not the "
+            "unfinished-port state; the last log lines are: "
+            + " | ".join(compile_result.get("log_tail", []))
+        )
 
     if compile_result["status"] != "compiled":
         report["status"] = "port-not-compiling"

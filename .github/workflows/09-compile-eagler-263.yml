@@ -115,12 +115,12 @@ jobs:
           BUILD_HTML: ${{ inputs.build_html }}
         run: |
           set -Eeuo pipefail
-          # Name the exit code, so the annotation on a red run says whether the
-          # port is simply unfinished (3) or a real pipeline step broke (4).
+          # Name the exit code in the log. The report step below owns the one
+          # annotation, because it can read the report and name the files.
           trap 'status=$?
             case "$status" in
-              3) echo "::error title=26.3 port does not compile (expected while unfinished)::exit 3 from build_263.py: the re-targeted 26.3 source still has compile errors, so no HTML was produced. The step log above lists the worst files and the first errors; the build report artifact has the full list." ;;
-              4) echo "::error title=26.3 pipeline failed::exit 4 from build_263.py: an input, download or tool step failed before the compile. The build report artifact names the stage." ;;
+              3) echo "build_263.py exited 3: the re-targeted 26.3 source does not compile (expected while the port is unfinished); the report step below carries the details." ;;
+              4) echo "build_263.py exited 4: a pipeline step failed before the compile; the report step below names the stage." ;;
               *) echo "::error::The 26.3 build step failed at line $LINENO: $BASH_COMMAND (exit $status)" ;;
             esac
             exit "$status"' ERR
@@ -222,10 +222,17 @@ jobs:
                   "the step log above lists the first errors and the build report "
                   "artifact has the full list."
               )
+          elif status == "pipeline-failed":
+              stage = report.get("stage", "unknown")
+              error = report.get("error", "no error recorded")
+              print(
+                  f"::error title=26.3 pipeline failed at {stage}::"
+                  f"{error} The build report artifact has the stage and elapsed time."
+              )
           else:
               print(f"::error title=26.3 build failed::status={status}")
           PY
           else
-            echo "::error title=26.3 build failed::the build did not write a report"
+            echo "::error title=26.3 pipeline failed::the build did not write a report"
           fi
           exit 1
