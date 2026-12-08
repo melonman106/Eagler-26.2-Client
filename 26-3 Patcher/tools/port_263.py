@@ -99,8 +99,7 @@ def read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="surrogateescape")
 
 
-def reconcile_members(target: Path, base: Path, patched: Path, destination: Path,
-                      prefer: str = "target", removed: str = "drop") -> dict:
+def reconcile_members(target: Path, base: Path, patched: Path, destination: Path) -> dict:
     """Merge one file at Java member granularity and write the result.
 
     The line merge stays the reference: it is used for every file the patched
@@ -112,14 +111,9 @@ def reconcile_members(target: Path, base: Path, patched: Path, destination: Path
     patched_text = read_text(patched)
     if patched_text == base_text:
         return {"status": "unchanged"}
-    try:
-        merged, info = java_merge.reconcile(target_text, base_text, patched_text,
-                                           prefer=prefer, removed=removed)
-    except Exception as error:  # a splitter miss must never break the replay
-        return {"status": "failed", "reason": f"{type(error).__name__}: {error}"}
-    ok, reason = java_merge.check_balance(merged)
-    if not ok:
-        return {"status": "failed", "reason": f"unbalanced result: {reason}"}
+    merged, info, reason = java_merge.reconcile_checked(target_text, base_text, patched_text)
+    if merged is None:
+        return {"status": "failed", "reason": reason}
     if not merged.lstrip().startswith(("package ", "import ", "/**", "/*", "//")):
         return {"status": "failed", "reason": "result does not start like a Java source file"}
     destination.write_text(merged, encoding="utf-8", errors="surrogateescape", newline="")
@@ -127,7 +121,7 @@ def reconcile_members(target: Path, base: Path, patched: Path, destination: Path
         "status": "merged",
         "conceded": info.conceded,
         "dropped": info.dropped,
-        "kept": info.kept_removed,
+        "imports": info.imports_replaced,
         "added": len(info.added),
         "patched_members": info.patched_members,
     }
@@ -143,12 +137,6 @@ def main() -> int:
     parser.add_argument("--resolve", choices=("markers", "ours", "theirs"), default="markers",
                         help="keep conflict markers (default), or resolve every conflict to the 26.3 "
                              "side (ours) or the patched 26.2 side (theirs)")
-    parser.add_argument("--reconcile-prefer", choices=("target", "patched"), default="target",
-                        help="member text kept when both sides changed it: 'target' is the 26.3 "
-                             "decompiled body, 'patched' is the hand-written 26.2 Eaglercraft body")
-    parser.add_argument("--reconcile-removed", choices=("drop", "keep"), default="drop",
-                        help="members Eaglercraft kept but 26.3 removed: 'drop' follows 26.3, "
-                             "'keep' preserves calls that still use them")
     parser.add_argument("--reconcile", choices=("members", "none"), default="none",
                         help="merge each modified file at Java member granularity instead of "
                              "line by line; 'none' (default) keeps the plain line merge, which "
@@ -190,7 +178,7 @@ def main() -> int:
     reconcile_failed: list[dict[str, str]] = []
     conceded: list[str] = []
     dropped_members: list[str] = []
-    kept_members: list[str] = []
+    replaced_imports: list[str] = []
     added_members = 0
     replayed_members = 0
 
@@ -232,14 +220,13 @@ def main() -> int:
         code = merge_file(target[target_relative], base[merge_base], patched_file, destination, labels)
         if args.reconcile == "members":
             outcome = reconcile_members(
-                target[target_relative], base[merge_base], patched_file, destination,
-                prefer=args.reconcile_prefer, removed=args.reconcile_removed,
+                target[target_relative], base[merge_base], patched_file, destination
             )
             if outcome["status"] == "merged":
                 reconciled.append(relative)
                 conceded.extend(outcome["conceded"])
                 dropped_members.extend(outcome["dropped"])
-                kept_members.extend(outcome["kept"])
+                replaced_imports.extend(outcome["imports"])
                 added_members += outcome["added"]
                 replayed_members += outcome["patched_members"]
             elif outcome["status"] == "failed":
@@ -281,19 +268,17 @@ def main() -> int:
         "resolve": args.resolve,
         "reconcile": {
             "mode": args.reconcile,
-            "prefer": args.reconcile_prefer,
-            "removed": args.reconcile_removed,
             "files_reconciled": len(reconciled),
             "failed": reconcile_failed,
             "members_from_patched": replayed_members,
             "members_added_by_patched": added_members,
             "members_conceded_to_263": len(conceded),
             "members_dropped_with_263": len(dropped_members),
-            "members_kept_after_263_removal": len(kept_members),
+            "imports_rebound_to_263": len(replaced_imports),
             "conceded": conceded[:CONCEDED_SAMPLE_LIMIT],
             "conceded_truncated": max(0, len(conceded) - CONCEDED_SAMPLE_LIMIT),
             "dropped": dropped_members[:CONCEDED_SAMPLE_LIMIT],
-            "kept": kept_members[:CONCEDED_SAMPLE_LIMIT],
+            "imports": replaced_imports[:CONCEDED_SAMPLE_LIMIT],
         },
         "counts": {
             "base_files": len(base),
@@ -321,7 +306,7 @@ def main() -> int:
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"counts": report["counts"], "reconcile": {
         key: value for key, value in report["reconcile"].items()
-        if key not in ("conceded", "dropped", "kept", "failed")
+        if key not in ("conceded", "dropped", "imports", "failed")
     }}, indent=2))
     print(f"report: {args.report}")
     if report["reconcile"]["failed"]:

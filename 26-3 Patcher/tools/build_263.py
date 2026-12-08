@@ -625,6 +625,32 @@ def format_compile_digest(result: dict, limit: int = 8) -> list[str]:
     return lines
 
 
+def repair_until_parseable(enabled: bool, compile_result: dict, work: Path, workspace: Path,
+                           compile_again) -> tuple[dict, list[dict]]:
+    """Re-merge the files javac could not parse and compile again.
+
+    Only parse failures are repaired: the pinned 26.3 decompilation has none, so
+    a parse failure is merge damage, and a file that parses is left untouched.
+    Each file is attempted once, so the loop cannot spin.
+    """
+    repairs: list[dict] = []
+    attempted: set[str] = set()
+    for _ in range(MAX_MERGE_REPAIRS if enabled else 0):
+        damaged = [
+            name for name in compile_result.get("syntax_files", []) if name not in attempted
+        ]
+        if not damaged:
+            break
+        attempted.update(damaged)
+        repaired = repair_merge_damage(damaged, work, workspace)
+        if not repaired:
+            break
+        repairs.extend(repaired)
+        log(f"re-merged {len(repaired)} file(s) the line merge left unparseable; compiling again")
+        compile_result = compile_again()
+    return compile_result, repairs
+
+
 def syntax_damaged_files(errors: list[tuple[str, int, str]]) -> list[str]:
     """Files whose diagnostics are parse failures, not type errors."""
     return sorted(
@@ -634,6 +660,31 @@ def syntax_damaged_files(errors: list[tuple[str, int, str]]) -> list[str]:
             if any(token in message for token in SYNTAX_ERRORS)
         }
     )
+
+
+def verified_patched_tree(work: Path) -> Path | None:
+    """The pristine 26.2 tree, or None when the copy cannot be trusted.
+
+    `port_to_263` copies the workspace before staging. Reusing a workspace that
+    was already staged gives that copy the 7,392-file merged tree instead, so
+    the file count is checked against the merge report before it is used.
+    """
+    snapshot = work / "patched-262-java"
+    report_path = work / "port-report.json"
+    if not snapshot.is_dir() or not report_path.is_file():
+        return None
+    try:
+        expected = json.loads(report_path.read_text(encoding="utf-8"))["counts"]["patched_files"]
+    except (json.JSONDecodeError, KeyError, OSError):
+        return None
+    on_disk = sum(1 for _ in snapshot.rglob("*.java"))
+    if on_disk != expected:
+        log(
+            f"the 26.2 tree kept at {snapshot} has {on_disk} Java files, not the {expected} the "
+            "patch set has; the merge repair will use the 26.3 source instead"
+        )
+        return None
+    return snapshot
 
 
 def repair_merge_damage(files: list[str], work: Path, workspace: Path) -> list[dict]:
@@ -649,7 +700,7 @@ def repair_merge_damage(files: list[str], work: Path, workspace: Path) -> list[d
     stage("repair-merge-damage")
     target_root = work / "263-source" / "source"
     base_root = work / "vanilla-262-java"
-    patched_root = work / "patched-262-java"
+    patched_root = verified_patched_tree(work)
     merged_root = work / "merged-java"
     staged_root = workspace / "game" / "src" / "main" / "java"
     repaired: list[dict] = []
@@ -661,31 +712,31 @@ def repair_merge_damage(files: list[str], work: Path, workspace: Path) -> list[d
         outcome: dict = {"file": relative, "mode": "26.3-source"}
         source = target_text
         base = base_root / relative
-        patched = patched_root / relative
-        if base.is_file() and patched.is_file():
-            try:
-                merged_text, info = java_merge.reconcile(
-                    target_text,
-                    base.read_text(encoding="utf-8", errors="surrogateescape"),
-                    patched.read_text(encoding="utf-8", errors="surrogateescape"),
-                )
-            except Exception as error:  # a splitter miss must not stop the build
-                outcome["reason"] = f"{type(error).__name__}: {error}"
+        patched = patched_root / relative if patched_root is not None else None
+        if patched is not None and base.is_file() and patched.is_file():
+            merged_text, info, reason = java_merge.reconcile_checked(
+                target_text,
+                base.read_text(encoding="utf-8", errors="surrogateescape"),
+                patched.read_text(encoding="utf-8", errors="surrogateescape"),
+            )
+            if merged_text is None:
+                outcome["reason"] = reason
             else:
-                ok, reason = java_merge.check_balance(merged_text)
-                if ok:
-                    outcome = {
-                        "file": relative,
-                        "mode": "member-merge",
-                        "conceded_total": len(info.conceded),
-                        "conceded": info.conceded[:10],
-                        "dropped_total": len(info.dropped),
-                    }
-                    source = merged_text
-                else:
-                    outcome["reason"] = reason
+                outcome = {
+                    "file": relative,
+                    "mode": "member-merge",
+                    "conceded_total": len(info.conceded),
+                    "conceded": info.conceded[:10],
+                    "dropped_total": len(info.dropped),
+                    "imports_replaced_total": len(info.imports_replaced),
+                    "imports_replaced": info.imports_replaced[:10],
+                }
+                source = merged_text
         else:
-            outcome["reason"] = "no 26.2 counterpart to merge from"
+            outcome["reason"] = (
+                "the 26.2 tree could not be verified" if patched_root is None
+                else "no 26.2 counterpart to merge from"
+            )
         for destination in (merged_root / relative, staged_root / relative):
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(source, encoding="utf-8", errors="surrogateescape", newline="")
@@ -814,6 +865,8 @@ def write_report(work: Path, report: dict) -> None:
             detail = item["mode"]
             if item.get("conceded_total"):
                 detail += f", {item['conceded_total']} member(s) left to 26.3"
+            if item.get("imports_replaced_total"):
+                detail += f", {item['imports_replaced_total']} import(s) rebound to 26.3"
             if item.get("reason"):
                 detail += f", {item['reason']}"
             lines.append(f"- `{item['file']}`: {detail}")
@@ -943,24 +996,13 @@ def build_263(args, report, started, work, patcher_root, output, sounds) -> int:
     }
     stage_project(workspace, merged, work)
     compile_result = compile_game(workspace, java25_home, work)
-    # A parse error can only come from the line merge: the pinned 26.3
-    # decompilation has none. Repair those files with the Java-aware merge and
-    # compile again, so a stale splice cannot masquerade as a port failure.
-    repairs: list[dict] = []
-    attempted: set[str] = set()
-    for _ in range(MAX_MERGE_REPAIRS if args.repair_merge else 0):
-        damaged = [
-            name for name in compile_result.get("syntax_files", []) if name not in attempted
-        ]
-        if not damaged:
-            break
-        attempted.update(damaged)
-        repaired = repair_merge_damage(damaged, work, workspace)
-        if not repaired:
-            break
-        repairs.extend(repaired)
-        log(f"re-merged {len(repaired)} file(s) the line merge left unparseable; compiling again")
-        compile_result = compile_game(workspace, java25_home, work)
+    compile_result, repairs = repair_until_parseable(
+        args.repair_merge,
+        compile_result,
+        work,
+        workspace,
+        lambda: compile_game(workspace, java25_home, work),
+    )
     report["merge_repairs"] = repairs
     report["compile"] = compile_result
     report["elapsed_seconds"] = round(time.time() - started, 1)

@@ -148,7 +148,7 @@ class A {
    private int plain;
 }
 """
-        _, types, _ = java_merge.split_types(source)
+        _, types = java_merge.split_types(source)
         self.assertEqual([member.key for member in types[0].members],
                          ["field TABLE", "field plain"])
 
@@ -164,17 +164,41 @@ class A {
    }
 }
 """
-        _, types, _ = java_merge.split_types(source)
+        _, types = java_merge.split_types(source)
         keys = [member.key for member in types[0].members]
         self.assertEqual(keys, ["type Configs", "type Helper"])
 
+    def test_members_on_one_line_are_split(self):
+        source = "package p;\n\nclass A {\n   int x;   int y;\n}\n"
+        _, types = java_merge.split_types(source)
+        self.assertEqual([member.key for member in types[0].members], ["field x", "field y"])
+        self.assertIn("int y", types[0].members[1].text)
+
+    def test_annotation_type_keeps_its_declaration_and_imports_first(self):
+        source = (
+            "package p;\n\n"
+            "import java.lang.annotation.Retention;\n"
+            "import java.lang.annotation.RetentionPolicy;\n\n"
+            "@Retention(RetentionPolicy.RUNTIME)\n"
+            "public @interface Marked {\n"
+            '   String value() default "";\n'
+            "}\n"
+        )
+        text, info = java_merge.reconcile(source, source, source)
+        self.assertTrue(java_merge.check_balance(text)[0], java_merge.check_balance(text)[1])
+        self.assertTrue(text.startswith("package p;\n\nimport "), text)
+        self.assertLess(text.index("import java.lang.annotation.Retention;"), text.index("@Retention"))
+        self.assertEqual(text.count("@interface Marked"), 1, text)
+        self.assertIn("public @interface Marked", text)
+        self.assertIn('String value() default "";', text)
+
     def test_split_finds_header_and_type(self):
-        header, types, _ = java_merge.split_types(BASE)
+        header, types = java_merge.split_types(BASE)
         self.assertIn("package example;", header)
         self.assertEqual([part.key for part in types], ["type Sample"])
 
     def test_members_keep_javadoc_and_order(self):
-        _, types, _ = java_merge.split_types(BASE)
+        _, types = java_merge.split_types(BASE)
         keys = [member.key for member in types[0].members]
         self.assertEqual(keys[0], "field count")
         self.assertIn("add(intleft,intright)", keys)
@@ -184,7 +208,7 @@ class A {
         self.assertIn("Helper.", add.text)
 
     def test_render_round_trips_unchanged_source(self):
-        header, types, _ = java_merge.split_types(BASE)
+        header, types = java_merge.split_types(BASE)
         rebuilt = header + "\n\n" + "\n\n".join(java_merge._render_type(part) for part in types) + "\n"
         self.assertEqual(java_merge.tokenize(rebuilt) and java_merge.normalized(java_merge.tokenize(rebuilt)),
                          java_merge.normalized(java_merge.tokenize(BASE)))
@@ -214,6 +238,27 @@ class ReconcileTests(unittest.TestCase):
         self.assertNotIn("void removed()", self.text)
         self.assertIn("type Sample removed()", self.info.dropped)
 
+    def test_import_rebinding_is_recorded(self):
+        base = "package p;\n\nclass A {\n}\n"
+        target = ("package p;\n\nimport old.pkg.Thing;\n\nclass A {\n"
+                  "   Thing make() {\n      return null;\n   }\n}\n")
+        patched = ("package p;\n\nimport new.pkg.Thing;\n\nclass A {\n"
+                   "   Thing make() {\n      return null;\n   }\n}\n")
+        text, info = java_merge.reconcile(target, base, patched)
+        self.assertIn("import old.pkg.Thing;", text)
+        self.assertNotIn("import new.pkg.Thing;", text)
+        self.assertEqual(info.imports_replaced, ["Thing: new.pkg.Thing -> old.pkg.Thing"])
+
+    def test_checked_merge_rejects_unbalanced_output(self):
+        text, info, reason = java_merge.reconcile_checked("package p;\n\nclass A {\n", "class A {}\n", "class A {}\n")
+        self.assertIsNone(text)
+        self.assertTrue(reason)
+
+    def test_checked_merge_returns_a_balanced_result(self):
+        text, info, reason = java_merge.reconcile_checked(TARGET, BASE, PATCHED)
+        self.assertIsNotNone(text, reason)
+        self.assertTrue(java_merge.check_balance(text)[0])
+
     def test_member_added_by_target_is_kept(self):
         self.assertIn("void fresh()", self.text)
 
@@ -235,26 +280,6 @@ class ReconcileTests(unittest.TestCase):
         self.assertEqual(text.count("record Configs"), 1, text)
         self.assertIn("type A type Configs", info.conceded)
         self.assertEqual(info.added, [])
-
-    def test_patched_preference_keeps_eaglercraft_body(self):
-        text, info = java_merge.reconcile(TARGET, BASE, PATCHED, prefer="patched")
-        self.assertIn("Platform.tick();", text)
-        self.assertNotIn("if (this.count < 0)", text)
-        self.assertEqual(len(info.conceded), 2)
-
-    def test_removed_member_can_be_kept(self):
-        text, info = java_merge.reconcile(TARGET, BASE, PATCHED, removed="keep")
-        self.assertIn("void removed()", text)
-        self.assertIn("type Sample removed()", info.kept_removed)
-        self.assertEqual(info.dropped, [])
-
-    def test_unknown_removal_policy_is_rejected(self):
-        with self.assertRaises(ValueError):
-            java_merge.reconcile(TARGET, BASE, PATCHED, removed="maybe")
-
-    def test_unknown_preference_is_rejected(self):
-        with self.assertRaises(ValueError):
-            java_merge.reconcile(TARGET, BASE, PATCHED, prefer="newest")
 
     def test_conflicting_files_stay_structurally_valid(self):
         broken = TARGET.replace("   public void keep() {", "   public void keep() {\n      }")

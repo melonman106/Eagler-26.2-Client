@@ -143,21 +143,15 @@ class TypePart:
     header: str      # from the declaration start through the opening brace
     members: list[Member]
     closer: str      # the text after the last member through the closing brace
-    trailer: str = ""
 
 
 @dataclass
 class MergeInfo:
     conceded: list[str] = field(default_factory=list)
     dropped: list[str] = field(default_factory=list)
-    kept_removed: list[str] = field(default_factory=list)
     added: list[str] = field(default_factory=list)
+    imports_replaced: list[str] = field(default_factory=list)
     patched_members: int = 0
-    target_members: int = 0
-
-    @property
-    def empty(self) -> bool:
-        return not (self.conceded or self.dropped or self.added)
 
 
 def _line_start(source: str, offset: int) -> int:
@@ -165,9 +159,16 @@ def _line_start(source: str, offset: int) -> int:
     return 0 if newline < 0 else newline + 1
 
 
-def _line_end(source: str, offset: int) -> int:
-    newline = source.find("\n", offset)
-    return len(source) if newline < 0 else newline + 1
+def _slice_end(source: str, offset: int) -> int:
+    """End of a member slice: trailing blanks plus the newline, never the next token."""
+    index = offset
+    while index < len(source) and source[index] in " \t":
+        index += 1
+    if index < len(source) and source[index] == "\r":
+        index += 1
+    if index < len(source) and source[index] == "\n":
+        index += 1
+    return index
 
 
 def _matching_brace(tokens: list[Token], open_index: int) -> int:
@@ -204,6 +205,8 @@ def _declaration_head(tokens: list[Token]) -> int:
         if token.text in MODIFIERS:
             index += 1
             continue
+        if token.text == "@" and index + 1 < len(tokens) and tokens[index + 1].text in TYPE_KEYWORDS:
+            break  # '@interface' is the declaration, not an annotation
         if token.text == "@" and index + 1 < len(tokens):
             index += 2
             if index < len(tokens) and tokens[index].text == "(":
@@ -220,6 +223,9 @@ def _member_key(tokens: list[Token]) -> str:
     if head < len(tokens) and tokens[head].text in TYPE_KEYWORDS:
         if head + 1 < len(tokens) and tokens[head + 1].kind == "ident":
             return f"type {tokens[head + 1].text}"
+    if head + 1 < len(tokens) and tokens[head].text == "@" and tokens[head + 1].text == "interface":
+        if head + 2 < len(tokens) and tokens[head + 2].kind == "ident":
+            return f"type {tokens[head + 2].text}"
     if tokens and tokens[0].text in ("{", "static"):
         return "initializer"
     depth = 0
@@ -291,7 +297,7 @@ def _split_members(source: str, tokens: list[Token], body_open: int,
         counts[key] = counts.get(key, 0) + 1
         if counts[key] > 1:
             key = f"{key}#{counts[key]}"
-        end = _line_end(source, span[-1].end)
+        end = _slice_end(source, span[-1].end)
         members.append(Member(key=key, tokens=span, text=source[cursor:end]))
         cursor = end
     return members
@@ -325,17 +331,19 @@ def _declaration_start(tokens: list[Token], keyword_index: int) -> int:
         if previous.kind == "ident" and start >= 2 and tokens[start - 2].text == "@":
             start -= 2
             continue
+        if previous.text == "@":
+            start -= 1  # the '@' of an '@interface' declaration
+            continue
         break
     return start
 
 
-def split_types(source: str) -> tuple[str, list[TypePart], str]:
-    """Split a compilation unit into header, top-level types and trailer."""
+def split_types(source: str) -> tuple[str, list[TypePart]]:
+    """Split a compilation unit into its header and top-level types."""
     tokens = tokenize(source)
     parts: list[TypePart] = []
     index = 0
     first_keyword = None
-    trailer = ""
     while index < len(tokens):
         token = tokens[index]
         if token.kind == "ident" and token.text in TYPE_KEYWORDS and index + 1 < len(tokens) \
@@ -362,14 +370,12 @@ def split_types(source: str) -> tuple[str, list[TypePart], str]:
                 first_keyword = declaration
             parts.append(TypePart(key=f"type {name}", header=header, members=members, closer=closer))
             index = close + 1
-            if index < len(tokens):
-                trailer = source[tokens[index - 1].end:].split("\n", 1)[0]
             continue
         index += 1
     if not parts or first_keyword is None:
-        return source, [], ""
+        return source, []
     header_end = _line_start(source, tokens[first_keyword].start)
-    return source[:header_end], parts, source[tokens[-1].end:]
+    return source[:header_end], parts
 
 
 def split_imports(header: str) -> tuple[str, list[str]]:
@@ -388,14 +394,20 @@ def _import_name(statement: str) -> str:
     return statement[len("import "):].rstrip(";").strip()
 
 
-def merge_imports(target: list[str], patched: list[str]) -> list[str]:
-    """Union of both import lists, one binding per simple name."""
+def merge_imports(target: list[str], patched: list[str],
+                  info: MergeInfo | None = None) -> list[str]:
+    """Union of both import lists, one binding per simple name.
+
+    When the two sides bind the same simple name to different classes, the 26.3
+    import wins and the substitution is recorded: silently rebinding a name is
+    how a repaired file ends up type-checking against the wrong class.
+    """
     merged = list(target)
-    taken = {
-        _import_name(statement).rsplit(".", 1)[-1]
-        for statement in target
-        if not _import_name(statement).startswith("static ")
-    }
+    taken: dict[str, str] = {}
+    for statement in target:
+        name = _import_name(statement)
+        if not name.startswith("static "):
+            taken[name.rsplit(".", 1)[-1]] = name
     for statement in patched:
         if statement in merged:
             continue
@@ -405,21 +417,21 @@ def merge_imports(target: list[str], patched: list[str]) -> list[str]:
             continue
         simple = name.rsplit(".", 1)[-1]
         if simple in taken:
+            if info is not None and taken[simple] != name:
+                info.imports_replaced.append(f"{simple}: {name} -> {taken[simple]}")
             continue
-        taken.add(simple)
+        taken[simple] = name
         merged.append(statement)
     return merged
 
 
 def merge_members(target: list[Member], base: list[Member], patched: list[Member],
-                  info: MergeInfo, prefix: str, prefer: str = "target",
-                  removed: str = "drop") -> list[Member]:
+                  info: MergeInfo, prefix: str) -> list[Member]:
     """Three-way merge of one member list; 26.3 order wins.
 
-    `prefer` decides which side's text a member keeps when both sides changed
-    it. "target" keeps 26.3's body; "patched" keeps the 26.2 Eaglercraft body,
-    which is hand-written and therefore compiles, leaving the missing 26.3 API
-    calls as the port's to-do list instead of decompiler noise.
+    A member both sides changed keeps the 26.3 text and is reported as
+    conceded: the port keeps a list of the members that still need hand porting
+    instead of emitting a file whose two halves do not belong together.
     """
     base_by_key = {member.key: member for member in base}
     patched_by_key = {member.key: member for member in patched}
@@ -442,12 +454,8 @@ def merge_members(target: list[Member], base: list[Member], patched: list[Member
         elif member.norm == other.norm:
             merged.append(member)
         else:
-            if prefer == "patched":
-                merged.append(other)
-            else:
-                merged.append(member)
+            merged.append(member)
             info.conceded.append(f"{prefix}{member.key}")
-    info.target_members += len(merged)
 
     surviving = {member.key: index for index, member in enumerate(merged)}
     anchored: dict[int, list[Member]] = {}
@@ -455,15 +463,11 @@ def merge_members(target: list[Member], base: list[Member], patched: list[Member
         if member.key in target_keys:
             continue
         if member.key in base_by_key:
-            # Eaglercraft kept a member 26.3 removed. Dropping it follows 26.3,
-            # but keeping it can preserve callers that still use it, so the
-            # policy is a switch rather than a hard rule.
-            if removed != "keep":
-                info.dropped.append(f"{prefix}{member.key}")
-                continue
-            info.kept_removed.append(f"{prefix}{member.key}")
-        else:
-            info.added.append(f"{prefix}{member.key}")
+            # Eaglercraft kept a member 26.3 removed: the removal wins, which is
+            # the same choice a line merge makes for a deleted hunk.
+            info.dropped.append(f"{prefix}{member.key}")
+            continue
+        info.added.append(f"{prefix}{member.key}")
         anchor = -1
         for before in range(position - 1, -1, -1):
             if patched[before].key in surviving:
@@ -483,17 +487,12 @@ def _render_type(part: TypePart) -> str:
     return part.header + body + part.closer
 
 
-def reconcile(target: str, base: str, patched: str, prefer: str = "target",
-              removed: str = "drop") -> tuple[str, MergeInfo]:
+def reconcile(target: str, base: str, patched: str) -> tuple[str, MergeInfo]:
     """Merge `target` and `patched` against `base` at member granularity."""
-    if prefer not in ("target", "patched"):
-        raise ValueError(f"prefer must be 'target' or 'patched', not {prefer!r}")
-    if removed not in ("drop", "keep"):
-        raise ValueError(f"removed must be 'drop' or 'keep', not {removed!r}")
     info = MergeInfo()
-    target_header, target_types, _ = split_types(target)
-    base_header, base_types, _ = split_types(base)
-    patched_header, patched_types, _ = split_types(patched)
+    target_header, target_types = split_types(target)
+    base_header, base_types = split_types(base)
+    patched_header, patched_types = split_types(patched)
     if not target_types or not patched_types:
         return target, info
 
@@ -516,7 +515,7 @@ def reconcile(target: str, base: str, patched: str, prefer: str = "target",
                 and part.header != other.header:
             info.conceded.append(f"{part.key} (declaration)")
         members = merge_members(part.members, ancestor.members, other.members, info,
-                                prefix=f"{part.key} ", prefer=prefer, removed=removed)
+                                prefix=f"{part.key} ")
         output.append(TypePart(key=part.key, header=header, members=members,
                                closer=part.closer))
 
@@ -526,9 +525,25 @@ def reconcile(target: str, base: str, patched: str, prefer: str = "target",
             output.append(part)
 
     lines = [target_header_text.rstrip("\n")]
-    imports = merge_imports(target_imports, patched_imports)
+    imports = merge_imports(target_imports, patched_imports, info)
     if imports:
         lines.append("")
         lines.extend(imports)
     text = "\n".join(lines) + "\n\n" + "\n\n".join(_render_type(part) for part in output) + "\n"
     return text, info
+
+
+def reconcile_checked(target: str, base: str, patched: str) -> tuple[str | None, MergeInfo, str]:
+    """Reconcile three files and verify the result parses.
+
+    Returns (text, info, reason); `text` is None when the merge failed or its
+    result is unbalanced, so every caller falls back the same way.
+    """
+    try:
+        text, info = reconcile(target, base, patched)
+    except Exception as error:  # a splitter miss must not stop the caller
+        return None, MergeInfo(), f"{type(error).__name__}: {error}"
+    ok, reason = check_balance(text)
+    if not ok:
+        return None, info, reason
+    return text, info, ""

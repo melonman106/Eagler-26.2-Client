@@ -391,6 +391,9 @@ def test_merge_repair(build) -> None:
         (target_dir / "A.java").write_text(target, encoding="utf-8")
         (base_dir / "A.java").write_text(base, encoding="utf-8")
         (patched_dir / "A.java").write_text(patched, encoding="utf-8")
+        (work / "port-report.json").write_text(
+            json.dumps({"counts": {"patched_files": 1}}), encoding="utf-8"
+        )
         broken = "package p;\n\nclass A {\n   void tick() {\n      count++;\n   }\n}\n   }\n"
         (merged_dir / "A.java").write_text(broken, encoding="utf-8")
         (staged_dir / "A.java").write_text(broken, encoding="utf-8")
@@ -434,6 +437,91 @@ def test_merge_repair(build) -> None:
         shutil.rmtree(work)
 
 
+def test_patched_tree_verification(build) -> None:
+    work = pathlib.Path(tempfile.mkdtemp(prefix="tree-"))
+    try:
+        (work / "port-report.json").write_text(
+            json.dumps({"counts": {"patched_files": 2}}), encoding="utf-8"
+        )
+        snapshot = work / "patched-262-java" / "p"
+        snapshot.mkdir(parents=True)
+        (snapshot / "A.java").write_text("class A {}\n", encoding="utf-8")
+        check("a missing tree is not trusted", build.verified_patched_tree(work) is None)
+        (snapshot / "B.java").write_text("class B {}\n", encoding="utf-8")
+        check(
+            "a tree that matches the patch set is trusted",
+            build.verified_patched_tree(work) == work / "patched-262-java",
+        )
+        (snapshot / "C.java").write_text("class C {}\n", encoding="utf-8")
+        check("a tree with the wrong size is rejected", build.verified_patched_tree(work) is None)
+    finally:
+        shutil.rmtree(work)
+
+
+def test_repair_loop(build) -> None:
+    work = pathlib.Path(tempfile.mkdtemp(prefix="loop-"))
+    workspace = work / "ws"
+    first = {"status": "failed", "syntax_files": ["p/A.java"]}
+    second = {"status": "failed", "syntax_files": []}
+    repairs = [{"file": "p/A.java", "mode": "member-merge"}]
+    original = build.repair_merge_damage
+    build.repair_merge_damage = lambda files, path, ws: repairs
+    try:
+        calls = []
+
+        def compile_again():
+            calls.append(1)
+            return second
+
+        result, recorded = build.repair_until_parseable(True, first, work, workspace, compile_again)
+        check("a repair triggers a second compile", calls == [1], str(calls))
+        check("the loop returns the second compile result", result is second)
+        check("the loop records the repair", recorded == repairs, str(recorded))
+
+        calls.clear()
+        result, recorded = build.repair_until_parseable(False, first, work, workspace, compile_again)
+        check("--no-merge-repair skips the repair", recorded == [] and result is first and calls == [])
+
+        result, recorded = build.repair_until_parseable(True, first, work, workspace, lambda: first)
+        check("a file that still does not parse is not retried", recorded == repairs, str(recorded))
+    finally:
+        build.repair_merge_damage = original
+        shutil.rmtree(work)
+
+
+def test_repair_fallback(build) -> None:
+    work = pathlib.Path(tempfile.mkdtemp(prefix="fallback-"))
+    try:
+        workspace = work / "ws"
+        for directory in (
+            work / "263-source" / "source" / "p",
+            work / "vanilla-262-java" / "p",
+            work / "patched-262-java" / "p",
+            work / "merged-java" / "p",
+            workspace / "game" / "src" / "main" / "java" / "p",
+        ):
+            directory.mkdir(parents=True, exist_ok=True)
+        (work / "port-report.json").write_text(
+            json.dumps({"counts": {"patched_files": 1}}), encoding="utf-8"
+        )
+        target = "package p;\n\nclass A {\n}\n"
+        for root in ("263-source/source", "vanilla-262-java", "patched-262-java", "merged-java"):
+            (work / root / "p" / "A.java").write_text(target, encoding="utf-8")
+        (workspace / "game" / "src" / "main" / "java" / "p" / "A.java").write_text(target, encoding="utf-8")
+        original = build.java_merge.reconcile_checked
+        build.java_merge.reconcile_checked = lambda t, b, p: (
+            None, build.java_merge.MergeInfo(), "unbalanced result"
+        )
+        try:
+            outcome = build.repair_merge_damage(["p/A.java"], work, workspace)
+        finally:
+            build.java_merge.reconcile_checked = original
+        check("a failed member merge falls back to the 26.3 source", outcome[0]["mode"] == "26.3-source", str(outcome))
+        check("the fallback says why", outcome[0].get("reason") == "unbalanced result", str(outcome))
+    finally:
+        shutil.rmtree(work)
+
+
 def main() -> int:
     build = load_driver()
     test_packager_patch(build)
@@ -445,6 +533,9 @@ def main() -> int:
     test_error_count(build)
     test_syntax_damage_detection(build)
     test_merge_repair(build)
+    test_patched_tree_verification(build)
+    test_repair_loop(build)
+    test_repair_fallback(build)
     if FAILURES:
         print(f"\n{len(FAILURES)} check(s) failed")
         return 1

@@ -84,6 +84,15 @@ diagnostics with no parse failures**: every remaining error is semantic. The
 repair left 20 members those six files changed in common with 26.3 to the 26.3
 side and dropped 43 members 26.3 removed; both lists are in the build report.
 
+314 is the number for a tree that still contains the port. Replacing the same
+six files with the untouched 26.3 source measures 292, smaller only because it
+deletes the Eaglercraft hooks those files add (`MouseHandler` grab/release,
+`Minecraft`'s platform loop, `LevelRenderer`'s mesh path). The repair also
+records every import it rebound to the 26.3 class (22 across the six files, 12
+in `Minecraft.java` alone): a repaired file can type-check against a different
+class with the same simple name, so the substitution is listed rather than
+silent.
+
 | Remaining diagnostic | Count |
 | --- | --- |
 | `cannot find symbol` | 220 |
