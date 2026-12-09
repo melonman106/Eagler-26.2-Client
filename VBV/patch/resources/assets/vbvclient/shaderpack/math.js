@@ -1,6 +1,8 @@
-'use strict';
-// Small matrix and vector helpers for the stand-alone shader pack runner. Matrices are column-major arrays of 16 numbers,
+// Small matrix and vector helpers for the shader pack runtime. Matrices are column-major arrays of 16 numbers,
 // the way GL wants them: element (row r, column c) is m[c * 4 + r]. No game code, no dependencies.
+// Part of the in-page runtime: loaded by script tag (test runner) or by eval (game); exports to globalThis.VbvPack.
+(function () {
+'use strict';
 
 const M = {
   identity() {
@@ -174,3 +176,7 @@ const V = {
   },
   lerp: (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t],
 };
+
+(globalThis.VbvPack = globalThis.VbvPack || {}).M = M;
+globalThis.VbvPack.V = V;
+})();

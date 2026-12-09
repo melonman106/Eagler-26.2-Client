@@ -142,8 +142,10 @@ public final class PassPlan {
          * could hold, -1 or 0): what is written to them has to be clamped, see {@link OutputClamp}. Empty when none.
          */
         public Map<Integer, Integer> clamped = Collections.emptyMap();
-        /** The fragment program to compile: {@code fragment.text} with the clamps of {@link #clamped} added. Null without translating. */
+        /** The fragment program to compile: {@code fragment.text} with the alpha test (geometry programs) and the clamps of {@link #clamped} added. Null without translating. */
         public String fragmentText;
+        /** True when {@link #fragmentText} has the {@code vbv_alphaRef} test of {@link AlphaTestInject}; the runtime then sets that uniform. */
+        public boolean alphaTestInjected;
 
         Pass(String id, Kind kind, String requested, String program, String vertexPath, String fragmentPath) {
             this.id = id;

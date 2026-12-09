@@ -256,73 +256,13 @@ public final class ShaderPackDump {
     }
 
     /** The source map as runs: [expandedLine, fileIndex, fileLine, count]. */
-    static String runs(ShaderIncludes.Expanded e) {
-        StringBuilder s = new StringBuilder("[");
-        int total = e.map.lines();
-        int start = 1;
-        boolean first = true;
-        while (start <= total) {
-            String file = e.map.file(start);
-            int line = e.map.line(start);
-            int end = start;
-            while (end + 1 <= total && java.util.Objects.equals(e.map.file(end + 1), file) && e.map.line(end + 1) == e.map.line(end) + 1) end++;
-            if (!first) s.append(',');
-            first = false;
-            s.append('[').append(start).append(',').append(e.files.indexOf(file)).append(',').append(line).append(',')
-                .append(end - start + 1).append(']');
-            start = end + 1;
-        }
-        return s.append(']').toString();
-    }
+    static String runs(ShaderIncludes.Expanded e) { return Json.runs(e); }
 
-    static String map(Map<String, String> m) {
-        StringBuilder s = new StringBuilder("{");
-        boolean first = true;
-        for (Map.Entry<String, String> e : new LinkedHashMap<>(m).entrySet()) {
-            if (!first) s.append(',');
-            first = false;
-            s.append(str(e.getKey())).append(':').append(str(e.getValue()));
-        }
-        return s.append('}').toString();
-    }
+    static String map(Map<String, String> m) { return Json.map(m); }
 
-    static String ints(Iterable<Integer> values) {
-        StringBuilder s = new StringBuilder("[");
-        boolean first = true;
-        for (int v : values) {
-            if (!first) s.append(',');
-            first = false;
-            s.append(v);
-        }
-        return s.append(']').toString();
-    }
+    static String ints(Iterable<Integer> values) { return Json.ints(values); }
 
-    static String strings(Iterable<String> values) {
-        StringBuilder s = new StringBuilder("[");
-        boolean first = true;
-        for (String v : values) {
-            if (!first) s.append(',');
-            first = false;
-            s.append(str(v));
-        }
-        return s.append(']').toString();
-    }
+    static String strings(Iterable<String> values) { return Json.strings(values); }
 
-    static String str(String v) {
-        StringBuilder s = new StringBuilder(v.length() + 2).append('"');
-        for (int i = 0; i < v.length(); i++) {
-            char c = v.charAt(i);
-            switch (c) {
-                case '"': s.append("\\\""); break;
-                case '\\': s.append("\\\\"); break;
-                case '\n': s.append("\\n"); break;
-                case '\r': s.append("\\r"); break;
-                case '\t': s.append("\\t"); break;
-                default:
-                    if (c < 0x20) s.append(String.format("\\u%04x", (int) c));
-                    else s.append(c);
-            }
-        }
-        return s.append('"').toString();
-    }
+    static String str(String v) { return Json.str(v); }
 }

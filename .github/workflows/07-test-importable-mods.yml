@@ -129,3 +129,11 @@ jobs:
       - name: Draw the demo shader pack's test scene through its own passes in Chromium
         shell: bash
         run: bash VBV/test/run-shaderpack-scene.sh
+
+      # The same scene handed over the way the game hands over its terrain (sections of chunk vertices, the game's reversed depth),
+      # with the colour and depth of the result checked.
+      - name: Draw the demo shader pack through the game's terrain feed in Chromium
+        shell: bash
+        env:
+          SCENE_ARGS: "--game --frames 1"
+        run: bash VBV/test/run-shaderpack-scene.sh

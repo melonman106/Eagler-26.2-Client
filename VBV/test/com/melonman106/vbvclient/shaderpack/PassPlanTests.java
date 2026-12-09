@@ -1,5 +1,6 @@
 package com.melonman106.vbvclient.shaderpack;
 
+import com.melonman106.vbvclient.shaderpack.plan.AlphaTestInject;
 import com.melonman106.vbvclient.shaderpack.plan.BufferFormat;
 import com.melonman106.vbvclient.shaderpack.plan.Caps;
 import com.melonman106.vbvclient.shaderpack.plan.OutputClamp;
@@ -37,6 +38,7 @@ public final class PassPlanTests {
         formats();
         catalogue();
         outputClamp();
+        alphaTest();
         syntheticPack();
         fiveBuffers();
         badSettings();
@@ -189,6 +191,13 @@ public final class PassPlanTests {
         check(deferred.fragmentText.contains("void vbv_main()") && deferred.fragmentText.contains("vbv_FragData0 = vec4(vbv_store(vbv_FragData0.x, -1.0)")
             && deferred.fragmentText.contains("vbv_FragData2 = vec4(vbv_store(vbv_FragData2.x, 0.0)") && !deferred.fragmentText.contains("vbv_FragData1 = vec4(vbv_store"), "the clamp is in the program text, only for those outputs");
         check(plan.pass("world0/composite").clamped.isEmpty() && plan.pass("world0/composite").fragmentText.equals(plan.pass("world0/composite").fragment.text), "a pass with no such outputs keeps its text");
+        // the alpha test goes into geometry programs that write output 0, and into nothing else
+        PassPlan.Pass terrain = plan.pass("world0/gbuffers_terrain");
+        check(terrain.alphaTestInjected && terrain.fragmentText.contains("vbv_alphaRef") && terrain.fragmentText.contains("vbv_alpha_main"), "a geometry program gets the alpha test");
+        check(plan.pass("world0/gbuffers_water").alphaTestInjected, "the fallback program (water uses terrain's files) gets it too");
+        check(!plan.pass("world0/composite").alphaTestInjected && !plan.pass("world0/composite").fragmentText.contains("vbv_alphaRef")
+            && !deferred.alphaTestInjected && !plan.pass("world0/final").alphaTestInjected, "composite, deferred and final do not");
+        check(deferred.fragmentText.contains("void vbv_main()") && !deferred.fragmentText.contains("vbv_alpha_main"), "a pass with only the clamp has no alpha test text");
 
         PassPlan.Pass comp = plan.pass("world0/composite");
         check(comp.reads.equals(Arrays.asList(0)), "declared and not used is not read: " + comp.reads);
@@ -304,6 +313,21 @@ public final class PassPlanTests {
         check(OutputClamp.apply("void main( void ) {}", lo) != null && OutputClamp.apply("void  main ()\n{}", lo) != null, "spacing variants of main");
         check(OutputClamp.apply("void foo() {}", lo) == null, "no main: null");
         check(OutputClamp.apply("void main();\nvoid main() {}", lo) == null, "a prototype and a definition are not guessed at: null");
+    }
+
+    private static void alphaTest() {
+        String src = "#version 300 es\nlayout(location = 0) out vec4 vbv_FragData0;\nvoid remain() {}\nvoid main() { vbv_FragData0 = vec4(0.5); }\n";
+        String out = AlphaTestInject.apply(src);
+        check(out != null && out.contains("void vbv_alpha_main() { vbv_FragData0 = vec4(0.5); }") && out.contains("void remain() {}"), "alpha test: main is renamed, other functions are left alone");
+        check(out != null && out.split("void main", -1).length == 2 && out.contains("vbv_alpha_main();") && out.contains("uniform float vbv_alphaRef;"), "alpha test: one new main that calls the old one, the uniform is declared");
+        check(out != null && out.contains("if (vbv_alphaRef > 0.0 && vbv_FragData0.a < vbv_alphaRef) discard;"), "alpha test: no discard while the reference is zero");
+        check(AlphaTestInject.apply("void main( void ) {}") != null && AlphaTestInject.apply("void  main ()\n{}") != null, "alpha test: spacing variants of main");
+        check(AlphaTestInject.apply("void foo() {}") == null && AlphaTestInject.apply("void main();\nvoid main() {}") == null, "alpha test: no main, or a prototype and a definition: null");
+        // the two wrappers compose: the clamp wraps the alpha test's main
+        Map<Integer, Integer> lo = new TreeMap<>();
+        lo.put(0, -1);
+        String both = OutputClamp.apply(out, lo);
+        check(both != null && both.contains("void vbv_main()") && both.contains("void vbv_alpha_main()") && both.split("void main", -1).length == 2, "alpha test then clamp: three functions, one main");
     }
 
     // ---- packs from disk ----

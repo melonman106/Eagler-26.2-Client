@@ -1,8 +1,10 @@
-'use strict';
 // The expression language of `uniform.float.NAME = ...` and `variable.float.NAME = ...` lines in shaders.properties, as far as
 // the packs use it: numbers, names (with .x/.y/.z/.w), + - * / %, comparisons, && || !, and the functions if(), in(), smooth(),
-// min, max, clamp, abs, sqrt, floor, ... Booleans are 0 and 1. This is the test runner's own evaluator; the game needs one in
-// Java (stage 4). Names it cannot find evaluate to 0 and are listed in `unknown`.
+// min, max, clamp, abs, sqrt, floor, ... Booleans are 0 and 1. Names it cannot find evaluate to 0 and are listed in `unknown`.
+// The same file runs in the test runner and in the game (the game does not need a Java copy: the pack's uniforms are evaluated
+// in the page, next to the programs that use them). Exports to globalThis.VbvPack.
+(function () {
+'use strict';
 
 const ExprLang = (() => {
   function tokenize(src) {
@@ -194,4 +196,7 @@ const ExprLang = (() => {
   }
 
   return { parse, evaluate };
+})();
+
+(globalThis.VbvPack = globalThis.VbvPack || {}).ExprLang = ExprLang;
 })();
