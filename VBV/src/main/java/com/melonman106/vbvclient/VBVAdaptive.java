@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
  * <p>The one-click profile is a single decision made at one moment; this keeps making it. It watches
  * the smoothed FPS the meter already computes and, in two-second windows, lowers the render distance
  * while the frame rate stays low. Below 22 FPS it turns LOD off first, because the far-terrain mesh
- * can cost more than the chunks it hides on a weak CPU/GPU; below 15 FPS it applies the full
+ * can cost more than the chunks it hides on a weak CPU/GPU; below 20 FPS it applies the full
  * low-end profile after two windows. When the frame rate recovers it walks the render distance back
  * up, but only to where it started, so it never pushes the machine off the cliff it just climbed.</p>
  *
@@ -18,7 +18,7 @@ import net.minecraft.client.Minecraft;
  */
 public final class VBVAdaptive {
     private static final long WINDOW_MS = 2000L;
-    private static final long COOLDOWN_MS = 8000L;
+    private static final long COOLDOWN_MS = 6000L;
     /**
      * The frame rate that counts as too low. The goal is 60 FPS on every display (see {@link VBVFrameBudget}), so this
      * stays 42 and a 120/144 Hz screen with a good 90 FPS session is not walked down for not reaching its refresh.
@@ -28,13 +28,14 @@ public final class VBVAdaptive {
     private static final int GOOD_FPS = 56;
     /** A render distance that just caused a step down is not tried again for this long (stops a see-saw). */
     private static final long RETRY_MS = 120_000L;
-    private static final int BAD_WINDOWS = 3;
+    /** Two 2-second windows (4 s) is enough evidence; waiting 6 s left a struggling Chromebook at a bad view too long. */
+    private static final int BAD_WINDOWS = 2;
     private static final int GOOD_WINDOWS = 6;
     /**
      * Below this the frame rate is not "a bit low", it is unplayable. The governor steps two chunks
      * at a time, drops LOD, and after two windows hands over to {@link VBVPerf#applyLowEndMode()}.
      */
-    private static final int EMERGENCY_FPS = 15;
+    private static final int EMERGENCY_FPS = 20;
     private static final int EMERGENCY_WINDOWS = 2;
     /** The engine's web FAST preset starts at 4; below that only a genuinely tiny view is left. */
     private static final int MIN_RENDER_DISTANCE = 2;
@@ -105,7 +106,7 @@ public final class VBVAdaptive {
             return;
         }
         lastFps = fps;
-        // A machine that stays under 15 FPS after two windows is past what render-distance steps can
+        // A machine that stays under 20 FPS after two windows is past what render-distance steps can
         // fix. Apply the full low-end profile once; the player can undo any part of it afterwards.
         if (fps < EMERGENCY_FPS) {
             if (++emergencyWindows >= EMERGENCY_WINDOWS && !VBVPerf.isLowEndMode()) {
@@ -157,9 +158,9 @@ public final class VBVAdaptive {
             return;
         }
         if (renderDistance > MIN_RENDER_DISTANCE) {
-            // Two chunks at a time below 25 FPS, so a 5 FPS machine reaches the floor in a few
+            // Two chunks at a time below 30 FPS, so a struggling machine reaches the floor in a few
             // windows instead of spending a minute at 12 -> 11 -> 10 ...
-            int step = lastFps < 25 ? 2 : 1;
+            int step = lastFps < 30 ? 2 : 1;
             int next = Math.max(MIN_RENDER_DISTANCE, renderDistance - step);
             mc.options.renderDistance().set(next);
             mc.options.save();

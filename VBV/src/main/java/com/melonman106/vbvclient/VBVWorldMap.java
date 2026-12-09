@@ -88,6 +88,26 @@ public final class VBVWorldMap {
     }
 
     /**
+     * Drops the sampled terrain and its serialized copies but keeps the explored set and
+     * waypoints. The heap watchdog calls this when the tab is nearly full: the map can sample
+     * the chunks again when the player opens it, while a killed tab loses the whole session.
+     *
+     * @return how many sampled chunks were freed
+     */
+    public static int trimCaches() {
+        int chunks = 0;
+        for (Map<Long, int[]> terrain : TERRAIN.values()) {
+            chunks += terrain.size();
+        }
+        TERRAIN.clear();
+        SERIALIZED.clear();
+        if (chunks > 0) {
+            dataVersion++;
+        }
+        return chunks;
+    }
+
+    /**
      * Samples the player's current chunk immediately. Used when the map is opened for the first
      * time, so the terrain behind the map is not empty while the first chunks are walked through.
      */

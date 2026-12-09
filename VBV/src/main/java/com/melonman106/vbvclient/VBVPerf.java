@@ -2,6 +2,7 @@ package com.melonman106.vbvclient;
 
 import java.util.Arrays;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
@@ -30,6 +31,11 @@ public final class VBVPerf {
     public static final int LONG_VIEW_CHUNKS = 20;
     /** Set once the 20-chunk profile is applied, so its button says so until another profile runs. */
     private static boolean longViewMode;
+    /** A low-end first-run safety profile is waiting for the Options object. */
+    private static boolean bootProfilePending;
+    /** Set once the low-end boot profile has run in this session. */
+    private static boolean bootProfileApplied;
+    private static String bootNote = "";
 
     /** Draggable screen offset, set from the HUD Editor. */
     public static int offsetX;
@@ -130,6 +136,148 @@ public final class VBVPerf {
         applyLowEndMode();
     }
 
+    public static boolean wasBootProfileApplied() {
+        return bootProfileApplied;
+    }
+
+    /** Asks the next options-aware frame to apply the one-time low-end start-up profile. */
+    public static void setBootProfilePending(boolean value) {
+        if (value) {
+            bootProfilePending = true;
+        }
+    }
+
+    /**
+     * Applies the one-time safety profile on a low-end machine before the first resource reload.
+     *
+     * <p>The old first-run defaults changed only VBV's own switches. The game still loaded a full
+     * render distance, four mipmap levels and the expensive pack parsers, so a 2 GB Chromebook could
+     * run out of memory before the player ever reached the world and the in-game governor. This runs
+     * from the {@code Minecraft} constructor (see {@code patch_boot_hooks.py}), after the options file
+     * is read and before the atlas and reload listeners are built, so the lower view, mipmaps 0 and
+     * the disabled optional parsers apply to the load itself.</p>
+     *
+     * <p>It is deliberately one-time: {@code lowend.safeApplied} is stored, so a player who raises a
+     * setting later keeps it on the next launch.</p>
+     */
+    public static void applyBootProfile(Options options) {
+        if (options == null || VBVSafeMode.requested()) {
+            return;
+        }
+        boolean requested = bootProfilePending;
+        if (!requested) {
+            try {
+                requested = VBVConfigStore.consumeLowEndBootProfile();
+            } catch (Throwable ignored) {
+                // A storage read that is not ready yet leaves the pending flag for a later frame.
+            }
+        }
+        if (!requested) {
+            return;
+        }
+        bootProfilePending = false;
+        bootProfileApplied = true;
+        try {
+            int distance = options.renderDistance().get();
+            int simulation = options.simulationDistance().get();
+            // FAST covers the fill-rate costs and uses 4 chunks on the web because the single
+            // worldgen thread cannot keep up beyond that. Keep its view (or the player's smaller
+            // one) instead of raising it back to a desktop-sized distance.
+            options.graphicsPreset().set(net.minecraft.client.GraphicsPreset.FAST);
+            options.renderDistance().set(Math.max(2, Math.min(distance, 4)));
+            options.simulationDistance().set(Math.max(3, Math.min(simulation, 4)));
+            options.mipmapLevels().set(0);
+            options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
+            options.particles().set(net.minecraft.server.level.ParticleStatus.MINIMAL);
+            options.entityDistanceScaling().set(0.5D);
+            options.biomeBlendRadius().set(0);
+            options.ambientOcclusion().set(false);
+            options.entityShadows().set(false);
+            options.vignette().set(false);
+            options.menuBackgroundBlurriness().set(0);
+            options.save();
+            bootNote = "Low-end boot profile: render distance " + options.renderDistance().get()
+                + ", mipmaps 0, optional pack effects off";
+        } catch (Throwable t) {
+            System.err.println("[VBV perf] could not apply the low-end boot profile: " + t);
+        }
+        // Pack parsing is what makes the first load long, and these parsers are read by the reload
+        // listeners that are about to be created. Turning them off here saves that work as well as
+        // the memory their models, tiles and colours would keep.
+        try {
+            VBVLod.setLevel(VBVLod.OFF);
+            VBVLodCache.clear();
+            VBVCem.setEnabled(false);
+            VBVCem.setAnimationsEnabled(false);
+            VBVCtm.setEnabled(false);
+            VBVPolytone.setEnabled(false);
+            VBVEmissive.restoreEnabled(false);
+            VBVCit.setEnabled(false);
+            VBVWorldMap.setTerrainCaptureEnabled(false);
+            VBVPanoramaOverlay.setMotion(false);
+            VBVPanoramaOverlay.releasePreviews();
+            VBVEntityCulling.setEnabled(true);
+            VBVAdaptive.setEnabled(true);
+            VBVMemory.setEnabled(true);
+        } catch (Throwable t) {
+            System.err.println("[VBV perf] a low-end boot default could not be applied: " + t);
+        }
+    }
+
+    /**
+     * Last-resort trim when the heap watchdog is critical, or when LOD is already off and pressure
+     * remains. Optional effects and their caches go first; if it is still critical on a later pass,
+     * the render distance drops by two chunks too. Returns one short line for the meter and report.
+     */
+    public static String applyEmergencyTrim(int requestedLevel) {
+        int level = Math.max(1, requestedLevel);
+        StringBuilder out = new StringBuilder();
+        try {
+            VBVLodCache.clear();
+            VBVLod.setLevel(VBVLod.OFF);
+            VBVCem.setEnabled(false);
+            VBVCem.setAnimationsEnabled(false);
+            VBVCtm.setEnabled(false);
+            VBVPolytone.setEnabled(false);
+            VBVEmissive.restoreEnabled(false);
+            VBVCit.setEnabled(false);
+            VBVWorldMap.setTerrainCaptureEnabled(false);
+            int mapChunks = VBVWorldMap.trimCaches();
+            VBVPanoramaOverlay.setMotion(false);
+            VBVPanoramaOverlay.releasePreviews();
+            out.append("optional effects off");
+            if (mapChunks > 0) out.append(", ").append(mapChunks).append(" map chunks cleared");
+        } catch (Throwable ignored) {
+            // The trim must continue even if one optional feature is not ready.
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.options != null) {
+            try {
+                int distance = mc.options.renderDistance().get();
+                int next = VBVMemoryPolicy.reducedDistance(distance, level);
+                int simulation = mc.options.simulationDistance().get();
+                int nextSimulation = Math.max(3, Math.min(simulation, next + 1));
+                boolean changed = next != distance || nextSimulation != simulation;
+                if (next != distance) {
+                    mc.options.renderDistance().set(next);
+                    out.append(", render distance ").append(next);
+                }
+                if (nextSimulation != simulation) {
+                    mc.options.simulationDistance().set(nextSimulation);
+                }
+                // The trim owns the view now; otherwise the governor sees its remembered distance
+                // changed and resets, then walks the distance back up into the same heap wall.
+                VBVAdaptive.setEnabled(false);
+                if (changed && !VBVSafeMode.requested()) {
+                    mc.options.save();
+                }
+            } catch (Throwable ignored) {
+                // The caches above are already freed.
+            }
+        }
+        return out.toString();
+    }
+
     /** True while the aggressive low-end profile is in force for this session. */
     public static boolean isLowEndMode() {
         return lowEndMode;
@@ -215,6 +363,8 @@ public final class VBVPerf {
                 minecraft.options.graphicsPreset().set(net.minecraft.client.GraphicsPreset.FAST);
                 minecraft.options.renderDistance().set(2);
                 minecraft.options.simulationDistance().set(3);
+                // Mipmap copies are pure memory and generation time on a machine this slow.
+                minecraft.options.mipmapLevels().set(0);
                 minecraft.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
                 minecraft.options.particles().set(net.minecraft.server.level.ParticleStatus.MINIMAL);
                 minecraft.options.entityDistanceScaling().set(0.5D);
@@ -252,6 +402,12 @@ public final class VBVPerf {
 
     /** Called once per HUD frame. Records the frame time and draws the meter if it is on. */
     public static void render(GuiGraphicsExtractor graphics) {
+        if (bootProfilePending) {
+            Minecraft boot = Minecraft.getInstance();
+            if (boot != null) {
+                applyBootProfile(boot.options);
+            }
+        }
         long now = System.nanoTime();
         long previous = lastFrameNanos;
         lastFrameNanos = now;
@@ -420,6 +576,7 @@ public final class VBVPerf {
         Minecraft mc = Minecraft.getInstance();
         StringBuilder out = new StringBuilder("VBV performance report\n");
         out.append(VBVBoot.report());
+        if (!bootNote.isEmpty()) out.append(bootNote).append('\n');
         out.append(VBVSafeMode.describe());
         out.append(VBVHardware.describe());
         if (count == 0) {

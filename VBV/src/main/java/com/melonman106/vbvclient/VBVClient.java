@@ -142,6 +142,9 @@ public final class VBVClient {
             VBVInventorySorter.tick(client);
             VBVPolytone.tick();
             VBVWorldMap.tick();
+            // The HUD hook does not run on the world-loading screen. Checking here too means a heap
+            // spike while chunks are loading can still shed caches before the browser kills the tab.
+            VBVMemory.tick();
         });
     }
 

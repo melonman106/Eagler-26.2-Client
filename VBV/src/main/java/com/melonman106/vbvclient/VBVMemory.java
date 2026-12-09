@@ -20,22 +20,20 @@ import net.minecraft.client.Minecraft;
  * <p>While the heap is nearly full the watchdog drops the far half of the remembered LOD terrain:
  * it is the largest cache the client owns and the cheapest one to lose, because it fills back in as
  * the player explores. Nothing is dropped while there is room, and one shed per half minute at
- * most, so it cannot turn into a loop of constant rebuilding.</p>
+ * most, so it cannot turn into a loop of constant rebuilding. If LOD is already off (the low-end
+ * first-run profile turns it off) or the heap is critical, the emergency trim drops the optional
+ * pack effects, the world-map terrain cache and a render chunk instead of doing nothing.</p>
  */
 public final class VBVMemory {
     private static final long CHECK_MS = 2000L;
     private static final long SHED_COOLDOWN_MS = 30_000L;
-    /**
-     * Fraction of the heap cap that counts as pressure. Chrome allows this tab about 2 GB, so this
-     * is ~1.55 GB: early enough that a big texture or world-map write still has room to land.
-     */
-    private static final float PRESSURE = 0.78F;
-    /** Also shed when this little heap is left, even if the fraction still looks healthy. */
-    private static final long MIN_HEADROOM = 256L * 1024L * 1024L;
+    /** A critically full tab can die before the next half-minute check; step it every few seconds. */
+    private static final long CRITICAL_COOLDOWN_MS = 5_000L;
     /** Sheds in a row before LOD is dropped altogether; a full tab dies with no message at all. */
     private static final int SHEDS_BEFORE_LOD_OFF = 3;
     /** Fallback trigger when the runtime cannot report a heap cap: this many LOD chunks is a lot. */
     private static final int LOD_CHUNKS_FALLBACK = 45_000;
+    private static final long MB = 1024L * 1024L;
 
     private static boolean enabled = true;
     private static long lastCheckMs;
@@ -45,6 +43,9 @@ public final class VBVMemory {
     private static float pressure = -1.0F;
     private static boolean browserStats;
     private static int sheds;
+    /** Emergency trims already run this session; later ones cut the render distance harder. */
+    private static int criticalTrims;
+    private static long lastTrimMs;
     private static String note = "";
 
     private VBVMemory() {}
@@ -114,18 +115,39 @@ public final class VBVMemory {
                 max = 0L;
             }
         }
-        usedMb = (int) (used / (1024L * 1024L));
-        maxMb = (int) (max / (1024L * 1024L));
+        usedMb = (int) (used / MB);
+        maxMb = (int) (max / MB);
         if (max > 0L) {
             pressure = (float) used / (float) max;
         }
-        boolean low = pressure >= PRESSURE;
-        boolean headroom = browserStats && max > 0L && (max - used) < MIN_HEADROOM;
-        boolean fallbackLow = pressure < 0.0F && VBVLodCache.size() > LOD_CHUNKS_FALLBACK;
+        long freeMb = max > 0L ? Math.max(0L, (max - used) / MB) : -1L;
+        // Only the browser's own counters are trusted. TeaVM's Runtime.maxMemory() is a donor
+        // value with no relation to this tab, and the new emergency trim is too invasive to run
+        // on a made-up limit.
+        boolean low = VBVMemoryPolicy.underPressure(pressure, freeMb, browserStats);
+        boolean critical = VBVMemoryPolicy.critical(pressure, freeMb, browserStats);
+        boolean fallbackLow = !browserStats && VBVLodCache.size() > LOD_CHUNKS_FALLBACK;
         boolean canFree = VBVLod.getLevel() != VBVLod.OFF || VBVLodCache.size() > 0;
-        if ((low || headroom || fallbackLow) && canFree) {
-            if (now - lastShedMs >= SHED_COOLDOWN_MS) {
-                lastShedMs = now;
+
+        // A nearly full tab is past what an LOD shed can fix, and on a low-end Chromebook the LOD
+        // was already off, so the old code reached "nothing can be freed" and did nothing. Drop
+        // the optional render features and shrink the view while there is still room to do it.
+        if (critical) {
+            if (now - lastTrimMs >= CRITICAL_COOLDOWN_MS) {
+                lastTrimMs = now;
+                criticalTrims++;
+                note = "Low memory (" + usedMb + "/" + maxMb + " MB): "
+                    + VBVPerf.applyEmergencyTrim(criticalTrims);
+            }
+            return;
+        }
+
+        if (low || fallbackLow) {
+            if (now - lastShedMs < SHED_COOLDOWN_MS) {
+                return;
+            }
+            lastShedMs = now;
+            if (canFree) {
                 int centerChunkX = 0;
                 int centerChunkZ = 0;
                 Minecraft mc = Minecraft.getInstance();
@@ -144,9 +166,15 @@ public final class VBVMemory {
                     int kept = VBVLodCache.shed(1, 2, centerChunkX, centerChunkZ);
                     note = "Low memory: dropped far LOD, kept " + kept + " chunks";
                 }
+            } else {
+                // LOD is already off, so there is no cache left to shed. Trim the optional caches
+                // and one render chunk before the browser kills the tab.
+                criticalTrims++;
+                note = "Low memory: " + VBVPerf.applyEmergencyTrim(criticalTrims);
             }
         } else {
             sheds = 0;
+            criticalTrims = 0;
             note = "";
         }
     }

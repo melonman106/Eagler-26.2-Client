@@ -15,6 +15,7 @@ public final class PerfCoreTests {
         frames();
         summaries();
         heap();
+        memoryPolicy();
         configText();
         System.out.println(checks + " checks, " + failures + " failed");
         if (failures > 0) System.exit(1);
@@ -120,6 +121,20 @@ public final class PerfCoreTests {
             "an unreported heap cap is not treated as zero");
         check(VBVHeapPlan.report(0, 12, 2, 10).contains("Heap fit"), "the report has a heap-fit line");
         check(VBVHeapPlan.report(2048, 20, 4, 0).contains("fits"), "the report says when it fits");
+    }
+
+    static void memoryPolicy() {
+        check(VBVMemoryPolicy.underPressure(0.79F, 900, true), "79% of the cap is pressure");
+        check(!VBVMemoryPolicy.underPressure(0.50F, 900, true), "half a heap with room is not pressure");
+        check(VBVMemoryPolicy.underPressure(0.50F, 200, true), "less than 256 MB free is pressure even at 50%");
+        check(VBVMemoryPolicy.critical(0.91F, 900, true), "91% of the cap is critical");
+        check(!VBVMemoryPolicy.critical(0.85F, 900, true), "85% is pressure, not critical");
+        check(VBVMemoryPolicy.critical(0.50F, 100, true), "less than 128 MB free is critical even at 50%");
+        check(!VBVMemoryPolicy.critical(0.99F, 0, false), "an unreported heap cap is never critical");
+        check(!VBVMemoryPolicy.underPressure(0.99F, 0, false), "an unreported heap cap is never pressure");
+        check(VBVMemoryPolicy.reducedDistance(8, 1) == 7, "the first trim drops one chunk");
+        check(VBVMemoryPolicy.reducedDistance(8, 2) == 6, "a later trim drops two chunks");
+        check(VBVMemoryPolicy.reducedDistance(2, 9) == 2, "the trim never goes below two chunks");
     }
 
     static void configText() {

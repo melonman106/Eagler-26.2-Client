@@ -41,6 +41,19 @@ EDITS = [
         "         // VBV_BOOT_HOOK: listener-track\n"
         "         com.melonman106.vbvclient.VBVBoot.track(listener, state);\n",
     ),
+    (
+        "net/minecraft/client/Minecraft.java",
+        "low-end-options",
+        "// VBV_BOOT_HOOK: low-end-options",
+        "      this.options.applyGraphicsPreset(this.options.graphicsPreset().get());\n",
+        "      this.options.applyGraphicsPreset(this.options.graphicsPreset().get());\n"
+        "      // VBV_BOOT_HOOK: low-end-options\n"
+        "      // Apply the one-time low-end safety profile after the saved graphics preset has been\n"
+        "      // applied (FAST would otherwise overwrite these values) but before the atlas and the\n"
+        "      // reload listeners are built, so the first load uses fewer mipmaps and no optional\n"
+        "      // pack parsers. It is a no-op on every other machine.\n"
+        "      com.melonman106.vbvclient.VBVPerf.applyBootProfile(this.options);\n",
+    ),
 ]
 
 # Validate and stage every edit before writing any file. An unrelated

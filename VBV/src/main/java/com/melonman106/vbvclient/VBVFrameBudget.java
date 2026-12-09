@@ -97,7 +97,7 @@ public final class VBVFrameBudget {
 
     private static String advice(Verdict verdict, int fps, float p95, float budget) {
         if (fps < 15) {
-            return "Below 15 FPS: the low-end profile is the only thing left that helps much.";
+            return "Below 20 FPS: the low-end profile is the only thing left that helps much.";
         }
         if (verdict == Verdict.SMOOTH) {
             return fps >= GOAL_FPS ? "" : "Close to the 60 FPS goal; a shorter render distance would clear the last gap.";

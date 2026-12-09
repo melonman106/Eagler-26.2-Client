@@ -297,9 +297,87 @@ public final class VBVConfigStore {
                 write("hardware.profile", "default");
             }
         }
+
+        // The low-end start-up profile needs the game's Options object, which does not exist yet.
+        // Record that it is due now; the constructor hook (or the first HUD frame) applies it once.
+        // The flag is one-way, so a player who raises a setting later keeps it on the next launch.
+        boolean lowProfile = "low".equals(read("hardware.profile", ""));
+        if (lowProfile) {
+            if (!bool("lowend.safeApplied", false)) {
+                write("lowend.safeApplied", true);
+                writeLowEndSafetySwitches();
+                VBVPerf.setBootProfilePending(true);
+            } else if (VBVPerf.wasBootProfileApplied()) {
+                // The constructor hook ran before this load and the saved values just replaced its
+                // options; ask for one more pass from the first HUD frame.
+                VBVPerf.setBootProfilePending(true);
+            }
+        }
+
         // One write after every value was read successfully. The earlier per-step flush could
         // persist a partially loaded config when a later read threw mid-way through loadAll().
         flush();
+    }
+
+    /**
+     * True once when this browser is a low-end machine that has never had the start-up safety
+     * profile. Called from the {@code Minecraft} constructor before the atlas and the resource
+     * reload exist, so it also writes the hardware guess for a brand-new profile. A storage read
+     * that is not ready yet returns false and leaves the later config load to set the pending flag.
+     */
+    public static boolean consumeLowEndBootProfile() {
+        // A rescue session must not write settings. loadAll() already returns early for it.
+        if (VBVSafeMode.requested()) {
+            return false;
+        }
+        ensureLoaded();
+        if (!loaded || storageReadFailed) {
+            return false;
+        }
+        // Two launches in a row that never reached "loaded" is a crash loop, not a preference:
+        // apply the same safety profile even if the first-run flag is already set.
+        boolean crashRescue = VBVSafeMode.previousFailures() >= 2;
+        boolean hardwareLow = VBVHardware.lowEnd();
+        if (bool("lowend.safeApplied", false) && !crashRescue) {
+            return false;
+        }
+        if (!crashRescue && !hardwareLow && !"low".equals(read("hardware.profile", ""))) {
+            return false;
+        }
+        // This may be the first key ever written: record the hardware guess now so loadAll() does
+        // not treat the store as fresh and write a conflicting profile later. A crash rescue on a
+        // stronger machine must not label it low-end forever.
+        if (!VALUES.containsKey("hardware.profile")) {
+            write("hardware.auto", true);
+            write("hardware.memGb", VBVHardware.memoryGb());
+            write("hardware.cores", VBVHardware.cores());
+            write("hardware.profile", hardwareLow ? "low" : "default");
+        }
+        write("lowend.safeApplied", true);
+        writeLowEndSafetySwitches();
+        flush();
+        return true;
+    }
+
+    /**
+     * The one-time switches used by both the constructor hook and a normal config load. Persisting
+     * them is what makes the change survive the next launch: the boot profile also disables the
+     * features in memory, but only these keys are read back after a restart. They are ordinary
+     * switches the player can turn on again from Options &gt; Modded Settings.
+     */
+    private static void writeLowEndSafetySwitches() {
+        write("cem.enabled", false);
+        write("cem.animations", false);
+        write("ctm.enabled", false);
+        write("polytone.enabled", false);
+        write("emissive.enabled", false);
+        write("cit.enabled", false);
+        write("lod.level", VBVLod.OFF);
+        write("worldmap.terrain", false);
+        write("panorama.motion", false);
+        write("entityCulling.enabled", true);
+        write("adaptive.enabled", true);
+        write("memory.watchdog", true);
     }
 
     /** Comma-separated mod ids the player starred in the Mods screen. */

@@ -83,7 +83,7 @@ COUNTDOWN = f"""\t\t<!-- {MARKER}: the launch countdown matches the boot screen 
 \t\t\t\t<div style="font-weight:800;letter-spacing:0.34em;font-size:clamp(40px,8vmin,84px);line-height:1;color:#ffffff;text-shadow:0 0 22px rgba(232,180,74,0.35);">VBV</div>
 \t\t\t\t<div style="margin:12px auto 0;width:34%;height:1px;background:{ACCENT};opacity:0.9;"></div>
 \t\t\t\t<div style="margin-top:10px;letter-spacing:0.42em;font-size:clamp(9px,1.5vmin,12px);color:{DIM};">EAGLERCRAFT 26.2</div>
-\t\t\t\t<div style="margin-top:clamp(26px,7vmin,58px);letter-spacing:0.14em;font-size:clamp(10px,1.7vmin,13px);color:{ACCENT};">LAUNCHING IN <span id="launchCountdownNumber">5</span></div>
+\t\t\t\t<div style="margin-top:clamp(26px,7vmin,58px);letter-spacing:0.14em;font-size:clamp(10px,1.7vmin,13px);color:{ACCENT};">LAUNCHING IN <span id="launchCountdownNumber">2</span></div>
 \t\t\t\t<div style="margin-top:12px;width:100%;height:10px;background:rgba(255,255,255,0.10);position:relative;overflow:hidden;">
 \t\t\t\t\t<div id="launchCountdownProgress" style="background:linear-gradient(90deg,{ACCENT_DARK},{ACCENT} 55%,{ACCENT_LIGHT});width:0%;height:100%;"></div>
 \t\t\t\t\t<div style="position:absolute;inset:0;background-image:repeating-linear-gradient(90deg, {BG} 0 6px, rgba(8,7,13,0) 6px 8px);pointer-events:none;"></div>
@@ -151,7 +151,39 @@ text = gate.sub(
     count=1,
 )
 
-for token in (MARKER, "vbv_boot_head", "vbv_pct", "launchCountdownProgress"):
+# ---- 4. the legacy 5-second countdown is a guaranteed start-up delay ----------
+# The U2 shell waits 100 ticks of 50 ms before it even begins loading. That is five seconds
+# of a branded screen that does nothing; keep a short 1-second beat so the page paints, then
+# start. The skip button and the bar still work if the player wants to go immediately.
+#
+# These anchors are in the shell's own JavaScript, not the VBV markup above, so they are
+# verified separately and the build fails if a U2 update moves them.
+countdown_edits = [
+    (
+        'if(++launchCounter > 100 || launchSkipCountdown) {',
+        'if(++launchCounter > 20 || launchSkipCountdown) { // VBV_BOOT_SPLASH: 1 s, not 5 s',
+        "countdown tick limit",
+    ),
+    (
+        'numEl.innerText = "" + Math.floor(6.0 - launchCounter * 0.06);',
+        'numEl.innerText = "" + Math.max(1, 2 - Math.floor(launchCounter / 10)); // VBV_BOOT_SPLASH',
+        "countdown number",
+    ),
+    (
+        'barEl.style.width = "" + launchCounter + "%";',
+        'barEl.style.width = "" + Math.min(100, launchCounter * 5) + "%"; // VBV_BOOT_SPLASH',
+        "countdown bar",
+    ),
+]
+for old, new, label in countdown_edits:
+    count = text.count(old)
+    if count != 1:
+        raise SystemExit(
+            f"::error::VBV boot splash: {label} anchor matched {count} time(s); expected 1"
+        )
+    text = text.replace(old, new, 1)
+
+for token in (MARKER, "vbv_boot_head", "vbv_pct", "launchCountdownProgress", "launchCounter > 20"):
     if token not in text:
         raise SystemExit(f"::error::VBV boot splash verification failed, missing: {token}")
 

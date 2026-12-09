@@ -8,6 +8,6 @@ trap 'rm -rf "$out"' EXIT
 unset JAVA_TOOL_OPTIONS
 
 javac -Xlint:all,-classfile -d "$out" \
-  "$src/VBVFrameBudget.java" "$src/VBVHeapPlan.java" "$src/VBVConfigText.java" \
+  "$src/VBVFrameBudget.java" "$src/VBVHeapPlan.java" "$src/VBVMemoryPolicy.java" "$src/VBVConfigText.java" \
   "$here/com/melonman106/vbvclient/PerfCoreTests.java"
 java -Xmx256m -cp "$out" com.melonman106.vbvclient.PerfCoreTests
