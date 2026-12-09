@@ -203,7 +203,7 @@ public final class PassPlanner {
                 else if (want.kind == BufferFormat.Kind.UNORM) clamped.put(i, 0);
             }
             if (clamped.isEmpty()) continue;
-            String text = OutputClamp.apply(pass.fragment.text, clamped);
+            String text = OutputClamp.apply(pass.fragmentText, clamped);
             if (text == null) {
                 plan.problems.add(pass.id + ": cannot add the clamp for normalised buffers (no single main in the fragment program)");
                 continue;
@@ -308,6 +308,15 @@ public final class PassPlanner {
         pass.vertex = v;
         pass.fragment = f;
         pass.fragmentText = f.text;
+        // a geometry program that writes its first output gets the alpha test the fixed-function pipeline did
+        if (pass.kind == PassPlan.Kind.GBUFFER && f.outputs.contains(0)) {
+            String withAlpha = AlphaTestInject.apply(f.text);
+            if (withAlpha == null) plan.problems.add(pass.id + ": cannot add the alpha test (no single main in the fragment program)");
+            else {
+                pass.fragmentText = withAlpha;
+                pass.alphaTestInjected = true;
+            }
+        }
         for (String s : v.problems) plan.problems.add(pass.id + " vertex: " + s);
         for (String s : f.problems) plan.problems.add(pass.id + " fragment: " + s);
         pass.outputs = f.outputs;

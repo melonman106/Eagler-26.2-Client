@@ -6,6 +6,8 @@
 // Vertex layout (28 floats): position 3, colour 4, normal 3, texcoord 2, lightmap 2 (0..240), mc_Entity 4, mc_midTexCoord 2,
 // at_tangent 4, at_midBlock 4.
 
+const { M, V } = globalThis.VbvPack;
+
 const FLOATS = 28;
 const ATLAS = 256;
 const TILE = 16;
