@@ -1,13 +1,14 @@
 # OptiFine shader packs
 
-> **Status: in progress, nothing visible in the game yet.** Shader packs do not work in the client. Three stages exist: S1
-> (the pack reader), S2 (the GLSL translator) and S3 (the pass plan and a stand-alone test runner), all covered by tests that run
-> without the game; S2 and S3 are also checked in a headless browser. No game code has been changed. The plan is in
-> [`docs/superpowers/specs/2026-12-02-optifine-shader-packs-design.md`](superpowers/specs/2026-12-02-optifine-shader-packs-design.md).
+> **Status: in progress, nothing visible in the game yet.** Shader packs do not work in the client. Four stages exist: S1
+> (the pack reader), S2 (the GLSL translator), S3 (the pass plan and a stand-alone test runner) and S4a (the in-page runtime and
+> the terrain feed), all covered by tests that run without the game; S2 to S4a are also checked in a headless browser. No game
+> code has been changed; S4b, the Java side that calls the runtime from the game's renderer, is next.
 
 The goal is to load a normal OptiFine/Iris-style shader pack, with **Complementary Reimagined r5.10** as the reference, on the
-WebGL2 backend. The stages are S1 reader, S2 GLSL translator, S3 pass plan and runner, S4 first game hook, S5 shadow pass,
-S6 entities and the rest, S7 block ids from the chunk mesher, S8 screens. This page describes what is built.
+WebGL2 backend. The stages are S1 reader, S2 GLSL translator, S3 pass plan and runner, S4 first game hook (S4a runtime and
+terrain feed, S4b the Java side), S5 shadow pass, S6 entities and the rest, S7 block ids and normals from the chunk mesher,
+S8 screens. This page describes what is built.
 
 ## Licence: the pack stays out of the repository
 
@@ -171,9 +172,10 @@ active code uses with the default options. One pass writes five buffers (`gbuffe
 
 ### The runner (`VBV/test/shaderpack_runner/`, `shaderpack_scene.py`, `run-shaderpack-scene.sh`)
 
-`ShaderPackBundle` (test code, uses Gson) writes the plan as JSON: the buffers, every translated program (with the
-file/line map for error messages), the pack's textures, the custom uniforms, settings, constants and the block ids from
-`block.properties`. `runner.js` loads that in headless Chromium (WebGL2, software rendering) and runs frames:
+`PackBundle` (plain Java in `shaderpack/`, no library; the test tool `ShaderPackBundle` is a command line around it) writes the plan
+as JSON: the buffers, every translated program (with the file/line map for error messages), the pack's textures, the custom
+uniforms, settings, constants and the block ids from `block.properties`. `runner.js` loads that in headless Chromium (WebGL2,
+software rendering) and runs frames through the runtime of S4a (below), in this order:
 
 1. clear the buffers that are cleared; 2. the shadow pass over the test world (opaque, copy of the depth for `shadowtex1`, then
 translucent); 3. `begin`/`prepare`; 4. the `gbuffers_*` programs over the world (sky dome and stars, sun and moon, terrain,
@@ -187,12 +189,13 @@ positions, colour (with the ambient occlusion in the alpha when the pack sets `s
 coordinates, `mc_Entity` (the block id from `block.properties`), `mc_midTexCoord`, `at_tangent`, `at_midBlock`. The runner supplies the
 uniforms of the catalogue (matrices, camera, sun and moon from the world time, sky and fog colours, `frameCounter`, ...), the custom
 uniforms (a small evaluator for the expression language in `expr.js`), the pack's `uniform` initial values, and the `vbv_*` matrices
-and fog the translated programs expect.
+and fog the translated programs expect. (Since S4a those parts live in the runtime, which the game loads too; the runner keeps
+only the test world and the pictures.)
 
 ```
 bash VBV/test/run-shaderpack-scene.sh                                   # the demo pack, pictures in a temporary folder
 SHADERPACK_ZIP=/path/pack.zip OUT=/some/folder bash VBV/test/run-shaderpack-scene.sh
-SCENE_ARGS="--time 13000 --frames 3 --width 960 --height 540 --strips 4" ...   # also --camera, --target, --only, --snap, --probe, --no-float
+SCENE_ARGS="--time 13000 --frames 3 --width 960 --height 540 --strips 4" ...   # also --camera, --target, --only, --snap, --probe, --no-float, --game
 ```
 
 It saves `final.png` and every colour buffer as a PNG plus `report.json` (per pass: the geometry drawn, framebuffer status, GL errors,
@@ -237,11 +240,9 @@ These are read from documentation and memory, and the runner follows them. They 
 
 ### What S3 does not cover
 
-Alpha testing (the test world has no cut-out textures; the game needs it in the translated program), entities with real data, the
-hand, particles, weather, clouds, the end and nether sky programs, compute shaders, geometry shaders, and any pack other than the
-demo pack and Complementary. Frame times from this runner say nothing about speed. The custom-uniform evaluator is the runner's own
-JavaScript; the game needs one in Java (S4). The runner draws what the plan says; whether the game's own renderer can follow the
-same plan, with the real chunk meshes, is S4.
+Entities with real data, the hand, particles, weather, clouds, the end and nether sky programs, compute shaders, geometry
+shaders, and any pack other than the demo pack and Complementary. Frame times from this runner say nothing about speed. The
+runner draws what the plan says; whether the game's own renderer can follow the same plan, with the real chunk meshes, is S4b.
 
 ### How it is checked
 
@@ -254,11 +255,80 @@ same plan, with the real chunk meshes, is S4.
 * While writing this, a bug in S1 showed up: when a program had two `DRAWBUFFERS` comments the first was used; the pack means the
   last (Complementary's `gbuffers_terrain` and `composite` had too few draw buffers). `ProgramInfo` now uses the last, with tests.
 
-### What S4 needs from this
+## S4a: the runtime and the terrain feed
 
-The plan itself; a Java evaluator for the custom uniforms (`if`, `in`, `smooth`, `min`, `max`, `clamp`, `abs`, `sqrt`, `frac`, swizzles, the
-`BIOME_*` constants); the clamp text in `Pass.fragmentText`; an alpha-test injection; the vertex attributes of S7 (`mc_Entity` etc.);
-a source for `velocity`; and a decision on programs that write five buffers on a context with four.
+S4 is "the game draws the world through the pack". Half of that needs no game: the part that runs the pass plan over WebGL2 and
+the part that knows the game's chunk vertices can be written, run and checked in a browser. That is S4a. The part that reaches into the
+game's renderer (S4b) calls these files and is compile-checked only.
+
+Four scripts in `VBV/patch/resources/assets/vbvclient/shaderpack/` (copied into the game's resources by the patch, loaded in the page;
+each is a strict script that adds to `globalThis.VbvPack`):
+
+* `math.js`, `expr.js`: matrices and vectors, and the evaluator of the pack's custom-uniform language (moved here from the test folder).
+* `runtime.js`, `VbvPack.createRuntime(gl, bundle, options)`: makes the buffers the plan asks for (the first format of each chain the
+  context can render to), the depth copies for `depthtex0/1/2`, the shadow maps and the pack's textures; compiles the programs; evaluates
+  the custom uniforms and fills the catalogue's uniforms from `setFrame(state)`; and runs the steps of a frame: `beginFrame`,
+  `drawShadow` (or `clearShadow`), `runPrepare`, `drawGeometry(program, items, options)`, `runPost` (deferred, composite, final). It
+  does not know where geometry comes from: an *item* is `{draw(ctx)}` and `ctx.setModelView(matrix)` sets the per-draw matrices. It sets
+  `vbv_alphaRef` for each geometry pass, reads the block atlas and the light map through its own sampler objects (the game's sampler state
+  is not relied on), compiles programs a few at a time (`compileStep`, with `KHR_parallel_shader_compile` when the browser has it, so the
+  first frames do not freeze), and follows a changed window size (`resize`). It changes GL state freely; a caller that shares the
+  context has to forget what it believed about that state afterwards.
+* `game.js`, `VbvPack.createGame(runtime)`: the game's side. `render(frame, table)` takes the camera and time, the atlas and light map
+  textures, the game's own projection, and a **draw table** of the terrain the game has ready: one entry per section and layer, with
+  its buffer handles, vertex and index offsets, index type and the section origin relative to the camera (the exact layout is in the
+  file's header). It draws solid, then cutout, then (after a copy of the depth) translucent terrain through `gbuffers_terrain` and
+  `gbuffers_water`, runs deferred, composite and final, and puts the picture into the game's main target. The game's chunk vertex is
+  28 bytes (position, colour, texture coordinates, light); WebGL2 has no base-vertex draw, so the vertex pointers are moved instead.
+  The depth is converted from the pack's own standard projection to the game's reversed one in the compose pass, so that what the
+  game draws afterwards (entities, particles, the hand, the interface) is correctly in front of or behind the terrain. Where the pack
+  drew no terrain the game's own picture (its sky) is left alone. `debug: 'colortexN' | 'depth'` shows a buffer instead.
+
+**Alpha test.** A pack's fragment shader does not discard cut-out texels; the original renderer does that with a fixed-function alpha
+test. `AlphaTestInject` renames the pack's `main` in the terrain and water programs (any `GBUFFER` pass writing buffer 0) to
+`vbv_alpha_main` and adds a `main` that calls it and discards when `vbv_FragData0.a < vbv_alphaRef`. The reference is the pack's own
+`alphaTest.PROGRAM` line when it has one, else 0 for solid, 0.5 for cutout and 0.1 for translucent terrain (guesses). The clamp of S3 wraps this.
+
+**What the game-like test mode does.** `SCENE_ARGS="--game"` (below) takes the test world, cuts it into 16-block sections, packs the
+sections as 28-byte vertices with 16-bit and 32-bit indices, some in shared buffers with base vertex and index offsets and some in
+buffers of their own, and hands them to `game.js` the way the game will, with the game's projection (near and far swapped) and a
+stand-in for the main target (cleared to a sky colour, depth cleared to 0, as the game does). It then checks, with a program of its own:
+
+* the main target holds exactly the pack's final picture wherever the pack drew terrain, and is untouched elsewhere;
+* a plane drawn afterwards at a fixed distance with the game's projection and depth test (greater or equal) shows exactly where the
+  terrain is farther than the plane and is hidden where it is nearer, which proves the depth conversion.
+
+Against Complementary r5.10 and the demo pack, 28 sections, 480 x 270: no pixel of the 62,000 terrain pixels differs from the pack's
+picture, no sky pixel changes, and 0 of about 126,000 tested pixels disagree about the plane. The programs compile over about 30 calls with an
+8 ms budget on the software renderer (the demo pack over 2); the pack's own textures, 14 buffers and 32 passes run as in the plain runner.
+The software renderer does not offer `KHR_parallel_shader_compile`, so the path that uses it has not been run, only the one-program-at-a-time path.
+With the alpha references at 0 the refactored runner gives the same pictures as the S3 runner, bit for bit, for both packs.
+
+**What S4a does not do, and what is wrong with it on purpose.** There is no shadow pass yet (the maps are cleared, so nothing is in
+shadow: S5). Normals are a constant pointing up and `mc_Entity`, `mc_midTexCoord`, `at_tangent` and `at_midBlock` are zero until the
+chunk mesher supplies them (S7); a pack that treats blocks differently by id (foliage, water, emissive blocks) draws them all alike.
+Entities, the hand, particles, weather, clouds and the sky are the game's own, drawn on top. `depthtex1` (no translucent terrain) is
+what the game's later draws are tested against, so an entity under water is visible but not tinted. The runtime does not know the
+game: nothing here has been run in it, and the Java side that feeds it (S4b) has not been written.
+
+### How S4a is checked
+
+* `bash VBV/test/run-shaderpack-core-tests.sh`: `PassPlanTests` has the alpha test wrapper (what it renames, when it refuses, that only
+  terrain and water programs get it); `PackBundleTests` reads the JSON back with a small parser of its own: strings with quotes,
+  backslashes, line breaks and control characters survive, the document says what the plan says, the pack's texture bytes survive,
+  only the block ids asked for are listed.
+* `bash VBV/test/run-shaderpack-scene.sh` (the plain runner, as before) and with `SCENE_ARGS="--game"` (the game-like mode with the colour
+  and depth checks; `--probe-distance`, `--debug-view colortex3` and the other options work too). Workflow 07 runs both for the demo pack.
+  With a real pack, give `SHADERPACK_ZIP`; it is skipped in CI because the pack is never stored here.
+* The runner now runs the same `runtime.js` the game loads, so a change to it is seen by both.
+
+### What S4b needs from this
+
+A bundle from `PackBundle.json` (the zip read from the browser's storage, the plan made for the context's capabilities); the three
+scripts loaded in the page and `createRuntime` awaited (it decodes the pack's textures); each frame a `frame` object and a draw table
+built from the renderer's chunk draw list at the point where the opaque terrain is drawn, the translucent terrain skipped while the pack
+is on, the GL state caches of the engine's WebGL2 backend reset afterwards, the pack switched off for good if anything throws; a way to
+turn a pack on and get a zip into storage (a minimal switch now, the screens are S8); and a source for `velocity`.
 
 ## S1 tests
 

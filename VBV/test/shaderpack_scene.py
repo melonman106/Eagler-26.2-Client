@@ -4,7 +4,7 @@ synthetic world is drawn through the pack's own programs in the order the pass p
 colour buffer are saved as PNG files, with statistics and everything that went wrong.
 
     python3 shaderpack_scene.py bundle.json out_dir [--width 480] [--height 270] [--frames 2] [--time 6000] [--strips 1]
-                                [--only world0/composite1,...] [--snap world0/composite1:0,...] [--no-float] [--no-entity]
+                                [--only world0/composite1,...] [--snap world0/composite1:0,...] [--no-float] [--no-entity] [--game]
 
 Exit status: 0 when every program compiled, linked and drew without a GL error and the picture is not empty or broken;
 1 when something is wrong (the list is printed); 2 when the browser could not be started.
@@ -17,7 +17,10 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-RUNNER_FILES = ["math.js", "expr.js", "scene.js", "runner.js"]
+# math.js, expr.js, runtime.js and game.js are the game's own files (the patch's resources); scene.js and runner.js are the harness around them
+RUNTIME_DIR = HERE.parent / "patch" / "resources" / "assets" / "vbvclient" / "shaderpack"
+RUNNER_FILES = [RUNTIME_DIR / "math.js", RUNTIME_DIR / "expr.js", RUNTIME_DIR / "runtime.js", RUNTIME_DIR / "game.js",
+                HERE / "shaderpack_runner" / "scene.js", HERE / "shaderpack_runner" / "runner.js"]
 CHROMIUM_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
                  "--enable-webgl", "--disable-gpu-watchdog"]
 
@@ -37,9 +40,16 @@ def main():
     ap.add_argument("--no-entity", action="store_true")
     ap.add_argument("--no-shadow", action="store_true")
     ap.add_argument("--rain", type=float, default=0.0)
+    ap.add_argument("--alpha-ref", type=float, default=0.5, help="alpha test reference for the terrain (cutout) layer when the pack has no alphaTest line")
+    ap.add_argument("--water-alpha-ref", type=float, default=0.1, help="the same for the translucent layer and entities")
     ap.add_argument("--camera", default="", help="camera position x,y,z in the test world (the world is 40 x 32 x 40 blocks from 0,40,0)")
     ap.add_argument("--target", default="", help="the point the camera looks at, x,y,z")
     ap.add_argument("--probe", default="", help="x,y;x,y pixels (from the top left) whose values in every colour buffer are printed")
+    ap.add_argument("--game", action="store_true",
+                    help="hand the world over the way the game does (sections of chunk vertices, game.js, a stand-in main target with reversed "
+                         "depth) and check the colour and depth that come out")
+    ap.add_argument("--probe-distance", type=float, default=12.0, help="with --game: the distance (blocks) of the plane the depth check draws")
+    ap.add_argument("--debug-view", default="", help="with --game: show colortexN or depth in the main target instead of the final picture")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
@@ -48,6 +58,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     opts = {"width": args.width, "height": args.height, "frames": args.frames, "worldTime": args.time, "strips": args.strips,
             "noFloat": args.no_float, "noEntity": args.no_entity, "skipShadow": args.no_shadow, "rain": args.rain,
+            "alphaRef": args.alpha_ref, "waterAlphaRef": args.water_alpha_ref,
+            "game": args.game, "probeDistance": args.probe_distance, "debugView": args.debug_view,
             "only": [x for x in args.only.split(",") if x] or None, "snap": [x for x in args.snap.split(",") if x]}
 
     if args.probe:
@@ -73,8 +85,8 @@ def main():
         page.on("console", lambda m: logs.append(m.text))
         page.on("pageerror", lambda e: logs.append("page error: %s" % e))
         page.goto("about:blank")
-        for name in RUNNER_FILES:
-            page.add_script_tag(content=(HERE / "shaderpack_runner" / name).read_text(encoding="utf-8"))
+        for path in RUNNER_FILES:
+            page.add_script_tag(content=path.read_text(encoding="utf-8"))
         try:
             report = page.evaluate("([b, o]) => vbvRun(b, o)", [bundle, opts])
         except Exception as e:  # noqa: BLE001
@@ -155,6 +167,12 @@ def summarize(report, bundle, out, quiet, logs):
         print("\nprobe at x=%d y=%d:" % (pr["x"], pr["y"]))
         for k, v in pr["values"].items():
             print("  %-10s %s" % (k, [round(x, 4) for x in v]))
+    game = report.get("game")
+    if game:
+        print("\ngame-like feed: %d sections; programs compiled over %d calls in %d ms (parallel compile %s)" % (
+            game["sections"], game["compileCalls"], game["compileMs"], game["parallelCompile"]))
+        for k, v in game.get("checks", {}).items():
+            print("  %s check: %s" % (k, ", ".join("%s %s" % (a, b) for a, b in v.items())))
     print("\nfiles in %s" % out)
     if bad:
         print("\nPROBLEMS (%d):" % len(bad))
