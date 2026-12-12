@@ -34,8 +34,11 @@ The intended workflow is to port one small mod feature at a time, add only the A
 ## Existing client features
 
 - Native mod viewer and mod details screens, available from the main menu and the in-game Escape menu. The Mods screen turns a mod off and on again from a square button beside Config; a turned-off mod cannot open its Config page, and the button flips the same switch the config page does.
+- Options > Modded Settings uses the Create World tab bar: transparent Performance, Visuals, UI and Tools tabs over a header separator, with the selected tab joined to the page below.
 - `V` opens the Mods screen; `M` opens the explored-chunk world map.
 - Uku's Armor HUD, Simple HUD Enhanced, AppleSkin-style hunger information, Gamma Utils, Zoomify, and other native client features.
+- Better Advancements: the advancement screen uses the whole window, with a tab column on each side, drag and Ctrl+wheel zoom, a saved scroll position per tab, and a requirement list with completed and missing criteria in each tooltip. `R` puts the tree back in the middle. The Mods page can turn it off, which opens the vanilla screen instead.
+- Enchantment Descriptions: one short description under each enchantment name in an item tooltip, read from `enchantment.<namespace>.<id>.desc` keys, so resource packs can replace the text. Mods page options cover books only, enchanting table only, Shift only and the Shift hint.
 - Embedded resource-pack assets are copied into Minecraft's actual `assets/<namespace>/...` resource tree.
 - Client-only explored-chunk world map and waypoints, with an Export Backup download and a visible warning if browser storage writes fail.
 - GitHub Actions compile and single-HTML packaging pipeline.
@@ -45,6 +48,7 @@ The intended workflow is to port one small mod feature at a time, add only the A
 - Full upstream Fabric Loader or Fabric API.
 - Mixin/bytecode transformation.
 - Automatic discovery or loading of third-party Fabric JARs.
+- Sodium (0.9.4+mc26.2) and Voxy (0.2.19-beta). Both are Java code mods: Sodium adds 91 Mixin hooks to client classes, and Voxy needs Sodium 0.9.2, native LMDB/RocksDB libraries and GLSL 4.5 compute shaders, which WebGL2 cannot run. Importing either is refused with a message that says so; use far-terrain LOD and Entity Culling instead. How both mods are built, and which of their ideas this client can use, is written up in [docs/sodium-voxy-reference.md](../docs/sodium-voxy-reference.md).
 - Fabric server-side APIs.
 - 26.3 texture and blockstate recreation.
 - Better Clouds or Low Fire.

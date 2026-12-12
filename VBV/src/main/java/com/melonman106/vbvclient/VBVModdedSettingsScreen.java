@@ -2,124 +2,270 @@ package com.melonman106.vbvclient;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.tabs.MenuTabBar;
+import net.minecraft.client.gui.components.tabs.Tab;
+import net.minecraft.client.gui.components.tabs.TabManager;
+import net.minecraft.client.gui.layouts.GridLayout;
+import net.minecraft.client.gui.layouts.Layout;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 /**
  * "Modded Settings", reached from the Options menu. Holds VBV's own client settings that do not
- * belong in vanilla's video or controls screens, starting with Level of Detail (LOD).
+ * belong in vanilla's video or controls screens.
+ *
+ * <p>The screen uses the same tab bar as the Create World screen: transparent, slightly raised
+ * tabs over a header separator, with the selected one joined to the page below. The page itself
+ * stays transparent, so the menu background continues under the controls.</p>
  */
 public final class VBVModdedSettingsScreen extends Screen {
     private static final int TEXT_DIM = 0xFFB8B0A0;
     private static final int ERROR = 0xFFFF6B6B;
+    private static final int COPY_LABEL_TICKS = 40;
+
+    /** One page of settings, in tab order. */
+    private enum Page {
+        PERFORMANCE("Performance"),
+        VISUALS("Visuals"),
+        UI("UI"),
+        TOOLS("Tools");
+
+        final String label;
+
+        Page(String label) {
+            this.label = label;
+        }
+    }
+
+    /** Reopens on the page that was open last; the Create World tabs always start at the first. */
+    private static Page lastPage = Page.PERFORMANCE;
 
     private final Screen parent;
+    private Page page;
+
+    private TabManager tabManager;
+    private MenuTabBar tabBar;
+    private PageTab performanceTab;
+    private PageTab visualsTab;
+    private PageTab interfaceTab;
+    private PageTab toolsTab;
+    private Button doneButton;
+
     private Button lodButton;
     private Button cullingButton;
     private Button meterButton;
     private Button autoQualityButton;
-    private int lodDescY;
-    private int descMax = 5;
-    private int headingY = 14;
+    private Button lowEndButton;
+    private Button longViewButton;
+    private Button copyReportButton;
+    private int copyLabelTicks;
 
     public VBVModdedSettingsScreen(Screen parent) {
         super(Component.literal("Modded Settings"));
         this.parent = parent;
+        this.page = lastPage;
     }
+
+    // ------------------------------------------------------------------ tabs
 
     @Override
     protected void init() {
         super.init();
-        int cx = width / 2;
-        int rowW = Math.min(280, width - 24);
-        int left = cx - rowW / 2;
-        // Three layouts so the full button grid still fits: tiny (GUI scale 4), compact and roomy.
-        int mode = height < 250 ? 0 : (height < 300 ? 1 : 2);
-        int btnH = mode == 0 ? 18 : 20;
-        int gap = mode == 0 ? 1 : (mode == 1 ? 2 : 4);
-        int y = mode == 0 ? 20 : (mode == 1 ? 24 : 34);
-        descMax = mode == 0 ? 2 : (mode == 1 ? 3 : 5);
-        headingY = mode == 0 ? 6 : (mode == 1 ? 8 : 14);
+        performanceTab = new PageTab(Page.PERFORMANCE);
+        buildPerformance(performanceTab);
+        visualsTab = new PageTab(Page.VISUALS);
+        buildVisuals(visualsTab);
+        interfaceTab = new PageTab(Page.UI);
+        buildInterface(interfaceTab);
+        toolsTab = new PageTab(Page.TOOLS);
+        buildTools(toolsTab);
+        PageTab[] pages = {performanceTab, visualsTab, interfaceTab, toolsTab};
 
-        lodButton = Button.builder(lodLabel(), button -> {
+        tabManager = new TabManager(this::addRenderableWidget, this::removeWidget,
+            tab -> {
+                if (tab instanceof PageTab) {
+                    page = ((PageTab) tab).page;
+                    lastPage = page;
+                }
+            },
+            tab -> {});
+        tabBar = MenuTabBar.builder(tabManager, width)
+            .addTabs(performanceTab, visualsTab, interfaceTab, toolsTab).build();
+        addRenderableWidget(tabBar);
+        tabManager.setCurrentTab(pages[page.ordinal()], false);
+        tabBar.arrangeElements(width);
+        int top = tabBar.getRectangle().bottom();
+        tabManager.setTabArea(new ScreenRectangle(0, top, width, height - top));
+
+        addDoneButton();
+    }
+
+    private void addDoneButton() {
+        int doneH = height < 210 ? 16 : 20;
+        int doneW = Math.min(200, width - 16);
+        doneButton = Button.builder(Component.literal("Done"), button -> onClose())
+            .bounds(width / 2 - doneW / 2, height - doneH - (height < 210 ? 4 : 7), doneW, doneH).build();
+        addRenderableWidget(doneButton);
+    }
+
+    @Override
+    protected void repositionElements() {
+        super.repositionElements();
+        if (tabBar != null && tabManager != null) {
+            tabBar.arrangeElements(width);
+            int top = tabBar.getRectangle().bottom();
+            tabManager.setTabArea(new ScreenRectangle(0, top, width, height - top));
+        }
+        if (doneButton != null) {
+            int doneH = height < 210 ? 16 : 20;
+            int doneW = Math.min(200, width - 16);
+            doneButton.setX(width / 2 - doneW / 2);
+            doneButton.setY(height - doneH - (height < 210 ? 4 : 7));
+            doneButton.setWidth(doneW);
+            doneButton.setHeight(doneH);
+        }
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        // Ctrl+Tab and Ctrl+Shift+Tab move between the tabs, as on the Create World screen.
+        if (tabBar != null && tabBar.keyPressed(event)) return true;
+        return super.keyPressed(event);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (copyLabelTicks > 0 && --copyLabelTicks == 0 && copyReportButton != null) {
+            copyReportButton.setMessage(Component.literal("Copy Perf Report"));
+        }
+    }
+
+    /**
+     * A page of the tab bar: it owns its widgets, notes and layout. The bar adds the widgets to
+     * the screen and removes the old page's widgets, so a page that is not shown cannot be clicked.
+     */
+    private final class PageTab implements Tab {
+        private final Page page;
+        private final List<AbstractWidget> children = new ArrayList<>();
+        private final List<String> notes = new ArrayList<>();
+        /** Filled by {@link #layoutPage}; only this tab's values are used for drawing. */
+        private int noteX;
+        private int noteY;
+        private int noteMax;
+        private int noteWidth;
+        // Tab requires a layout; this screen places its controls itself, so the grid stays empty.
+        private final Layout layout = new GridLayout();
+
+        private PageTab(Page page) {
+            this.page = page;
+        }
+
+        @Override
+        public Component getTabTitle() {
+            return Component.literal(page.label);
+        }
+
+        @Override
+        public Component getTabExtraNarration() {
+            return Component.empty();
+        }
+
+        @Override
+        public void visitChildren(Consumer<AbstractWidget> childrenConsumer) {
+            for (AbstractWidget child : children) {
+                childrenConsumer.accept(child);
+            }
+        }
+
+        @Override
+        public void doLayout(ScreenRectangle area) {
+            layoutPage(this);
+        }
+
+        @Override
+        public Layout getLayout() {
+            return layout;
+        }
+    }
+
+    // -------------------------------------------------------------- controls
+
+    private void buildPerformance(PageTab tab) {
+        lodButton = addButton(tab, lodLabel(), button -> {
             VBVLod.cycle(1);
             VBVConfigStore.saveAll();
-            button.setMessage(lodLabel());
-        }).bounds(left, y, rowW, btnH).build();
-        addRenderableWidget(lodButton);
-        y += btnH + gap;
-        lodDescY = y;
-
-        // The description block is drawn between the LOD button and the link buttons.
-        y += descMax * (font.lineHeight + 1) + (mode == 0 ? 4 : 6);
-
-        // Two-column grid: links on the first rows, then the performance tools.
-        int half = (rowW - 4) / 2;
-        int right = left + half + 4;
-        addRenderableWidget(Button.builder(Component.literal("Mod Settings..."),
-            button -> VBVNav.open(new VBVModsScreen(this))).bounds(left, y, half, btnH).build());
-        addRenderableWidget(Button.builder(Component.literal("Shader Packs..."),
-            button -> VBVNav.open(new VBVShaderPackScreen(this))).bounds(right, y, half, btnH).build());
-        y += btnH + gap;
-        addRenderableWidget(Button.builder(Component.literal("Menu Colour..."),
-            button -> VBVNav.open(new VBVLauncherScreen(this, VBVLauncherScreen.Tab.APPEARANCE))).bounds(left, y, half, btnH).build());
-        cullingButton = Button.builder(cullingLabel(), button -> {
+            refreshLabels();
+        });
+        cullingButton = addButton(tab, cullingLabel(), button -> {
             VBVEntityCulling.toggle();
             VBVConfigStore.saveAll();
-            button.setMessage(cullingLabel());
-        }).bounds(right, y, half, btnH).build();
-        addRenderableWidget(cullingButton);
-        y += btnH + gap;
-        meterButton = Button.builder(meterLabel(), button -> {
+            refreshLabels();
+        });
+        meterButton = addButton(tab, meterLabel(), button -> {
             VBVPerf.toggleMeter();
             VBVConfigStore.saveAll();
-            button.setMessage(meterLabel());
-        }).bounds(left, y, half, btnH).build();
-        addRenderableWidget(meterButton);
-        addRenderableWidget(Button.builder(Component.literal("Copy Perf Report"), button -> {
-            VBVPerf.copyReport();
-            button.setMessage(Component.literal("Copied!"));
-        }).bounds(right, y, half, btnH).build());
-        y += btnH + gap;
-        addRenderableWidget(Button.builder(Component.literal("Keybinds..."),
-            button -> VBVNav.open(new VBVKeybindConfigScreen(this))).bounds(left, y, half, btnH).build());
-        addRenderableWidget(Button.builder(lowEndLabel(), button -> {
-            VBVPerf.applyLowEndMode();
-            button.setMessage(lowEndLabel());
-            // The profile changes several rows' settings, so keep their labels in step with it.
-            if (meterButton != null) meterButton.setMessage(meterLabel());
-            if (lodButton != null) lodButton.setMessage(lodLabel());
-            if (autoQualityButton != null) autoQualityButton.setMessage(autoQualityLabel());
-        }).bounds(right, y, half, btnH).build());
-
-        // A long view and a small heap: the profile keeps 20 chunks and drops the optional extras
-        // that cost the most, without touching sky, particles, shadows or the render distance itself.
-        y += btnH + gap;
-        addRenderableWidget(Button.builder(longViewLabel(), button -> {
-            VBVPerf.applyLongViewMode();
-            button.setMessage(longViewLabel());
-            if (meterButton != null) meterButton.setMessage(meterLabel());
-            if (lodButton != null) lodButton.setMessage(lodLabel());
-            if (cullingButton != null) cullingButton.setMessage(cullingLabel());
-            if (autoQualityButton != null) autoQualityButton.setMessage(autoQualityLabel());
-        }).bounds(left, y, rowW, btnH).build());
-
-        // Diagnostics shows what the client actually loaded (models, layers, LOD mesh) and the
-        // automatic quality governor can be switched off here without hunting through menus.
-        y += btnH + gap;
-        addRenderableWidget(Button.builder(Component.literal("Diagnostics..."),
-            button -> VBVNav.open(new VBVDiagnosticsScreen(this))).bounds(left, y, half, btnH).build());
-        autoQualityButton = addRenderableWidget(Button.builder(autoQualityLabel(), button -> {
+            refreshLabels();
+        });
+        autoQualityButton = addButton(tab, autoQualityLabel(), button -> {
             VBVAdaptive.toggle();
             VBVConfigStore.saveAll();
-            button.setMessage(autoQualityLabel());
-        }).bounds(right, y, half, btnH).build());
+            refreshLabels();
+        });
+        lowEndButton = addButton(tab, lowEndLabel(), button -> {
+            VBVPerf.applyLowEndMode();
+            refreshLabels();
+        });
+        longViewButton = addButton(tab, longViewLabel(), button -> {
+            VBVPerf.applyLongViewMode();
+            refreshLabels();
+        });
+        copyReportButton = addButton(tab, "Copy Perf Report", button -> {
+            VBVPerf.copyReport();
+            button.setMessage(Component.literal("Copied!"));
+            copyLabelTicks = COPY_LABEL_TICKS;
+        });
+    }
 
-        int doneH = mode == 0 ? 18 : 20;
-        addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
-            .bounds(cx - 100, height - (mode == 0 ? 21 : 27), 200, doneH).build());
+    private void buildVisuals(PageTab tab) {
+        addButton(tab, "Shader Packs...", button -> VBVNav.open(new VBVShaderPackScreen(this)));
+    }
+
+    private void buildInterface(PageTab tab) {
+        addButton(tab, "Menu Colour...", button ->
+            VBVNav.open(new VBVLauncherScreen(this, VBVLauncherScreen.Tab.APPEARANCE)));
+        addButton(tab, "Keybinds...", button -> VBVNav.open(new VBVKeybindConfigScreen(this)));
+    }
+
+    private void buildTools(PageTab tab) {
+        addButton(tab, "Mod Settings...", button -> VBVNav.open(new VBVModsScreen(this)));
+        addButton(tab, "Diagnostics...", button -> VBVNav.open(new VBVDiagnosticsScreen(this)));
+    }
+
+    private Button addButton(PageTab tab, String label, Button.OnPress press) {
+        return addButton(tab, Component.literal(label), press);
+    }
+
+    private Button addButton(PageTab tab, Component label, Button.OnPress press) {
+        Button button = Button.builder(label, press).bounds(0, 0, 1, 1).build();
+        tab.children.add(button);
+        return button;
+    }
+
+    /** Keeps every switch's label in step when a profile changes more than one setting. */
+    private void refreshLabels() {
+        if (lodButton != null) lodButton.setMessage(lodLabel());
+        if (cullingButton != null) cullingButton.setMessage(cullingLabel());
+        if (meterButton != null) meterButton.setMessage(meterLabel());
+        if (autoQualityButton != null) autoQualityButton.setMessage(autoQualityLabel());
+        if (lowEndButton != null) lowEndButton.setMessage(lowEndLabel());
+        if (longViewButton != null) longViewButton.setMessage(longViewLabel());
     }
 
     private static Component cullingLabel() {
@@ -147,6 +293,98 @@ public final class VBVModdedSettingsScreen extends Screen {
         return Component.literal("Level of Detail (LOD): " + VBVLod.name());
     }
 
+    // ---------------------------------------------------------------- layout
+
+    private void layoutPage(PageTab tab) {
+        int w = Math.min(320, Math.max(120, width - 24));
+        int left = width / 2 - w / 2;
+        int top = (tabBar == null ? 24 : tabBar.getRectangle().bottom()) + 8;
+        int bottom = height - (height < 210 ? 22 : 32);
+        boolean tiny = height < 210;
+        boolean compact = height < 260;
+        int bh = tiny ? 16 : (compact ? 18 : 20);
+        int gap = tiny ? 1 : (compact ? 2 : 4);
+        tab.noteX = left;
+        tab.noteWidth = w;
+
+        if (tab.page == Page.PERFORMANCE) {
+            layoutPerformance(tab, left, w, top, bottom, bh, gap);
+        } else {
+            layoutStack(tab, left, w, top, bottom, bh, gap);
+        }
+    }
+
+    private void layoutPerformance(PageTab tab, int left, int w, int top, int bottom, int bh, int gap) {
+        int lineH = font.lineHeight + 1;
+        int fixed = 5 * bh + 3 * gap + 2;
+        int descSpace = bottom - top - fixed - 6;
+        int descLines = Math.max(0, Math.min(5, descSpace / lineH));
+
+        int y = top;
+        place(lodButton, left, y, w, bh);
+        y += bh + 2;
+        tab.noteY = y;
+        tab.noteMax = descLines;
+        y += descLines * lineH + (descLines > 0 ? 4 : 0);
+
+        int half = (w - 4) / 2;
+        int right = left + half + 4;
+        int rightW = w - half - 4;
+        place(cullingButton, left, y, half, bh);
+        place(meterButton, right, y, rightW, bh);
+        y += bh + gap;
+        place(lowEndButton, left, y, half, bh);
+        place(autoQualityButton, right, y, rightW, bh);
+        y += bh + gap;
+        place(longViewButton, left, y, w, bh);
+        y += bh + gap;
+        place(copyReportButton, left, y, w, bh);
+    }
+
+    /** Visuals, UI and Tools are a stack of full-width buttons with a short note under them. */
+    private void layoutStack(PageTab tab, int left, int w, int top, int bottom, int bh, int gap) {
+        int y = top;
+        for (AbstractWidget child : tab.children) {
+            place(child, left, y, w, bh);
+            y += bh + gap;
+        }
+        tab.notes.clear();
+        for (String text : notesFor(tab.page)) {
+            tab.notes.addAll(wrap(text, w));
+        }
+        tab.noteY = y + 4;
+        tab.noteMax = Math.max(0,
+            Math.min(tab.notes.size(), (bottom - tab.noteY) / (font.lineHeight + 1)));
+    }
+
+    private static String[] notesFor(Page page) {
+        return switch (page) {
+            case VISUALS -> new String[] {
+                "Shader packs are experimental and not known to work in the game yet: terrain only, "
+                    + "no entities, shadows or weather."
+            };
+            case UI -> new String[] {
+                "Menu Colour sets the accent used by the VBV menus.",
+                "Keybinds rebinds the VBV hotkeys (Mods, World Map, voice chat)."
+            };
+            case TOOLS -> new String[] {
+                "Mod Settings turns the built-in mods on and off and opens their config pages.",
+                "Diagnostics shows what loaded, the frame breakdown and the memory used."
+            };
+            default -> new String[0];
+        };
+    }
+
+    private static void place(AbstractWidget widget, int x, int y, int w, int h) {
+        if (widget == null) return;
+        widget.setX(x);
+        widget.setY(y);
+        widget.setWidth(w);
+        widget.setHeight(h);
+    }
+
+    // --------------------------------------------------------------- drawing
+
     @Override
     public void onClose() {
         VBVConfigStore.saveAll();
@@ -156,30 +394,34 @@ public final class VBVModdedSettingsScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-        String heading = title.getString();
-        graphics.text(font, heading, width / 2 - font.width(heading) / 2, headingY, 0xFFFFFFFF, true);
+        if (tabManager == null || !(tabManager.getCurrentTab() instanceof PageTab)) return;
+        PageTab tab = (PageTab) tabManager.getCurrentTab();
+        List<String> lines = tab.page == Page.PERFORMANCE ? lodNote(tab.noteWidth) : tab.notes;
+        int color = tab.page == Page.PERFORMANCE && !VBVLod.failure().isEmpty() ? ERROR : TEXT_DIM;
+        int lineH = font.lineHeight + 1;
+        for (int i = 0; i < lines.size() && i < tab.noteMax; i++) {
+            graphics.text(font, lines.get(i), tab.noteX, tab.noteY + i * lineH, color, true);
+        }
+    }
 
-        int rowW = Math.min(280, width - 24);
-        int left = width / 2 - rowW / 2;
-        int level = VBVLod.getLevel();
+    private List<String> lodNote(int maxWidth) {
         List<String> lines = new ArrayList<>();
+        int level = VBVLod.getLevel();
         String failure = VBVLod.failure();
         if (!failure.isEmpty()) {
-            lines.addAll(wrap("LOD switched itself off after an error: " + failure + " Pick a level again to retry.", rowW));
+            lines.addAll(wrap("LOD switched itself off after an error: " + failure + " Pick a level again to retry.",
+                maxWidth));
         } else if (level == VBVLod.OFF) {
-            lines.addAll(wrap(VBVLod.detail(level), rowW));
-            lines.addAll(wrap("Turn it on to draw simplified terrain far past your render distance.", rowW));
+            lines.addAll(wrap(VBVLod.detail(level), maxWidth));
+            lines.addAll(wrap("Turn it on to draw simplified terrain far past your render distance.", maxWidth));
         } else {
-            lines.addAll(wrap(VBVLod.detail(level), rowW));
+            lines.addAll(wrap(VBVLod.detail(level), maxWidth));
             lines.addAll(wrap("Reach " + VBVLod.rangeChunks() + " chunks. Draws beyond your Render Distance ("
-                + minecraft.options.getEffectiveRenderDistance() + ").", rowW));
-            lines.addAll(wrap("Remembered terrain: " + VBVLodCache.size() + " chunks (fills in as you explore).", rowW));
+                + minecraft.options.getEffectiveRenderDistance() + ").", maxWidth));
+            lines.addAll(wrap("Remembered terrain: " + VBVLodCache.size() + " chunks (fills in as you explore).",
+                maxWidth));
         }
-        int maxLines = descMax;
-        int color = failure.isEmpty() ? TEXT_DIM : ERROR;
-        for (int i = 0; i < lines.size() && i < maxLines; i++) {
-            graphics.text(font, lines.get(i), left, lodDescY + i * (font.lineHeight + 1), color, true);
-        }
+        return lines;
     }
 
     private List<String> wrap(String text, int maxWidth) {

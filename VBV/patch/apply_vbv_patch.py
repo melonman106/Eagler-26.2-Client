@@ -59,6 +59,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_rpo_hooks.py",
     "patch_shaderpack_hooks.py",
     "patch_cloud_rendering.py",
+    "patch_advancement_enchdesc_hooks.py",
 )
 missing_scripts = [name for name in REQUIRED_PATCH_SCRIPTS if not (PATCH_DIR / name).is_file()]
 if missing_scripts:
@@ -105,6 +106,7 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(mouse_tweaks)",
     "subprocess.run([sys.executable, str(mods_hooks)",
     "subprocess.run([sys.executable, str(shaderpack_hooks)",
+    "subprocess.run([sys.executable, str(advancement_enchdesc_hooks)",
     "subprocess.run([sys.executable, str(js_long_checker)",
 )
 execution_start = runner_source.find("\n_materialize_eagler_overlay()\n")
@@ -665,6 +667,13 @@ if rpo_hooks.is_file():
 shaderpack_hooks = PATCH_DIR / "patch_shaderpack_hooks.py"
 if shaderpack_hooks.is_file():
     subprocess.run([sys.executable, str(shaderpack_hooks), *sys.argv[1:]], check=True)
+
+# Better Advancements and Enchantment Descriptions: the advancement screen opens through a factory
+# that can fall back to the vanilla screen, and the enchantment tooltip lines get one description
+# under each name. With both mods switched off in the Mods page, the vanilla UI is unchanged.
+advancement_enchdesc_hooks = PATCH_DIR / "patch_advancement_enchdesc_hooks.py"
+if advancement_enchdesc_hooks.is_file():
+    subprocess.run([sys.executable, str(advancement_enchdesc_hooks), *sys.argv[1:]], check=True)
 
 # Scan both VBV sources and the fully patched generated workspace. This runs
 # after every source-injection stage and before Gradle/TeaVM compilation.

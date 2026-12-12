@@ -79,7 +79,7 @@ my_mod.zip
 │   └── lang/en_us.json             optional: extra translations
 ```
 
-A folder wrapping everything inside the zip is unwrapped. `.class` and `.jar` files are ignored with a warning.
+A folder wrapping everything inside the zip is unwrapped. `.class` and `.jar` files are ignored with a warning. A Fabric mod that has Java code and **no** data this client can use is refused, because it would install as an entry that does nothing; Sodium and Voxy are refused this way. Better Advancements and Enchantment Descriptions are already native parts of this client, so their zips do not need to be imported; the refusal message names the built-in feature.
 
 ### info.json
 

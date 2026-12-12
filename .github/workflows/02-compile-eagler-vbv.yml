@@ -358,9 +358,30 @@ jobs:
           grep -q 'VBV_FIRST_PERSON_HELD_ARM' "$held_renderer"
           grep -q 'this.renderPlayerArm(poseStack, submitNodeCollector, lightCoords, inverseArmHeight, attack, arm)' "$held_renderer"
           grep -q 'return enabled;' "$held_arm_helper"
+          grep -q 'VBVAdvancements.open' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/Gui.java
+          grep -q 'VBV_ENCHDESC_ITEM' eaglercraft-u2/game/src/main/java/net/minecraft/world/item/enchantment/ItemEnchantments.java
+          grep -q 'VBV_ENCHDESC_SECOND' eaglercraft-u2/game/src/main/java/net/minecraft/world/item/enchantment/ItemEnchantments.java
+          grep -q 'VBV_ENCHDESC_HINT' eaglercraft-u2/game/src/main/java/net/minecraft/world/item/ItemStack.java
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("eaglercraft-u2/game/src/main/resources/assets/vbvclient/lang/en_us.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          required = ("enchantment.minecraft.sharpness.desc",
+              "enchantment.minecraft.mending.desc", "enchantment.minecraft.lunge.desc",
+              "enchdesc.activate.message")
+          missing = [key for key in required if key not in data]
+          if missing:
+              raise SystemExit("::error::Missing enchantment description keys: " + ", ".join(missing))
+          descriptions = [key for key in data
+              if key.startswith("enchantment.minecraft.") and key.endswith(".desc")]
+          if len(descriptions) < 40:
+              raise SystemExit("::error::Expected at least 40 enchantment descriptions, found %d" % len(descriptions))
+          print("Enchantment description keys verified: %d" % len(descriptions))
+          PY
           test -d eaglercraft-u2/game/src/main/resources/assets/vbvclient/mods
           icon_root="eaglercraft-u2/game/src/main/resources/assets/vbvclient/textures/mods"
-          for icon in viabackportvisuals-client ukus-armor-hud simple-hud-enhanced mouse-tweaks appleskin gamma-utils zoomify betterf3 vbv-minimap jade shulkerboxtooltip modrinth vbv-potion-hud vbv-inventory-sorter vbv-screenshot-manager optifine polytone mod-configuration mod-configuration-hover mod-disabled; do
+          for icon in viabackportvisuals-client ukus-armor-hud simple-hud-enhanced mouse-tweaks appleskin gamma-utils zoomify betterf3 vbv-minimap jade betteradvancements enchdesc shulkerboxtooltip modrinth vbv-potion-hud vbv-inventory-sorter vbv-screenshot-manager optifine polytone mod-configuration mod-configuration-hover mod-disabled; do
             test -s "$icon_root/$icon.png" || { echo "::error::Required VBV mod icon was not installed: $icon_root/$icon.png"; exit 1; }
           done
           python3 - <<'PY'

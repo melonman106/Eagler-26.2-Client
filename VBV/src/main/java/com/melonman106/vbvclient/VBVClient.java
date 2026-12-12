@@ -54,6 +54,15 @@ public final class VBVClient {
             VBVConfigStore.markLoadFailed();
             System.err.println("[VBV] could not load saved settings at startup: " + t);
         }
+        // The description logic lives in a common item class, so it must not reference client
+        // screens or the keyboard by itself. Install the client-only checks here.
+        VBVEnchantDescriptions.setClientChecks(
+            stack -> (!VBVEnchantDescriptions.onlyOnBooks
+                        || stack.getItem() == net.minecraft.world.item.Items.ENCHANTED_BOOK)
+                && (!VBVEnchantDescriptions.onlyInEnchantingTable
+                    || net.minecraft.client.Minecraft.getInstance().gui.screen()
+                        instanceof net.minecraft.client.gui.screens.inventory.EnchantmentScreen),
+            () -> net.minecraft.client.Minecraft.getInstance().hasShiftDown());
 
         reg(MOD_ID, "ViaBackportVisuals Client", VERSION, "melonman106",
             "A native Eaglercraft 26.2 client enhancement suite with performance, interface, rendering and quality-of-life features.",
@@ -77,6 +86,10 @@ public final class VBVClient {
             "Displays explored terrain, saved waypoints and the player's explored world map. The minimap HUD overlay is disabled.", "vbvclient:textures/mods/vbv-minimap.png");
         reg("jade", "Jade", "1.5.3", "Snownee",
             "Shows contextual information about the block or entity under the crosshair, including optional coordinates.", "vbvclient:textures/mods/jade.png");
+        reg("betteradvancements", "Better Advancements", "0.6.0.72", "way2muchnoise (design), VBV (port)",
+            "Uses the whole window for the advancement tree, with tabs on both sides, drag and zoom, per-tab scroll positions and a requirement list in every tooltip.", "vbvclient:textures/mods/betteradvancements.png");
+        reg("enchdesc", "Enchantment Descriptions", "26.2.0.2", "Darkhax (design), VBV (port)",
+            "Adds a short description under each enchantment name in an item tooltip, with book, enchanting-table and Shift-only modes.", "vbvclient:textures/mods/enchdesc.png");
         reg("shulkerboxtooltip", "ShulkerBoxTooltip", "1.5.3", "MisterPeModder",
             "Previews the contents of shulker boxes in a 9×3 inventory grid when Shift-hovering a box in a container.", "vbvclient:textures/mods/shulkerboxtooltip.png");
         reg("custom-crosshair", "Custom Crosshair", "1.5.3", "melonman106",

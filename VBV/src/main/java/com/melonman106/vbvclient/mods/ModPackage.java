@@ -175,8 +175,11 @@ public final class ModPackage {
                 if (isJunk(path)) continue;
                 byte[] data = readLimited(in, Math.min(MAX_ENTRY_BYTES, MAX_TOTAL_BYTES - total));
                 if (data == null) {
+                    String java = path.endsWith(".jar") || path.endsWith(".class")
+                        ? " That file is Java code, which cannot run in the browser; code mods such as Sodium and Voxy are not supported."
+                        : "";
                     problems.add("\"" + shorten(path) + "\" is too large when unpacked (limit " + (MAX_ENTRY_BYTES / 1024 / 1024) + " MB per file, "
-                        + (MAX_TOTAL_BYTES / 1024 / 1024) + " MB in total).");
+                        + (MAX_TOTAL_BYTES / 1024 / 1024) + " MB in total)." + java);
                     return failed(problems, warnings, total, zip);
                 }
                 total += data.length;
@@ -458,6 +461,24 @@ public final class ModPackage {
                     warnings.add("info.json lists \"" + kind + "\" but " + list + " was not found.");
                 }
             }
+        }
+
+        // A Fabric code mod with nothing this client can read would otherwise install as an empty
+        // entry. Sodium and Voxy are examples: mixins, native libraries and compute shaders cannot
+        // run here, and their assets alone do nothing.
+        if (manifest.hasJavaCode && items.isEmpty() && content == null && events.isEmpty()
+                && models.isEmpty() && projectiles.isEmpty() && tags == null && interop == null
+                && loot.isEmpty() && spawns.isEmpty() && render == null && entities.isEmpty()
+                && worldgen == null) {
+            // These two are already native VBV features, so name them instead of leaving the player
+            // to wonder why the zip did nothing.
+            String builtIn = "betteradvancements".equals(manifest.id)
+                ? " Better Advancements is already built in: turn it on or off in the Mods screen."
+                : "enchdesc".equals(manifest.id)
+                ? " Enchantment Descriptions is already built in: turn it on or off in the Mods screen."
+                : "";
+            problems.add("This is a Java code mod: its entrypoints, mixins or bundled jars cannot run in the browser, "
+                + "and it has no data this client can load. Nothing was installed." + builtIn);
         }
 
         if (!problems.isEmpty()) return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null, null, new ArrayList<>(), new ArrayList<>(), null, new ArrayList<>(), null, new LinkedHashMap<>(), null, problems, warnings, new ArrayList<>(), ignored, total, zip);

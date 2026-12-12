@@ -117,6 +117,8 @@ The client uses Java source injection to integrate the modifications directly in
 | Zoomify | Hold and toggle zoom |
 | ShulkerBoxTooltip | Shulker box previews |
 | BetterF3 | Expanded debug information |
+| Better Advancements | Full-window advancement tree with side tabs, zoom, drag and requirement details |
+| Enchantment Descriptions | A short description under each enchantment name in item tooltips |
 | Armor HUD | Displays equipped armor information |
 | Simple HUD Enhanced | Additional HUD functionality |
 | Mouse Tweaks | Improved inventory interaction |
@@ -774,7 +776,7 @@ Eagler-26.2-Client/
 │   └── LoadingScreen/        loading-screen art
 │
 ├── cloudflare/vbv-friends/   Friends and voice-chat Worker (D1, Realtime) and its tests
-├── docs/                     importable-mods.md, punchy.md, respackopts.md, shader-packs.md
+├── docs/                     importable-mods.md, punchy.md, respackopts.md, shader-packs.md, sodium-voxy-reference.md
 ├── ModsPack/                 resource packs imported during compilation
 ├── mods/                     Litematica / MaLiLib sources (experimental)
 │
@@ -789,7 +791,7 @@ Eagler-26.2-Client/
 - `VBV/test/` — Plain-JVM checks for the parts that use no game classes.
 - `VBV/panorama/` — Optional panorama assets.
 - `cloudflare/vbv-friends/` — The Friends / voice Cloudflare Worker.
-- `docs/` — Longer write-ups for importable mods, Punchy packs, resource pack options and the (unfinished) shader pack work.
+- `docs/` — Longer write-ups for importable mods, Punchy packs, resource pack options, the (unfinished) shader pack work and how Sodium and Voxy are built.
 - `ModsPack/` — Resource-pack client modifications imported during compilation.
 - `.github/workflows/` — Automated compilation, deployment and test workflows.
 
@@ -821,7 +823,7 @@ Not every feature is guaranteed to work identically to its original Java Edition
 
 Browser security restrictions, WebAssembly limitations, memory constraints, and differences in Eaglercraft's internal APIs can affect compatibility.
 
-The project does not support installing arbitrary Minecraft Fabric `.jar` modifications directly into the browser client.
+The project does not support installing arbitrary Minecraft Fabric `.jar` modifications directly into the browser client. Sodium and Voxy are two such mods: they cannot run here, but [docs/sodium-voxy-reference.md](docs/sodium-voxy-reference.md) records how they work and which of their ideas this client can use.
 
 ---
 

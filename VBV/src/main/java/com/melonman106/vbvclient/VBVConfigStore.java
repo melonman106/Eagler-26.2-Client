@@ -173,6 +173,14 @@ public final class VBVConfigStore {
             bool("jade.name", true), bool("jade.modname", true),
             integer("jade.x", 0, -2000, 2000), integer("jade.y", 0, -2000, 2000));
 
+        VBVAdvancements.loadSettings(
+            bool("advancements.enabled", true), bool("advancements.criteria", true),
+            bool("advancements.shift", false), bool("advancements.alphabetical", false));
+        VBVEnchantDescriptions.loadSettings(
+            bool("enchdesc.enabled", true), bool("enchdesc.books", false),
+            bool("enchdesc.table", false), bool("enchdesc.shift", false),
+            bool("enchdesc.hint", true));
+
         // The names match the Mouse Tweaks config file, so the switches are recognisable.
         VBVMouseTweaks.loadSettings(
             bool("mouseTweaks.RMBTweak", true), bool("mouseTweaks.LMBTweakWithItem", true),
@@ -453,6 +461,15 @@ public final class VBVConfigStore {
         write("jade.name", VBVJadeHud.showTargetName); write("jade.modname", VBVJadeHud.showModName);
         write("jade.x", VBVJadeHud.offsetX);
         write("jade.y", VBVJadeHud.offsetY);
+        write("advancements.enabled", VBVAdvancements.enabled);
+        write("advancements.criteria", VBVAdvancements.showCriteria);
+        write("advancements.shift", VBVAdvancements.criteriaOnShift);
+        write("advancements.alphabetical", VBVAdvancements.alphabetical);
+        write("enchdesc.enabled", VBVEnchantDescriptions.enabled);
+        write("enchdesc.books", VBVEnchantDescriptions.onlyOnBooks);
+        write("enchdesc.table", VBVEnchantDescriptions.onlyInEnchantingTable);
+        write("enchdesc.shift", VBVEnchantDescriptions.requireShift);
+        write("enchdesc.hint", VBVEnchantDescriptions.showHint);
 
         write("mouseTweaks.RMBTweak", VBVMouseTweaks.isRmbTweakEnabled());
         write("mouseTweaks.LMBTweakWithItem", VBVMouseTweaks.isLmbTweakWithItemEnabled());

@@ -1,6 +1,11 @@
 VBV/examples/dist/
 __pycache__/
 
+# Local compile input restored by the build workflow, and the pack index it generates
+legacy-u1-kit/
+VBV/patch/.vbv_pack_index.json
+VBV/patch/.vbv_pack_index.txt
+
 # ServerSideMod build output
 ServerSideMod/.gradle/
 ServerSideMod/build/

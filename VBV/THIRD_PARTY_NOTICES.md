@@ -1,5 +1,13 @@
 # Third-party notices
 
+## Better Advancements
+
+The native advancement screen follows the layout and interaction style of [Better Advancements](https://github.com/way2muchnoise/BetterAdvancements) by way2muchnoise. It is an independent implementation: no upstream code or artwork is included, and the icon was drawn for this project. Better Advancements is distributed under its author's "Don't Be a Jerk" non-commercial care-free license.
+
+## Enchantment Descriptions
+
+The native enchantment tooltip lines follow the behavior of [Enchantment Descriptions](https://github.com/Darkhax-Minecraft/Enchantment-Descriptions) by Darkhax, which is licensed under the GNU Lesser General Public License 2.1. This is an independent implementation: no upstream code is included, and the description text and icon were written for this project.
+
 ## Xaero's World Map
 
 The world map screen copies the layout, colours and interaction style of [Xaero's World Map](https://www.curseforge.com/minecraft/mc-mods/xaeros-world-map) and draws its buttons from the mod's own 256x256 GUI sheet (`assets/xaeroworldmap/gui/gui.png`), taken from the `xaeroworldmap-fabric-26.2-1.47.3.zip` build supplied for this copy. Xaero's World Map is Copyright (c) xaero96, all rights reserved; the artwork is included at the project owner's request and is not licensed by this project. Remove that PNG if the notice cannot be honoured.

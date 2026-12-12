@@ -22,6 +22,8 @@ final class PackageAndStoreTests {
         packages();
         hostileZips();
         fabricZip();
+        codeOnlyFabricMod();
+        builtInPorts();
         assets();
         store();
         planning();
@@ -203,6 +205,35 @@ final class PackageAndStoreTests {
         check(pkg.ok(), "a fabric.mod.json mod with our items.json is accepted: " + pkg.problems);
         check(pkg.manifest.format == ModManifest.Format.FABRIC && pkg.icon != null, "fabric format and icon inside assets/");
         check(any(pkg.warnings, "Java code") && any(pkg.warnings, "Java file(s)"), "both Java warnings appear");
+    }
+
+    static void codeOnlyFabricMod() {
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        files.put("fabric.mod.json", bytes("{\"schemaVersion\":1,\"id\":\"code-only\",\"version\":\"1.0.0\",\"name\":\"Code Only\","
+            + "\"entrypoints\":{\"client\":[\"x.Y\"]},\"mixins\":[\"code-only.mixins.json\"],"
+            + "\"depends\":{\"fabricloader\":\">=0.16.0\",\"minecraft\":\"~26.2\"}}"));
+        files.put("assets/code-only/icon.png", png(64, 64));
+        files.put("assets/code-only/shaders/thing.comp", bytes("#version 450"));
+        files.put("x/Main.class", new byte[] {9});
+        ModPackage pkg = read(files);
+        check(!pkg.ok() && any(pkg.problems, "Java code mod"), "a code-only Fabric mod is refused with a clear message");
+    }
+
+    static void builtInPorts() {
+        for (String[] mod : new String[][] {
+            {"betteradvancements", "Better Advancements"},
+            {"enchdesc", "Enchantment Descriptions"}
+        }) {
+            Map<String, byte[]> files = new LinkedHashMap<>();
+            files.put("fabric.mod.json", bytes("{\"schemaVersion\":1,\"id\":\"" + mod[0]
+                + "\",\"version\":\"1.0.0\",\"name\":\"" + mod[1]
+                + "\",\"entrypoints\":{\"client\":[\"x.Y\"]},\"mixins\":[\"" + mod[0]
+                + ".mixins.json\"],\"depends\":{\"fabricloader\":\">=0.16.0\",\"minecraft\":\"~26.2\"}}"));
+            files.put("x/Main.class", new byte[] {9});
+            ModPackage pkg = read(files);
+            check(!pkg.ok() && any(pkg.problems, "already built in"),
+                "the " + mod[0] + " code mod is refused and points at the native feature: " + pkg.problems);
+        }
     }
 
     static void assets() {

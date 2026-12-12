@@ -49,6 +49,20 @@ public final class VBVFeatureConfigScreen extends Screen {
             option(() -> "Frame: " + onOff(VBVMiniMap.showFrame), () -> VBVMiniMap.showFrame = !VBVMiniMap.showFrame);
             option(() -> "Player marker: " + onOff(VBVMiniMap.showPlayerMarker), () -> VBVMiniMap.showPlayerMarker = !VBVMiniMap.showPlayerMarker);
             option(() -> "North indicator: " + onOff(VBVMiniMap.showNorth), () -> VBVMiniMap.showNorth = !VBVMiniMap.showNorth);
+        } else if ("betteradvancements".equals(modId)) {
+            option(() -> "Better Advancements: " + onOff(VBVAdvancements.enabled), () -> VBVAdvancements.enabled = !VBVAdvancements.enabled);
+            option(() -> "Requirement details: " + onOff(VBVAdvancements.showCriteria), () -> VBVAdvancements.showCriteria = !VBVAdvancements.showCriteria);
+            option(() -> "Requirements on Shift only: " + onOff(VBVAdvancements.criteriaOnShift), () -> VBVAdvancements.criteriaOnShift = !VBVAdvancements.criteriaOnShift);
+            option(() -> "Sort tabs A-Z: " + onOff(VBVAdvancements.alphabetical), () -> {
+                VBVAdvancements.alphabetical = !VBVAdvancements.alphabetical;
+                // Tabs sort themselves when the screen opens; this only affects the next open.
+            });
+        } else if ("enchdesc".equals(modId)) {
+            option(() -> "Enchantment descriptions: " + onOff(VBVEnchantDescriptions.enabled), () -> VBVEnchantDescriptions.enabled = !VBVEnchantDescriptions.enabled);
+            option(() -> "Only on enchanted books: " + onOff(VBVEnchantDescriptions.onlyOnBooks), () -> VBVEnchantDescriptions.onlyOnBooks = !VBVEnchantDescriptions.onlyOnBooks);
+            option(() -> "Only in enchanting table: " + onOff(VBVEnchantDescriptions.onlyInEnchantingTable), () -> VBVEnchantDescriptions.onlyInEnchantingTable = !VBVEnchantDescriptions.onlyInEnchantingTable);
+            option(() -> "Require Shift: " + onOff(VBVEnchantDescriptions.requireShift), () -> VBVEnchantDescriptions.requireShift = !VBVEnchantDescriptions.requireShift);
+            option(() -> "Show key hint: " + onOff(VBVEnchantDescriptions.showHint), () -> VBVEnchantDescriptions.showHint = !VBVEnchantDescriptions.showHint);
         } else if ("jade".equals(modId)) {
             option(() -> "Jade overlay: " + onOff(VBVJadeHud.enabled), () -> VBVJadeHud.enabled = !VBVJadeHud.enabled);
             option(() -> "Show coordinates: " + onOff(VBVJadeHud.showCoordinates), () -> VBVJadeHud.showCoordinates = !VBVJadeHud.showCoordinates);

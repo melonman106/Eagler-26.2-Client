@@ -25,6 +25,8 @@ public final class VBVModToggles {
             case "betterf3":
             case "vbv-minimap":
             case "jade":
+            case "betteradvancements":
+            case "enchdesc":
             case "shulkerboxtooltip":
             case "custom-crosshair":
             case "vbv-potion-hud":
@@ -54,6 +56,8 @@ public final class VBVModToggles {
             case "betterf3": return VBVExtraFeatures.isBetterF3Enabled();
             case "vbv-minimap": return VBVMiniMap.enabled;
             case "jade": return VBVJadeHud.enabled;
+            case "betteradvancements": return VBVAdvancements.enabled;
+            case "enchdesc": return VBVEnchantDescriptions.enabled;
             case "shulkerboxtooltip": return VBVShulkerViewer.enabled;
             case "custom-crosshair": return VBVCrosshairConfig.enabled;
             case "vbv-potion-hud": return VBVPotionHud.enabled;
@@ -85,6 +89,8 @@ public final class VBVModToggles {
             case "betterf3": VBVExtraFeatures.setBetterF3Enabled(enabled); break;
             case "vbv-minimap": VBVMiniMap.enabled = enabled; break;
             case "jade": VBVJadeHud.enabled = enabled; break;
+            case "betteradvancements": VBVAdvancements.enabled = enabled; break;
+            case "enchdesc": VBVEnchantDescriptions.enabled = enabled; break;
             case "shulkerboxtooltip": VBVShulkerViewer.enabled = enabled; break;
             case "custom-crosshair": VBVCrosshairConfig.enabled = enabled; break;
             case "vbv-potion-hud": VBVPotionHud.enabled = enabled; break;
