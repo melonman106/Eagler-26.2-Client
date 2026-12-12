@@ -1,10 +1,13 @@
 package com.melonman106.vbvclient;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * Drag-and-drop editor for the modded HUD overlays.
@@ -51,9 +54,15 @@ public final class VBVHudEditorScreen extends Screen {
     private String editLabel() { return "Edit: " + TARGETS[target]; }
 
     /** Where the overlay's own anchor puts it before the saved offset is added. */
+    /** The Jade outline and its origin use this one width, so the box never shifts. */
+    private int jadeWidth() {
+        return Math.max(1, VBVJadeHud.lastWidth);
+    }
+
     private int originX() {
         if (target == SIMPLE) return 6;
         if (target == POTION) return width - VBVPotionHud.lastWidth - 6;
+        if (target == JADE) return width / 2 - jadeWidth() / 2;
         return width / 2 - 90;
     }
 
@@ -94,13 +103,14 @@ public final class VBVHudEditorScreen extends Screen {
     private int boxW() {
         if (target == SIMPLE) return Math.max(205, Math.round(230 * VBVSimpleHudConfig.hudScale));
         if (target == POTION) return Math.max(96, VBVPotionHud.lastWidth);
-        return 184;
+        return target == JADE ? jadeWidth() : 184;
     }
 
     private int boxH() {
         if (target == SIMPLE) return 60;
         if (target == POTION) return Math.max(32, VBVPotionHud.lastHeight);
-        return target == METER ? 62 : 43;
+        if (target == JADE) return Math.max(56, VBVJadeHud.lastHeight);
+        return 62;
     }
 
     private int boxX() { return originX() + offsetX(); }
@@ -158,9 +168,13 @@ public final class VBVHudEditorScreen extends Screen {
         graphics.fill(x - 3, y - 3, x + w + 3, y + h + 3, 0xCC111111);
         graphics.fill(x, y, x + w, y + h, 0xE0101010);
         if (target == JADE) {
-            graphics.text(font, "Stone", x + 8, y + 5, 0xFFFFFFFF, true);
-            graphics.text(font, "Hardness: 1.5", x + 8, y + 18, 0xFFCCCCCC, false);
-            graphics.text(font, "XYZ: 120, 64, -32", x + 8, y + 30, 0xFFAAAAAA, false);
+            // The same 12 px inset, 16 px icon and Jade colours as the real overlay.
+            graphics.item(new ItemStack(Items.STONE), x + 12, y + 12);
+            graphics.text(font, "Stone", x + 31, y + 12, 0xFFFFFFFF, true);
+            graphics.text(font, "Hardness: 1.5", x + 31, y + 22, 0xFFA0A0A0, false);
+            graphics.text(font, "XYZ: 120, 64, -32", x + 31, y + 32, 0xFFA0A0A0, false);
+            graphics.text(font, Component.literal("Minecraft").withStyle(ChatFormatting.BLUE, ChatFormatting.ITALIC),
+                x + 31, y + 42, 0xFF5555FF, true);
         } else if (target == POTION) {
             String[] names = { "Speed II", "Fire Resistance", "Poison" };
             String[] times = { "1:32", "0:08", "0:21" };

@@ -55,6 +55,7 @@ public final class VBVFeatureConfigScreen extends Screen {
             option(() -> "Entity health: " + onOff(VBVJadeHud.showEntityHealth), () -> VBVJadeHud.showEntityHealth = !VBVJadeHud.showEntityHealth);
             option(() -> "Block hardness: " + onOff(VBVJadeHud.showBlockHardness), () -> VBVJadeHud.showBlockHardness = !VBVJadeHud.showBlockHardness);
             option(() -> "Target name: " + onOff(VBVJadeHud.showTargetName), () -> VBVJadeHud.showTargetName = !VBVJadeHud.showTargetName);
+            option(() -> "Mod name: " + onOff(VBVJadeHud.showModName), () -> VBVJadeHud.showModName = !VBVJadeHud.showModName);
             link("Edit Jade position", () -> VBVNav.open(new VBVHudEditorScreen(this, 0)));
         } else if ("shulkerboxtooltip".equals(modId)) {
             option(() -> "Shulker preview: " + onOff(VBVShulkerViewer.enabled), VBVShulkerViewer::toggle);

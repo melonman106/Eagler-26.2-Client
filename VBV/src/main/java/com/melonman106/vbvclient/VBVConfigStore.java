@@ -170,8 +170,8 @@ public final class VBVConfigStore {
         VBVJadeHud.loadSettings(
             bool("jade.enabled", true), bool("jade.coordinates", true),
             bool("jade.health", true), bool("jade.hardness", true),
-            bool("jade.name", true), integer("jade.x", 0, -2000, 2000),
-            integer("jade.y", 0, -2000, 2000));
+            bool("jade.name", true), bool("jade.modname", true),
+            integer("jade.x", 0, -2000, 2000), integer("jade.y", 0, -2000, 2000));
 
         // The names match the Mouse Tweaks config file, so the switches are recognisable.
         VBVMouseTweaks.loadSettings(
@@ -450,7 +450,8 @@ public final class VBVConfigStore {
 
         write("jade.enabled", VBVJadeHud.enabled); write("jade.coordinates", VBVJadeHud.showCoordinates);
         write("jade.health", VBVJadeHud.showEntityHealth); write("jade.hardness", VBVJadeHud.showBlockHardness);
-        write("jade.name", VBVJadeHud.showTargetName); write("jade.x", VBVJadeHud.offsetX);
+        write("jade.name", VBVJadeHud.showTargetName); write("jade.modname", VBVJadeHud.showModName);
+        write("jade.x", VBVJadeHud.offsetX);
         write("jade.y", VBVJadeHud.offsetY);
 
         write("mouseTweaks.RMBTweak", VBVMouseTweaks.isRmbTweakEnabled());
