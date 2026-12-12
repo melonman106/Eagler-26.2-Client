@@ -190,6 +190,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   };
   const sunPathRotation = numConst('sunPathRotation', 0);
   const shadowDistance = numConst('shadowDistance', 160);
+  // OptiFine's shadowIntervalSize: the shadow camera moves in steps, so that the shadow map does not shimmer while the player walks. 0 turns it off.
+  const shadowInterval = numConst('shadowIntervalSize', 2);
   const shadowRes = Math.min(numConst('shadowMapResolution', 1024), opts.shadowRes || 2048, gl.getParameter(gl.MAX_TEXTURE_SIZE));
 
   /** What the frame looks like; filled by setFrame(). The game textures are the block atlas and the light map the geometry uses. */
@@ -256,7 +258,16 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
       const f = V.mul(L, -1);
       const up = Math.abs(f[1]) > 0.98 ? [0, 0, -1] : [0, 1, 0];
       S.lightDir = L;
-      S.shadowView = M.lookRotation(f, up);
+      let sv = M.lookRotation(f, up);
+      if (shadowInterval > 0) {
+        // The pack turns a position relative to the camera (feet player space) into shadow space with this matrix. Moving the map's
+        // centre in whole texels keeps every world point on the same texel while the camera walks: the camera's own position in
+        // shadow space, L, is split into a multiple of a texel and a remainder, and only the remainder is added here.
+        const texel = (2 * shadowDistance) / shadowRes;
+        const L = M.apply(sv, [S.cam[0], S.cam[1], S.cam[2], 1]);
+        sv = M.mul(M.translate(L[0] - Math.floor(L[0] / texel) * texel, L[1] - Math.floor(L[1] / texel) * texel, 0), sv);
+      }
+      S.shadowView = sv;
       S.shadowProj = M.ortho(-shadowDistance, shadowDistance, -shadowDistance, shadowDistance, -512, 512);
       S.invShadowView = M.invert(S.shadowView);
       S.invShadowProj = M.invert(S.shadowProj);
@@ -853,6 +864,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
         },
       };
       for (const item of o.items) {
+        // an item may need its own alpha reference (the shadow pass draws solid and cutout terrain in one pass)
+        if (item.alphaRef !== undefined) ctx.setLocal('vbv_alphaRef', alphaRefFor(pass, item.alphaRef));
         item.draw(ctx);
         rec.draws = (rec.draws || 0) + (item.draws === undefined ? 1 : item.draws);
         rec.vertices = (rec.vertices || 0) + (item.vertices || 0);
@@ -1008,6 +1021,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     get unknownIdentifiers() { return Array.from(unknownIdentifiers); },
     buffer: (i) => byIndex[i], buffers: () => byIndex, drain, fbo: { read: readFbo },
     quadLocal, worldLocal, formatInfo: (n) => formatInfo(gl, n), shadowResolution: shadowRes, rgbaTexture, mulberry32,
+    /** How far from the camera the shadow map reaches (blocks), and whether the pack has a shadow program at all. */
+    shadowDistance, hasShadowPass: () => passesOf('SHADOW').length > 0,
   };
 }
 

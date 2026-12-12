@@ -57,6 +57,10 @@ final class VBVShaderPackJs {
     @JSBody(script = "return globalThis.VbvPack.hook.summary();")
     static native String summary();
 
+    /** How far the pack's shadow maps reach in blocks (its shadowDistance), 0 when it has no shadow program. Valid once built. */
+    @JSBody(script = "return globalThis.VbvPack.hook.shadowRange() | 0;")
+    static native int shadowRange();
+
     @JSBody(script = "if (globalThis.VbvPack && globalThis.VbvPack.hook) globalThis.VbvPack.hook.dispose();")
     static native void dispose();
 }

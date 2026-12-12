@@ -10,10 +10,12 @@
 //   run(block, atlas, lightmap, colorTex, depthTex, debug)
 //                                    one frame: returns 'ok', 'skip: <why>' (the game should draw the terrain itself this frame) or
 //                                    'error: <what>' (the pack is switched off for good)
+//   shadowRange()                    how far the shadow maps reach in blocks (0: the pack draws no shadows; the game collects no shadow draws)
 //   problems(), summary()            text for the screen
 //   dispose()
 //
-// The block (little endian) is FRAME_HEADER numbers of 8 bytes, then the draw table: count * 8 int32, count * 4 float32. The header
+// The block (little endian) is FRAME_HEADER numbers of 8 bytes, then the draw table: count * 8 int32, count * 4 float32 (the draws
+// before shadowFrom go into the picture, the others only into the shadow maps, see game.js). The header
 // holds what rt.setFrame wants, at the indexes of H below; VBV/test/shaderpack_runner/blob_test.js checks these against the Java
 // encoder (shaderpack/FrameBlob.java) so that the two cannot drift apart unnoticed.
 //
@@ -27,6 +29,7 @@ const H = {
   camX: 0, camY: 1, camZ: 2, fov: 3, near: 4, far: 5, dayTime: 6, rain: 7, thunder: 8, wetness: 9,
   skyR: 10, skyG: 11, skyB: 12, fogR: 13, fogG: 14, fogB: 15, eyeBlock: 16, eyeSky: 17,
   width: 18, height: 19, frame: 20, dt: 21, count: 22, atlasW: 23, atlasH: 24, tile: 25, atlasMip: 26,
+  shadowFrom: 27, // draws before this index are drawn into the picture; the rest are only for the shadow maps
   view: 32, // 16 numbers: the view matrix with the camera's bobbing in it, rotation only, column-major
   gameProj: 48, // 16 numbers: the game's own projection (depth reversed), without the bobbing
 };
@@ -57,7 +60,8 @@ function decode(bytes) {
   const count = h[H.count] | 0;
   const ints = new Int32Array(buffer, offset + FRAME_HEADER * 8, count * DRAW_INTS);
   const floats = new Float32Array(buffer, offset + FRAME_HEADER * 8 + count * DRAW_INTS * 4, count * DRAW_FLOATS);
-  return { h, count, ints, floats };
+  const shadowFrom = Math.max(0, Math.min(count, h[H.shadowFrom] | 0));
+  return { h, count, shadowFrom, ints, floats };
 }
 
 /** What rt.setFrame and game.render take, from a decoded block. */
@@ -139,7 +143,7 @@ function run(bytes, atlas, lightmap, color, depth, debug) {
     const frame = frameFrom(d, atlas, lightmap);
     frame.target = { fbo: fboFor(color, depth) };
     if (debug) frame.debug = debug;
-    const table = { count: d.count, vbos: S.vbos, ibos: S.ibos, ints: d.ints, floats: d.floats };
+    const table = { count: d.count, shadowFrom: d.shadowFrom, vbos: S.vbos, ibos: S.ibos, ints: d.ints, floats: d.floats };
     const r = S.game.render(frame, table);
     if (S.status === 'compiling' && S.game.status.ready) S.status = 'ready';
     if (!r.ran) {
@@ -148,7 +152,7 @@ function run(bytes, atlas, lightmap, color, depth, debug) {
       fail(r.reason || 'the frame did not run');
       return 'error: ' + S.message;
     }
-    S.lastSummary = r.draws + ' draws, ' + r.ms + ' ms';
+    S.lastSummary = r.draws + ' draws' + (r.shadowDraws ? ' + ' + r.shadowDraws + ' for shadows' : '') + ', ' + r.ms + ' ms';
     return 'ok';
   } catch (e) {
     fail(e);
@@ -193,6 +197,8 @@ ns.hook = {
   start, build, run, problems, summary, dispose, caps, decode, frameFrom,
   status: () => S.status,
   message: () => S.message,
+  /** How far (blocks) the pack's shadow maps reach, or 0 when it has no shadow program: the game then does not collect shadow draws. */
+  shadowRange: () => (S.rt && S.rt.hasShadowPass() ? S.rt.shadowDistance : 0),
   beginFrame() { S.vbos.length = 0; S.ibos.length = 0; },
   addVbo(h) { S.vbos.push(h); return S.vbos.length - 1; },
   addIbo(h) { S.ibos.push(h); return S.ibos.length - 1; },

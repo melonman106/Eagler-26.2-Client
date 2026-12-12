@@ -1,15 +1,15 @@
 # OptiFine shader packs
 
-> **Status: in progress. The game side is written but has never been run in the game.** Five stages exist: S1 (the pack reader), S2
-> (the GLSL translator), S3 (the pass plan and a stand-alone test runner), S4a (the in-page runtime and the terrain feed) and S4b (the
-> hook in the game's renderer, a Shader Packs screen and the glue between them). S1 to S4a are covered by tests that run without the
-> game, S2 to S4a also in a headless browser. S4b is checked by compiling it against the game's real source, by applying its patch
-> to the generated game, by plain-JVM tests of the parts that need no game classes, and by running its page side in a headless browser.
-> **Nothing has been seen in the running game**, so whether a pack actually shows up there is not known yet.
+> **Status: in progress. The game side is written but has never been run in the game.** Six stages exist: S1 (the pack reader), S2
+> (the GLSL translator), S3 (the pass plan and a stand-alone test runner), S4a (the in-page runtime and the terrain feed), S4b (the
+> hook in the game's renderer, a Shader Packs screen and the glue between them) and S5 (the shadow pass). S1 to S4a are covered by tests
+> that run without the game, S2 to S4a also in a headless browser. S4b and S5 are checked by compiling them against the game's real
+> source, by applying their patch to the generated game, by plain-JVM tests of the parts that need no game classes, and by running their
+> page side in a headless browser. **Nothing has been seen in the running game**, so whether a pack actually shows up there is not known yet.
 
 The goal is to load a normal OptiFine/Iris-style shader pack, with **Complementary Reimagined r5.10** as the reference, on the
 WebGL2 backend. The stages are S1 reader, S2 GLSL translator, S3 pass plan and runner, S4 first game hook (S4a runtime and
-terrain feed, S4b the Java side and the patch), S5 shadow pass, S6 entities and the rest, S7 block ids and normals from the chunk mesher,
+terrain feed, S4b the Java side and the patch), S5 shadow pass (built, below), S6 entities and the rest, S7 block ids and normals from the chunk mesher,
 S8 screens. This page describes what is built.
 
 ## Licence: the pack stays out of the repository
@@ -306,8 +306,8 @@ picture, no sky pixel changes, and 0 of about 126,000 tested pixels disagree abo
 The software renderer does not offer `KHR_parallel_shader_compile`, so the path that uses it has not been run, only the one-program-at-a-time path.
 With the alpha references at 0 the refactored runner gives the same pictures as the S3 runner, bit for bit, for both packs.
 
-**What S4a does not do, and what is wrong with it on purpose.** There is no shadow pass yet (the maps are cleared, so nothing is in
-shadow: S5). Normals are a constant pointing up and `mc_Entity`, `mc_midTexCoord`, `at_tangent` and `at_midBlock` are zero until the
+**What S4a does not do, and what is wrong with it on purpose.** There is no shadow pass in S4a (the maps are cleared, so nothing is in
+shadow; S5, below, adds it). Normals are a constant pointing up and `mc_Entity`, `mc_midTexCoord`, `at_tangent` and `at_midBlock` are zero until the
 chunk mesher supplies them (S7); a pack that treats blocks differently by id (foliage, water, emissive blocks) draws them all alike.
 Entities, the hand, particles, weather, clouds and the sky are the game's own, drawn on top. `depthtex1` (no translucent terrain) is
 what the game's later draws are tested against, so an entity under water is visible but not tinted. The runtime does not know the
@@ -406,10 +406,79 @@ Everything in the running game. The honest list of things that could go wrong wh
 * The projection hand-over (`P^-1 * (the final projection)` folded into the view) is derived from the game's source, not observed.
 * How long the start-up freeze is, and whether the page's decode of a large pack's textures takes more memory than a low-end machine has.
 
-### What the pack does not draw yet
+## S5: the shadow pass (compiled and tested, never run in the game)
 
-Entities, the hand, particles, weather, the sky and the clouds stay the game's own, drawn on top without the pack's lighting. Shadows are
-not drawn (the maps are cleared, so nothing is in shadow) until S5. Normals are a constant and the block ids, `at_midBlock` and `mc_Entity`
+With S4b the pack saw only the sections the game draws (the ones in view), so the sun's shadow maps were cleared and nothing was in shadow.
+S5 draws the maps.
+
+**What the game reports.** A mountain behind the player shades the ground in front of them, so the shadow pass needs more than the visible
+sections. When a pack with a `shadow` program is running, **Shadows** is on and the frame is one the pack draws (the Overworld, the camera in air; the
+other dimensions and the water do not pay for the scan), `LevelRenderer` (patched, `vbvReportShadowCasters`, called in
+the same locked block as the loop over the visible sections) also reports **every section the game has already built** within the pack's
+`shadowDistance` of the camera (plus 14 blocks, half a section's diagonal), in view or not, nearest columns first, one draw per layer, worked
+out exactly as `prepareChunkRenders` does for the visible ones (the same buffer slices, index buffer, first index, base vertex). The feed keeps
+them apart from the picture's draws: they come after the others in the table, from `shadowFrom` on (a new header field, `FrameBlob.SHADOW_FROM`,
+index 27), and they are only drawn into the shadow maps. A visible section therefore appears twice in the table, once for each part. Draws
+that need the game's shared quad indices make the shared index buffer grow to the longest of them, shadow draws included.
+
+**What the page does** (`game.js`, `runtime.js`). Before the pack's other passes it draws the shadow-part draws through the pack's `shadow`
+program into the shadow maps, from the shadow view the runtime works out from the sun (or moon) direction and the pack's `sunPathRotation`,
+`shadowDistance` and `shadowMapResolution`. Solid and cutout terrain go in one pass with the cutout alpha reference (0 for solid, the cutout
+reference for leaves and the like), translucent terrain (water, glass) in the translucent step, so `shadowcolor0` and `shadowtex1` behave as in
+the plain runner. The shadow view's origin is snapped to whole shadow texels (`shadowIntervalSize`, 2 unless the pack sets it) so the shadows do
+not crawl as the camera moves. With no shadow part in the table, or Shadows off, the maps are cleared as before.
+
+**The player's side.** **Shadows: On/Off** on the Shader Packs screen (next to Done; the choice is kept in the client's settings as
+`shaderpack.shadows`; switching it off takes effect on the next frame and removes the whole cost described below). The **View** button
+can now also show `shadowcolor0` and `shadowdepth` (the shadow map as grey, white where nothing was drawn) to find out why shadows look wrong.
+
+**Limits, on purpose.**
+
+* Only sections the game has already built can cast a shadow. The game builds what it sees, so terrain behind the player that has never been
+  looked at is not in the maps until it has been visited; turning around fixes it. (Building more sections for the shadows would be a different
+  and much bigger change.)
+* At most 12,000 shadow draws a frame (`VBVShaderPackFeed.MAX_SHADOW_DRAWS`); the nearest are kept, the Shader Packs screen says when the
+  farthest were left out. A large render distance with a large `shadowDistance` can reach that.
+* It is slow: the terrain in range is drawn a second time every frame, one draw call per section and layer, plus the picture's own. FPS was
+  not a goal here (getting a pack to work was), and **Shadows: Off** is there for that reason.
+* Entities, block entities, the hand and particles still do not cast shadows (S6), and the programs that need `shadowcomp` (Complementary's
+  coloured lighting, a compute shader) are not translated (S2), as before.
+* Nothing was measured in the game.
+
+### How S5 is checked
+
+* The patch applies to a freshly generated workspace (the whole chain) and a second run changes nothing; the new `LevelRenderer` methods were
+  compiled with `javac` against the game's real source (errors in them would show; three deliberately wrong calls in them were rejected, which
+  shows they are type-checked) and `VBVShaderPack`, `VBVShaderPackFeed`, `VBVShaderPackJs`, `VBVShaderPackScreen` and `FrameBlob` too, with no
+  errors in any of them. A tree with only part of the hooks is refused.
+* `VBVShaderPackFeedTests` (now 86 checks) covers the shadow part: it follows the picture's draws and keeps its own reporting order, `shadowFrom`,
+  camera-relative origins and index offsets for shadow draws, the range gate (no range, no pack, unusable frame), shadow draws alone are not a
+  frame, the 12,000 limit (the nearest kept, the caller told to stop, the truncation flag), a new frame starting clean, and an unknown buffer in a
+  shadow draw. `FrameBlobTests` and the node `blob_test.js` cover the new header field (and that a wild value is clamped to the table).
+* `run-shaderpack-scene.sh --game` hands the page a table whose shadow part has every section of the test world plus **a stone slab 100
+  blocks up, outside the camera's view and not in the picture's part of the table**. It then renders the same frame with the slab, without the
+  slab and with no shadow draws at all, and requires: the shadow depth is empty without shadow draws, the slab changes the shadow depth, the slab
+  darkens the final picture (more pixels than the same frame rendered twice differs by, and darker on average), and the hook path
+  with the block built the way Java builds it gives exactly the direct run's picture. Leaving the slab out of the list makes the check fail.
+* The new `VBV/examples/shaderpacks/vbv_demo_shadows` (a shadow program and a composite that looks up the shadow map; 7 passes) makes this run in CI
+  (workflow 07). Result: the slab darkens 5,859 pixels of a 480 x 270 picture (mean luma 60 lower), the sections in range shade 8,663, and the
+  same frame rendered twice is identical. With Complementary Reimagined r5.10 (not in the repository): the slab darkens 10,942 pixels (mean luma 30
+  lower) against 3,822 pixels that differ between two renderings of the same frame (the pack's own temporal and noise effects), the
+  slab changes 3,282 pixels of its warped shadow depth, and the hook path again gives the direct picture byte for byte. Software
+  rendering, so nothing here is a speed figure.
+
+### What has not been checked, and what may be wrong
+
+Everything in the running game, plus: that `getRenderSectionAt` over the whole box and `getRenderSectionSlice` for sections out of view
+behave in the real renderer the way they read in the source (the section scan was written from the source and compiled, not observed);
+that the shared vertex and index buffers can be drawn from by the pack's shadow draws as they are by the visible ones; what the scan costs on
+the game thread with a large `shadowDistance`; and whether the shadow maps, drawn from one frame's section list, lag the picture when sections
+are rebuilt (they are read again every frame, so they should not).
+
+## What the pack does not draw yet
+
+Entities, the hand, particles, weather, the sky and the clouds stay the game's own, drawn on top without the pack's lighting, and they cast no
+shadows. Terrain that the game has not built yet casts none either. Normals are a constant and the block ids, `at_midBlock` and `mc_Entity`
 are zero until S7, so a pack that treats blocks differently by id draws them alike. Options are the pack's defaults; the options screen is S8. Only
 the Overworld. The sun's direction is derived from the time of day instead of the game's own sun angle. The `velocity` uniform has no source yet.
 A pack whose last pass writes five buffers is cut on a context with four draw buffers.

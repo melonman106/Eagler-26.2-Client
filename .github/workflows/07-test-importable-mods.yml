@@ -139,3 +139,12 @@ jobs:
         env:
           SCENE_ARGS: "--game --frames 1"
         run: bash VBV/test/run-shaderpack-scene.sh
+
+      # A pack with a shadow program (the small shadow demo): the shadow maps are drawn from the sections the table lists for them,
+      # a slab outside the camera's view included, and its shadow has to reach the picture. Also through the hook's block of numbers.
+      - name: Draw the shadow demo pack, with a shadow caster outside the view, in Chromium
+        shell: bash
+        env:
+          SHADERPACK_DIR: VBV/examples/shaderpacks/vbv_demo_shadows
+          SCENE_ARGS: "--game --frames 1"
+        run: bash VBV/test/run-shaderpack-scene.sh
