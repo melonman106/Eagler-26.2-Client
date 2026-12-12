@@ -1,13 +1,15 @@
 # OptiFine shader packs
 
-> **Status: in progress, nothing visible in the game yet.** Shader packs do not work in the client. Four stages exist: S1
-> (the pack reader), S2 (the GLSL translator), S3 (the pass plan and a stand-alone test runner) and S4a (the in-page runtime and
-> the terrain feed), all covered by tests that run without the game; S2 to S4a are also checked in a headless browser. No game
-> code has been changed; S4b, the Java side that calls the runtime from the game's renderer, is next.
+> **Status: in progress. The game side is written but has never been run in the game.** Five stages exist: S1 (the pack reader), S2
+> (the GLSL translator), S3 (the pass plan and a stand-alone test runner), S4a (the in-page runtime and the terrain feed) and S4b (the
+> hook in the game's renderer, a Shader Packs screen and the glue between them). S1 to S4a are covered by tests that run without the
+> game, S2 to S4a also in a headless browser. S4b is checked by compiling it against the game's real source, by applying its patch
+> to the generated game, by plain-JVM tests of the parts that need no game classes, and by running its page side in a headless browser.
+> **Nothing has been seen in the running game**, so whether a pack actually shows up there is not known yet.
 
 The goal is to load a normal OptiFine/Iris-style shader pack, with **Complementary Reimagined r5.10** as the reference, on the
 WebGL2 backend. The stages are S1 reader, S2 GLSL translator, S3 pass plan and runner, S4 first game hook (S4a runtime and
-terrain feed, S4b the Java side), S5 shadow pass, S6 entities and the rest, S7 block ids and normals from the chunk mesher,
+terrain feed, S4b the Java side and the patch), S5 shadow pass, S6 entities and the rest, S7 block ids and normals from the chunk mesher,
 S8 screens. This page describes what is built.
 
 ## Licence: the pack stays out of the repository
@@ -309,7 +311,7 @@ shadow: S5). Normals are a constant pointing up and `mc_Entity`, `mc_midTexCoord
 chunk mesher supplies them (S7); a pack that treats blocks differently by id (foliage, water, emissive blocks) draws them all alike.
 Entities, the hand, particles, weather, clouds and the sky are the game's own, drawn on top. `depthtex1` (no translucent terrain) is
 what the game's later draws are tested against, so an entity under water is visible but not tinted. The runtime does not know the
-game: nothing here has been run in it, and the Java side that feeds it (S4b) has not been written.
+game; the Java side that feeds it is S4b, below.
 
 ### How S4a is checked
 
@@ -322,13 +324,95 @@ game: nothing here has been run in it, and the Java side that feeds it (S4b) has
   With a real pack, give `SHADERPACK_ZIP`; it is skipped in CI because the pack is never stored here.
 * The runner now runs the same `runtime.js` the game loads, so a change to it is seen by both.
 
-### What S4b needs from this
+## S4b: the game hook (compiled and tested, never run in the game)
 
-A bundle from `PackBundle.json` (the zip read from the browser's storage, the plan made for the context's capabilities); the three
-scripts loaded in the page and `createRuntime` awaited (it decodes the pack's textures); each frame a `frame` object and a draw table
-built from the renderer's chunk draw list at the point where the opaque terrain is drawn, the translucent terrain skipped while the pack
-is on, the GL state caches of the engine's WebGL2 backend reset afterwards, the pack switched off for good if anything throws; a way to
-turn a pack on and get a zip into storage (a minimal switch now, the screens are S8); and a source for `velocity`.
+S4b is what makes the game call S4a. It is small on purpose: the game's code gets a handful of one-line calls and everything else
+lives in VBV's own classes.
+
+**The patch** (`VBV/patch/patch_shaderpack_hooks.py`, run after `patch_perf_hooks.py`; every anchor must match exactly once or the build
+stops before anything is written):
+
+* `LevelRenderer.prepareChunkRenders`: a call at the start (a new frame's draw list) and one after each `draws.add(...)` that reports the
+  draw (layer, vertex and index buffer, first index, count, base vertex, vertex size, section corner) to `VBVShaderPackFeed`.
+* `LevelRenderer.renderLevel`: the opaque-terrain line becomes `if (!VBVShaderPack.renderTerrain(...)) { <the game's own line> }`, and the
+  translucent-terrain line is skipped when the pack drew the terrain.
+* `GameRenderer.renderLevel`: the projection the level is finally drawn with (view bobbing and the nausea wobble included) is handed to the feed.
+* `WebGL2Backend.createDevice`: installs `VbvGlBridgeImpl`, a class the patch writes into the backend's package. It gives VBV the page's
+  WebGL2 context, the WebGL objects behind the game's buffers and textures, and a way to tell the backend "I changed GL state behind your
+  back" (the encoder's own `invalidateStateCache()`, which only that package can reach).
+
+With no pack chosen all of it returns at once: the capture is off, `renderTerrain` answers false, the game draws what it always did.
+
+**The classes** (`VBV/src/main/java/com/melonman106/vbvclient/`):
+
+* `VBVShaderPackFeed`: keeps the frame's draws, then writes the table the page reads: solid and cutout draws as the game made them, translucent
+  ones from the last reported to the first (the game draws them reversed), positions as offsets from the camera. A draw without an index
+  buffer of its own (almost all of them) uses the game's shared quad index buffer; its first index becomes a byte offset in that buffer's units.
+  A vertex that is not the 28 bytes the runtime reads switches the pack off instead of drawing garbage.
+* `VBVShaderPack`: the controller. States `OFF`, `LOADING`, `COMPILING`, `RUNNING`, `FAILED`. When a world is showing it reads the chosen
+  zip from the browser storage, translates and plans it (S1 to S3, plain Java), and hands the bundle to the page. Each frame it builds the
+  frame block (below) and asks the page to run. The game's own terrain is drawn instead whenever the pack cannot take the frame: no world, the
+  menu panorama, any dimension but the Overworld, the camera in water, lava or powder snow, programs still compiling, or any error. An error
+  switches the pack off (`FAILED`, with the reason on the Shader Packs screen and in the console) until it is chosen again.
+* `FrameBlob` (`shaderpack/`, plain Java) and `hook.js` (page): the per-frame data crosses from Java to the page as one little-endian byte block,
+  a 512-byte header of doubles (camera, fov, view and projection matrices, time, weather, sky and fog colours, sizes, atlas, frame number) then
+  the draw table. The two sides are tested against each other, at unaligned offsets too.
+* `VBVShaderPackJs`: the few JavaScript calls (`@JSBody`), nothing else. `VBVGlBridge`: the interface the backend implements.
+* `VBVShaderPackScreen`, reached from **Options > Modded Settings > Shader Packs...**: Off, the packs in the browser storage (paged), **Import
+  Pack (.zip)...** (the file is read once to refuse anything that is not a shader pack), and a **View** button that shows `colortex0` to `3` or
+  the depth instead of the final picture, for finding out why a pack looks wrong.
+
+**Why the page side is split.** The runtime shares the game's GL context. Anything that touches GL between frames, from a promise that
+resolves later, would change state the engine believes it knows. So decoding the pack's textures (the only slow, asynchronous part) does no GL
+at all, and everything that does GL (`createRuntimeSync`, each frame's run) is called from Java and followed by the engine's state reset.
+
+**A start that never ends.** Before a pack starts, a flag is written to the client's settings; it is removed when the first picture has been
+drawn (or the pack failed cleanly). If the game finds the flag at the next start, the page or the game stopped in the middle, and the pack is left off with
+a message instead of being started again. (Closing the tab while a pack is still compiling also leaves it off: choose it again.)
+
+**The start-up freeze.** The pack is read, translated, planned and turned into the bundle on the game's main thread, once, when a world first
+shows. For Complementary that is likely a few seconds with the game frozen (it was not measured in the game; the same work in the plain-Java
+tests takes a few seconds on a fast machine). After that the programs compile a few at a time over the next frames (the game draws its own terrain
+meanwhile), about ten seconds of frames on the software renderer used in the tests.
+
+### How S4b is checked
+
+* The whole patch chain (`apply_vbv_patch.py`) applied to a freshly generated game workspace: every anchor matched once, a second run changes
+  nothing, the JavaScript-boundary check over 7,698 Java files passes.
+* The new Java compiled with `javac` against the game's real source (the library jars are not available where this was done, so small stand-ins
+  for joml and TeaVM's JSO types were used): no errors in any new or changed file, and the changed lines of `WebGL2Backend`. Deliberately wrong calls on the
+  game's render classes were rejected, which shows the check sees those classes. This says the code fits the game's source; it says nothing about
+  how the game behaves.
+* `bash VBV/test/run-shaderpack-core-tests.sh` also runs `FrameBlobTests` (the Java encoder, and with node the page's decoder agreeing with it),
+  and `VBVShaderPackFeedTests`: the real feed source against stand-ins for the game's types, covering the draw order (including the translucent
+  reversal), shared and own index buffers, the default's type and byte offsets, camera-relative origins, growth past the starting array sizes,
+  buffers the backend does not know and an unusable vertex format. Breaking the translucent order or the offset scaling makes it fail.
+* `run-shaderpack-scene.sh --game` now also runs the page side of the hook (`VbvPack.hook`: start, decode, build, then frames fed from a
+  block built the way the game builds it): same pixels as the direct run, a second frame, a second target after the textures are replaced, and a
+  garbage block that must give an error and leave the hook failed. With Complementary Reimagined r5.10: 28 sections, no pixel different from the
+  direct run, everything above passes (software rendering, so this says nothing about speed).
+
+### What has not been checked, and what may be wrong
+
+Everything in the running game. The honest list of things that could go wrong when it first runs:
+
+* The backend's state after the pack ran. The reset forgets the encoder's program, vertex array, pipeline and bound-texture caches; if the
+  engine relies on some GL state the runtime changed that the reset does not cover, the first frames may draw wrongly (garbled interface,
+  missing terrain) and the Shader Packs screen's **Off** is the way back.
+* Whether the game's main target and its depth can be drawn into the way the compose pass does it, and whether what the game draws afterwards
+  sits correctly in front of or behind the pack's terrain, in the real engine and not the test stand-in.
+* The hook position: only the opaque-terrain call is replaced, so the sky, the far-terrain (LOD) draw and the game's other earlier draws are in
+  the main target first, and the pack's picture covers them only where it drew terrain.
+* The projection hand-over (`P^-1 * (the final projection)` folded into the view) is derived from the game's source, not observed.
+* How long the start-up freeze is, and whether the page's decode of a large pack's textures takes more memory than a low-end machine has.
+
+### What the pack does not draw yet
+
+Entities, the hand, particles, weather, the sky and the clouds stay the game's own, drawn on top without the pack's lighting. Shadows are
+not drawn (the maps are cleared, so nothing is in shadow) until S5. Normals are a constant and the block ids, `at_midBlock` and `mc_Entity`
+are zero until S7, so a pack that treats blocks differently by id draws them alike. Options are the pack's defaults; the options screen is S8. Only
+the Overworld. The sun's direction is derived from the time of day instead of the game's own sun angle. The `velocity` uniform has no source yet.
+A pack whose last pass writes five buffers is cut on a context with four draw buffers.
 
 ## S1 tests
 
