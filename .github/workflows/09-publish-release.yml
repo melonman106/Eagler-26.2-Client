@@ -1,0 +1,290 @@
+name: "09 - Publish Beta or Stable Release"
+
+run-name: "09 - Publish release"
+
+# Commits the output of the newest successful "02 - Compile HTML" build into the repository, without
+# rebuilding it:
+#   LINKS!!!/beta     every successful 02 build on main publishes here automatically
+#   LINKS!!!/stable   a manual run with channel = stable promotes a build here
+#
+# The workflow adds the files to main and pushes, so a CDN can read them from the checked-in path:
+#   https://cdn.jsdelivr.net/gh/<owner>/<repo>@main/LINKS!!!/beta/index.html
+#   https://cdn.jsdelivr.net/gh/<owner>/<repo>@main/LINKS!!!/stable/index.html
+#   https://cdn.jsdelivr.net/gh/<owner>/<repo>@main/LINKS!!!/beta/web/index.html
+#
+# jsDelivr serves .html as text/plain and rejects files over 20 MB, so its links return the raw
+# file, not a running game. The workflow writes cdn.txt next to the build and says so in the
+# summary. For a playable page, serve these folders with GitHub Pages or another static host.
+#
+# Each published folder holds:
+#   index.html                      the single-file client
+#   Eaglercraft-26.2-VBV-Herz.html  the same file under its build name
+#   web/                            the split browser build (index.html plus the runtime files)
+#   coi/                            the cross-origin-isolated website (index.html and vbv-sw.js)
+#   vbv-sw.js, version.txt, release.json, cdn.txt
+# An existing readme.md in the release folder is kept.
+
+on:
+  workflow_run:
+    workflows: ["02 - Compile HTML (Eaglercraft 26.2 VBV + Herz)"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release folder to publish"
+        required: true
+        default: beta
+        type: choice
+        options:
+          - beta
+          - stable
+      run_id:
+        description: "Build run id (leave empty for the latest successful main build)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      EVENT_NAME: ${{ github.event_name }}
+      INPUT_CHANNEL: ${{ inputs.channel }}
+      INPUT_RUN_ID: ${{ inputs.run_id }}
+      WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+      WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 2
+
+      - name: Resolve the build to publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            channel="beta"
+            run_id="$WORKFLOW_RUN_ID"
+            source_sha="$WORKFLOW_RUN_SHA"
+          else
+            channel="$INPUT_CHANNEL"
+            run_id="$INPUT_RUN_ID"
+            source_sha=""
+          fi
+          if [ -z "$run_id" ]; then
+            run_id="$(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/02-compile-eagler-vbv.yml/runs?branch=main&status=success&per_page=1" \
+              --jq '.workflow_runs[0].id // empty')"
+            echo "Using the latest successful main build."
+          fi
+          if [ -z "$run_id" ]; then
+            echo "::error::No successful build of workflow 02 was found on main."
+            exit 1
+          fi
+          state="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.conclusion')"
+          branch="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.head_branch')"
+          if [ "$state" != "success" ]; then
+            echo "::error::Run $run_id finished as '$state', not success."
+            exit 1
+          fi
+          if [ "$branch" != "main" ]; then
+            echo "::error::Run $run_id was built from '$branch'. Only builds from main can be published."
+            exit 1
+          fi
+          if [ -z "$source_sha" ]; then
+            source_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.head_sha')"
+          fi
+          if [ "$channel" != "beta" ] && [ "$channel" != "stable" ]; then
+            echo "::error::Unknown channel '$channel'. Use beta or stable."
+            exit 1
+          fi
+          {
+            echo "CHANNEL=$channel"
+            echo "RUN_ID=$run_id"
+            echo "SOURCE_SHA=$source_sha"
+            echo "SHORT_SHA=${source_sha:0:7}"
+          } >> "$GITHUB_ENV"
+          echo "Publishing build $run_id ($source_sha) to $channel"
+
+      - name: Download the single-file client
+        uses: actions/download-artifact@v4
+        with:
+          name: Eaglercraft-26.2-VBV-Herz-Single-HTML-${{ env.RUN_ID }}
+          path: ${{ runner.temp }}/artifacts/single
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download the split website
+        uses: actions/download-artifact@v4
+        with:
+          name: Eaglercraft-26.2-VBV-Herz-Web-${{ env.RUN_ID }}
+          path: ${{ runner.temp }}/artifacts/web
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download the cross-origin-isolated website
+        uses: actions/download-artifact@v4
+        with:
+          name: Eaglercraft-26.2-VBV-Herz-COI-Website-${{ env.RUN_ID }}
+          path: ${{ runner.temp }}/artifacts/coi
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Assemble the release folder
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/release-out"
+          rm -rf "$out"
+          mkdir -p "$out"
+          single="$RUNNER_TEMP/artifacts/single/eaglercraft-26.2-vbv-herz.html"
+          web="$RUNNER_TEMP/artifacts/web"
+          coi_zip="$RUNNER_TEMP/artifacts/coi/eaglercraft-26.2-vbv-herz-coi.zip"
+          test -s "$single" || { echo "::error::The single-file client is missing from run $RUN_ID."; exit 1; }
+          test -s "$web/index.html" || { echo "::error::The split website is missing from run $RUN_ID."; exit 1; }
+          test -s "$coi_zip" || { echo "::error::The cross-origin-isolated website is missing from run $RUN_ID."; exit 1; }
+
+          cp "$single" "$out/index.html"
+          cp "$single" "$out/Eaglercraft-26.2-VBV-Herz.html"
+          cp -R "$web" "$out/web"
+
+          mkdir -p "$out/coi"
+          unzip -q "$coi_zip" -d "$out/coi"
+          test -s "$out/coi/index.html" || { echo "::error::The cross-origin-isolated website has no index.html."; exit 1; }
+          if [ -s "$out/coi/vbv-sw.js" ]; then
+            cp "$out/coi/vbv-sw.js" "$out/vbv-sw.js"
+          fi
+
+          version="$(cat "$web/vbv-version.txt" 2>/dev/null | tr -d '\r\n' || true)"
+          version="${version:-unknown}"
+          printf '%s\n' "$version" > "$out/version.txt"
+          printf '{\n  "channel": "%s",\n  "run_id": "%s",\n  "commit": "%s",\n  "version": "%s",\n  "built_at": "%s"\n}\n' \
+            "$CHANNEL" "$RUN_ID" "$SOURCE_SHA" "$version" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$out/release.json"
+
+          # jsDelivr serves .html as text/plain and refuses files over 20 MB. List what it can
+          # serve, so a link is only made to a file the CDN will actually return.
+          {
+            echo "# jsDelivr serves .html files as text/plain and rejects files over 20 MB."
+            echo "# For a playable page, serve this folder with GitHub Pages or another static host."
+            while IFS= read -r -d '' file; do
+              rel="${file#"$out"/}"
+              case "$rel" in
+                *.html) continue ;;
+                cdn.txt) continue ;;
+              esac
+              if [ "$(stat -c%s "$file")" -le 20000000 ]; then
+                echo "$rel"
+              fi
+            done < <(find "$out" -type f -print0 | sort -z)
+          } > "$out/cdn.txt"
+
+          # GitHub rejects files over 100 MiB. Fail before pushing, so the reason is visible,
+          # instead of leaving a half-published release.
+          limit=$((95 * 1024 * 1024))
+          while IFS= read -r -d '' file; do
+            size="$(stat -c%s "$file")"
+            if [ "$size" -gt "$limit" ]; then
+              echo "::error::$file is $size bytes, over the 95 MiB git limit. Publish the split web/ build or use Git LFS."
+              exit 1
+            fi
+          done < <(find "$out" -type f -print0)
+
+          echo "Release folder assembled."
+          find "$out" -maxdepth 2 -type f | sort | sed "s|$out|.|"
+
+      - name: Commit the build to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/release-out"
+          target="LINKS!!!/$CHANNEL"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Keep the hand-written readme that explains the folder.
+          keep="$RUNNER_TEMP/channel-readme.md"
+          had_readme=0
+          if [ -s "$target/readme.md" ]; then
+            cp "$target/readme.md" "$keep"
+            had_readme=1
+          fi
+          rm -rf "$target"
+          mkdir -p "$target"
+          cp -R "$out"/. "$target"/
+          if [ "$had_readme" = "1" ]; then
+            cp "$keep" "$target/readme.md"
+          fi
+
+          git add -- "$target"
+          if git diff --cached --quiet; then
+            echo "This build is already published in $CHANNEL; nothing to commit."
+            exit 0
+          fi
+          git commit -m "Publish $CHANNEL build $RUN_ID ($SHORT_SHA)"
+
+          pushed=0
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              pushed=1
+              break
+            fi
+            echo "main moved while publishing; rebasing on the new tip (attempt $attempt)."
+            git fetch --no-tags --deepen=50 origin main
+            if ! git rebase FETCH_HEAD; then
+              git rebase --abort || true
+              echo "::error::Could not rebase the release commit on the new main; rerun this workflow."
+              exit 1
+            fi
+            sleep 5
+          done
+          if [ "$pushed" != "1" ]; then
+            echo "::error::Could not push to main. Check the branch protection rules."
+            exit 1
+          fi
+          {
+            echo "PUBLISHED=1"
+            echo "RELEASE_SHA=$(git rev-parse --short HEAD)"
+          } >> "$GITHUB_ENV"
+
+      - name: Write the release summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Release publish"
+            echo
+            echo "- Channel: \`${CHANNEL:-unknown}\`"
+            echo "- Build run: \`${RUN_ID:-unknown}\`"
+            echo "- Build commit: \`${SHORT_SHA:-unknown}\`"
+            echo
+            if [ "${PUBLISHED:-0}" = "1" ]; then
+              echo "Pushed release commit: \`${RELEASE_SHA:-unknown}\`"
+              echo
+              echo "Files live in \`LINKS!!!/${CHANNEL}\` on \`main\`."
+              echo
+              echo "Raw file links (jsDelivr serves HTML as text/plain, so these do not run the game):"
+              echo
+              echo "- \`https://cdn.jsdelivr.net/gh/$GITHUB_REPOSITORY@main/LINKS!!!/${CHANNEL}/index.html\`"
+              echo "- \`https://cdn.jsdelivr.net/gh/$GITHUB_REPOSITORY@main/LINKS!!!/${CHANNEL}/web/index.html\`"
+              echo
+              echo "For a playable page, serve the release folder with GitHub Pages or another static host."
+            elif [ "${{ job.status }}" = "success" ]; then
+              echo "Nothing new was pushed. This build is already published."
+            else
+              echo "Publishing did not finish. Check the failed step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
