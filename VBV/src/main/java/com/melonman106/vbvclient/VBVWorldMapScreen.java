@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.NativeImage;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
@@ -66,6 +65,8 @@ public final class VBVWorldMapScreen extends Screen {
     private final Map<String, double[]> viewState = new HashMap<>();
     /** True when the viewed dimension has at least one chunk of sampled terrain. */
     private boolean hasTerrain;
+    /** Chunks the last paint actually drew. Zero tells the player the view has no data. */
+    private int drawnChunks;
 
     private int viewW;
     private int viewH;
@@ -83,6 +84,9 @@ public final class VBVWorldMapScreen extends Screen {
     private MapButton renderWaypointsButton;
     private MapButton playersButton;
     private MapButton dimensionButton;
+    private MapButton caveButton;
+    private boolean draggingCaveLayer;
+    private boolean caveLayerChanged;
 
     private boolean menuOpen;
     private int menuX;
@@ -285,6 +289,107 @@ public final class VBVWorldMapScreen extends Screen {
         if (playersButton != null) {
             playersButton.setMessage(Component.literal(showPlayers ? "Hide Players" : "Show Players"));
         }
+        if (caveButton != null) {
+            caveButton.setMessage(Component.literal(VBVWorldMapOptions.caveMode
+                ? "Cave Mode: ON (Y " + VBVWorldMapOptions.caveLayer + ")"
+                : "Cave Mode: OFF"));
+        }
+    }
+
+    private int minCaveLayer() {
+        Minecraft minecraft = Minecraft.getInstance();
+        return minecraft.level == null ? -64 : minecraft.level.getMinY();
+    }
+
+    private int maxCaveLayer() {
+        Minecraft minecraft = Minecraft.getInstance();
+        return minecraft.level == null ? 319 : minecraft.level.getMaxY();
+    }
+
+    private void toggleCaveMode() {
+        VBVWorldMapOptions.toggleCaveMode();
+        if (VBVWorldMapOptions.caveMode) {
+            // Keep the layer the player picked last time; the slider starts at the saved value.
+            VBVWorldMap.setCaveLayer(Math.max(minCaveLayer(),
+                Math.min(maxCaveLayer(), VBVWorldMapOptions.caveLayer)));
+            if (viewWorld.equals(currentWorld())) {
+                VBVWorldMap.captureCaveAroundPlayer(2);
+            }
+        }
+        repaint = true;
+        refreshButtons();
+        VBVConfigStore.saveAll();
+    }
+
+    private void setCaveLayer(int layer) {
+        int clamped = Math.max(minCaveLayer(), Math.min(maxCaveLayer(), layer));
+        if (clamped == VBVWorldMapOptions.caveLayer) {
+            return;
+        }
+        VBVWorldMap.setCaveLayer(clamped);
+        if (viewWorld.equals(currentWorld())) {
+            // Only the chunk under the player while dragging: a full ring on every mouse move
+            // would sample thousands of blocks per frame. The ring is filled on release.
+            VBVWorldMap.captureCaveAroundPlayer(0);
+        }
+        caveLayerChanged = true;
+        repaint = true;
+        refreshButtons();
+    }
+
+    private boolean caveSliderVisible() {
+        return VBVWorldMapOptions.caveMode && height >= 240;
+    }
+
+    private int caveSliderTop() {
+        return 40;
+    }
+
+    private int caveSliderBottom() {
+        return Math.max(caveSliderTop() + 20, height - 140);
+    }
+
+    private int caveLayerToY(int layer) {
+        int min = minCaveLayer();
+        int max = maxCaveLayer();
+        double fraction = (layer - min) / (double) Math.max(1, max - min);
+        fraction = Math.max(0.0D, Math.min(1.0D, fraction));
+        return caveSliderBottom() - (int) Math.round(fraction * (caveSliderBottom() - caveSliderTop()));
+    }
+
+    private boolean onCaveSlider(double x, double y) {
+        return caveSliderVisible() && x >= 0 && x <= 48
+            && y >= caveSliderTop() - 4 && y <= caveSliderBottom() + 4;
+    }
+
+    private void setCaveLayerAt(double mouseY) {
+        int top = caveSliderTop();
+        int bottom = caveSliderBottom();
+        double fraction = (bottom - mouseY) / (double) Math.max(1, bottom - top);
+        fraction = Math.max(0.0D, Math.min(1.0D, fraction));
+        setCaveLayer(minCaveLayer() + (int) Math.round(fraction * (maxCaveLayer() - minCaveLayer())));
+    }
+
+    /** A small vertical slider on the left edge, like the layer control of the original map. */
+    private void drawCaveSlider(GuiGraphicsExtractor graphics) {
+        if (!caveSliderVisible()) {
+            return;
+        }
+        int x = 4;
+        int top = caveSliderTop();
+        int bottom = caveSliderBottom();
+        graphics.fill(x, top, x + 2, bottom, 0xC0000000);
+        for (int mark = top; mark <= bottom; mark += 16) {
+            graphics.fill(x - 1, mark, x + 3, mark + 1, 0x40FFFFFF);
+        }
+        int knob = caveLayerToY(VBVWorldMapOptions.caveLayer);
+        graphics.fill(x - 2, knob - 2, x + 5, knob + 3, 0xFFFFFFFF);
+        graphics.outline(x - 3, knob - 3, 9, 7, 0xFF000000);
+        String label = "Y " + VBVWorldMapOptions.caveLayer;
+        int labelX = 16;
+        int labelY = Math.max(2, Math.min(height - 12, knob - 4));
+        graphics.fill(labelX - 1, labelY - 1, labelX + font.width(label) + 1, labelY + 9, 0x66000000);
+        graphics.text(font, label, labelX, labelY, 0xFFFFFFFF, true);
     }
 
     @Override
@@ -303,9 +408,8 @@ public final class VBVWorldMapScreen extends Screen {
             "Dimension: " + dimensionLabel(VBVWorldMap.dimensionOf(viewWorld)), button -> cycleDimension());
         // The original's other left-edge buttons. They stay visible in their greyed-out state,
         // with a tooltip, so the column matches the screen the layout was copied from.
-        MapButton caveButton = addMapButton(0, height - 40, 20, 20, 229, 64, 16, 16,
-            "Cave Mode (not available)", button -> { });
-        caveButton.active = false;
+        caveButton = addMapButton(0, height - 40, 20, 20, 229, 64, 16, 16,
+            "Cave Mode", button -> toggleCaveMode());
         MapButton hopButton = addMapButton(0, height - 100, 20, 20, 213, 80, 16, 16,
             "Hop to Waypoint (not available)", button -> { });
         hopButton.active = false;
@@ -341,6 +445,13 @@ public final class VBVWorldMapScreen extends Screen {
             viewWorld = currentWorld();
         }
         VBVWorldMap.loadForView(viewWorld);
+        if (VBVWorldMapOptions.caveMode) {
+            VBVWorldMap.setCaveLayer(Math.max(minCaveLayer(),
+                Math.min(maxCaveLayer(), VBVWorldMapOptions.caveLayer)));
+            if (viewWorld.equals(currentWorld())) {
+                VBVWorldMap.captureCaveAroundPlayer(2);
+            }
+        }
         repaint = true;
     }
 
@@ -396,6 +507,11 @@ public final class VBVWorldMapScreen extends Screen {
         if (super.mouseClicked(event, doubleClick)) {
             return true;
         }
+        if (event.button() == 0 && VBVWorldMapOptions.caveMode && onCaveSlider(event.x(), event.y())) {
+            draggingCaveLayer = true;
+            setCaveLayerAt(event.y());
+            return true;
+        }
         if (event.button() == 1) {
             openMenu((int) event.x(), (int) event.y());
             return true;
@@ -414,6 +530,10 @@ public final class VBVWorldMapScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (draggingCaveLayer) {
+            setCaveLayerAt(event.y());
+            return true;
+        }
         if (dragging) {
             centerX -= dragX / scale;
             centerZ -= dragY / scale;
@@ -425,6 +545,16 @@ public final class VBVWorldMapScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         dragging = false;
+        if (draggingCaveLayer) {
+            draggingCaveLayer = false;
+            if (caveLayerChanged) {
+                caveLayerChanged = false;
+                if (viewWorld.equals(currentWorld())) {
+                    VBVWorldMap.captureCaveAroundPlayer(2);
+                }
+                VBVConfigStore.saveAll();
+            }
+        }
         return super.mouseReleased(event);
     }
 
@@ -432,6 +562,17 @@ public final class VBVWorldMapScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (scrollY == 0.0D) {
             return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
+        if (VBVWorldMapOptions.caveMode && onCaveSlider(mouseX, mouseY)) {
+            setCaveLayer(VBVWorldMapOptions.caveLayer + (scrollY > 0.0D ? 1 : -1));
+            if (viewWorld.equals(currentWorld())) {
+                VBVWorldMap.captureCaveAroundPlayer(2);
+            }
+            if (caveLayerChanged) {
+                caveLayerChanged = false;
+                VBVConfigStore.saveAll();
+            }
+            return true;
         }
         double factor = Math.pow(WHEEL_STEP, Math.max(-4.0D, Math.min(4.0D, scrollY)));
         if (follow) {
@@ -455,7 +596,9 @@ public final class VBVWorldMapScreen extends Screen {
         menuY = Math.min(y, height - MENU_OPTIONS.length * MENU_ROW - 2);
         menuBlockX = blockXAt(x);
         menuBlockZ = blockZAt(y);
-        menuBlockY = surfaceY(menuBlockX, menuBlockZ);
+        menuBlockY = VBVWorldMapOptions.caveMode
+            ? VBVWorldMapOptions.caveLayer
+            : surfaceY(menuBlockX, menuBlockZ);
     }
 
     private int menuWidth() {
@@ -538,9 +681,16 @@ public final class VBVWorldMapScreen extends Screen {
     }
 
     private void paint(String world, Set<Long> explored) {
-        hasTerrain = VBVWorldMap.hasTerrainData(world);
-        VBVMapPainter.paint(frame, viewW, viewH, centerX, centerZ, scale, MAP_BACKGROUND, explored,
-            key -> VBVWorldMap.terrain(world, key), columnSample);
+        hasTerrain = VBVWorldMapOptions.caveMode
+            ? VBVWorldMap.hasCaveData(world)
+            : VBVWorldMap.hasTerrainData(world);
+        if (VBVWorldMapOptions.caveMode) {
+            drawnChunks = VBVMapPainter.paint(frame, viewW, viewH, centerX, centerZ, scale, MAP_BACKGROUND, explored,
+                key -> VBVWorldMap.caveTerrain(world, key), columnSample);
+        } else {
+            drawnChunks = VBVMapPainter.paint(frame, viewW, viewH, centerX, centerZ, scale, MAP_BACKGROUND, explored,
+                key -> VBVWorldMap.terrain(world, key), columnSample);
+        }
         NativeImage pixels = view.getPixels();
         int index = 0;
         for (int y = 0; y < viewH; y++) {
@@ -675,7 +825,9 @@ public final class VBVWorldMapScreen extends Screen {
     private void drawChrome(GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
         int blockX = blockXAt(mouseX);
         int blockZ = blockZAt(mouseY);
-        int blockY = viewWorld.equals(currentWorld()) ? surfaceY(blockX, blockZ) : Integer.MIN_VALUE;
+        int blockY = VBVWorldMapOptions.caveMode
+            ? VBVWorldMapOptions.caveLayer
+            : (viewWorld.equals(currentWorld()) ? surfaceY(blockX, blockZ) : Integer.MIN_VALUE);
         if (VBVWorldMapOptions.coordinates) {
             String coords = blockY == Integer.MIN_VALUE
                 ? "X: " + blockX + " Z: " + blockZ
@@ -694,12 +846,28 @@ public final class VBVWorldMapScreen extends Screen {
         }
     }
 
+    /** Explains a view that has no recorded chunks, for example after panning away. */
+    private void drawNoAreaNote(GuiGraphicsExtractor graphics) {
+        String note = VBVWorldMapOptions.caveMode
+            ? "No cave data in this view at Y " + VBVWorldMapOptions.caveLayer
+                + ". Zoom out or walk nearby with Cave Mode on."
+            : "No recorded map in this view. Zoom out or visit this area.";
+        drawTextWithBackground(graphics, VBVUi.fit(font, note, width - 20), width / 2, height / 2);
+    }
+
     /** Explains a blank map instead of leaving the player looking at a black screen. */
     private void drawEmptyNote(GuiGraphicsExtractor graphics, boolean noChunks) {
         String dimension = dimensionLabel(VBVWorldMap.dimensionOf(viewWorld));
-        String note = noChunks
-            ? "No map data for " + dimension + " yet. Visit it to record the terrain."
-            : "Terrain for " + dimension + " is not recorded yet. Walk through it again to record it.";
+        String note;
+        if (VBVWorldMapOptions.caveMode) {
+            note = noChunks
+                ? "No cave data for " + dimension + " yet. Walk nearby with Cave Mode on."
+                : "Cave layer Y " + VBVWorldMapOptions.caveLayer + " is not recorded here. Walk nearby with Cave Mode on.";
+        } else {
+            note = noChunks
+                ? "No map data for " + dimension + " yet. Visit it to record the terrain."
+                : "Terrain for " + dimension + " is not recorded yet. Walk through it again to record it.";
+        }
         drawTextWithBackground(graphics, VBVUi.fit(font, note, width - 20), width / 2, height / 2);
     }
 
@@ -782,8 +950,11 @@ public final class VBVWorldMapScreen extends Screen {
             drawPlayer(graphics, player);
         }
         drawChrome(graphics, mouseX, mouseY);
+        drawCaveSlider(graphics);
         if (explored.isEmpty() || !hasTerrain) {
             drawEmptyNote(graphics, explored.isEmpty());
+        } else if (drawnChunks == 0) {
+            drawNoAreaNote(graphics);
         }
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         if (!menuOpen) {

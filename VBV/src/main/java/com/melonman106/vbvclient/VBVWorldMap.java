@@ -71,6 +71,15 @@ public final class VBVWorldMap {
     private static int dataVersion;
     /** Serialized "T:" lines per chunk. Terrain never changes once captured, so each is built once. */
     private static final Map<String, Map<Long, SerializedChunk>> SERIALIZED = new HashMap<>();
+    /**
+     * Cave mode samples one Y level per column. It is a view, not saved terrain: a chunk is only
+     * sampled while it is loaded, so the cache stays small and never bloats storage. The newest
+     * few layers are kept, so moving the slider back shows the old layer at once.
+     */
+    private static final Map<String, Map<Integer, Map<Long, int[]>>> CAVE_TERRAIN = new HashMap<>();
+    private static final int CAVE_LAYER_LIMIT = 8;
+    /** A column with no block at the cave layer: open air, drawn dark so it reads as a cave. */
+    private static final int CAVE_AIR = 0xFF16161C;
 
     private static final class SerializedChunk {
         final int[] colors;
@@ -109,6 +118,7 @@ public final class VBVWorldMap {
         }
         TERRAIN.clear();
         SERIALIZED.clear();
+        CAVE_TERRAIN.clear();
         if (chunks > 0) {
             dataVersion++;
         }
@@ -133,6 +143,9 @@ public final class VBVWorldMap {
         String world = worldKey(minecraft);
         loadWorld(world);
         captureTerrainIfLoaded(minecraft, world, pack(chunkX, chunkZ), chunkX, chunkZ);
+        if (VBVWorldMapOptions.caveMode) {
+            captureCaveTerrain(minecraft.level, world, pack(chunkX, chunkZ), chunkX, chunkZ);
+        }
     }
 
     private static final int TERRAIN_SIDE = 16;
@@ -202,6 +215,11 @@ public final class VBVWorldMap {
         // available. A one-time failed capture must not leave the map blank forever.
         if (!hasTerrain(world, key)) {
             captureTerrainIfLoaded(minecraft, world, key, chunkX, chunkZ);
+        }
+        // Cave mode records a ring of chunks as the player walks into a new chunk, so the map
+        // grows along the walked trail instead of a one-chunk line.
+        if (VBVWorldMapOptions.caveMode && enteredNewChunk) {
+            captureCaveAroundPlayer(1);
         }
 
         // The minimap HUD has been removed. Keep the full explored-world map
@@ -324,6 +342,133 @@ public final class VBVWorldMap {
             }
         }
         return y;
+    }
+
+    /** Switches the layer cave mode draws. Sampled colours for other layers are kept. */
+    public static void setCaveLayer(int layer) {
+        if (layer != VBVWorldMapOptions.caveLayer) {
+            VBVWorldMapOptions.caveLayer = layer;
+            dataVersion++;
+        }
+    }
+
+    /**
+     * The sampled chunks for one layer of one world, created on first use. Only the newest few
+     * layers are kept, so dragging the slider cannot grow the cache without limit.
+     */
+    private static Map<Long, int[]> caveLayerMap(String world, boolean create) {
+        Map<Integer, Map<Long, int[]>> layers = CAVE_TERRAIN.get(world);
+        if (layers == null) {
+            if (!create) {
+                return null;
+            }
+            layers = new java.util.LinkedHashMap<>();
+            CAVE_TERRAIN.put(world, layers);
+        }
+        int layer = VBVWorldMapOptions.caveLayer;
+        Map<Long, int[]> map = layers.get(layer);
+        if (map == null && create) {
+            if (layers.size() >= CAVE_LAYER_LIMIT) {
+                Integer oldest = layers.keySet().iterator().next();
+                if (oldest != null && oldest != layer) {
+                    layers.remove(oldest);
+                }
+            }
+            map = new HashMap<>();
+            layers.put(layer, map);
+        }
+        return map;
+    }
+
+    /** Samples the cave layer for the explored, loaded chunks around the player. */
+    public static void captureCaveAroundPlayer(int radius) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft == null || minecraft.level == null
+            || !(minecraft.getCameraEntity() instanceof Player player)) {
+            return;
+        }
+        String world = worldKey(minecraft);
+        loadWorld(world);
+        Set<Long> explored = exploredSet(world, false);
+        int chunkX = Math.floorDiv(player.blockPosition().getX(), 16);
+        int chunkZ = Math.floorDiv(player.blockPosition().getZ(), 16);
+        int limit = Math.max(0, Math.min(8, radius));
+        for (int dz = -limit; dz <= limit; dz++) {
+            for (int dx = -limit; dx <= limit; dx++) {
+                int x = chunkX + dx;
+                int z = chunkZ + dz;
+                long key = pack(x, z);
+                // The painter draws explored chunks only, so sampling any other chunk would
+                // waste work and make the 'no cave data here' note disagree with the map.
+                if (explored.contains(key)) {
+                    captureCaveTerrain(minecraft.level, world, key, x, z);
+                }
+            }
+        }
+    }
+
+    /** The cave colours for a chunk, or null when that chunk has not been sampled at this layer. */
+    public static int[] caveTerrain(String world, long key) {
+        Map<Long, int[]> map = caveLayerMap(world, false);
+        return map == null ? null : map.get(key);
+    }
+
+    /** True when at least one chunk in the world has cave colours for the current layer. */
+    public static boolean hasCaveData(String world) {
+        Map<Long, int[]> map = caveLayerMap(world, false);
+        return map != null && !map.isEmpty();
+    }
+
+    /**
+     * Samples the block at the cave layer in every column of one chunk. Air is stored as a dark
+     * cave colour rather than skipped, so an open cave is visible instead of looking like a hole
+     * in the map. Nothing is stored until every column is loaded, like the surface capture.
+     */
+    private static void captureCaveTerrain(net.minecraft.world.level.Level level, String world,
+                                           long key, int chunkX, int chunkZ) {
+        if (level == null) {
+            return;
+        }
+        Map<Long, int[]> map = caveLayerMap(world, true);
+        if (map == null || map.containsKey(key)) {
+            return;
+        }
+        int layer = VBVWorldMapOptions.caveLayer;
+        if (layer < level.getMinY() || layer > level.getMaxY()) {
+            return;
+        }
+        int[] colors = new int[TERRAIN_SAMPLES];
+        int minY = level.getMinY();
+        int span = Math.max(1, level.getMaxY() - minY);
+        for (int sz = 0; sz < TERRAIN_SIDE; sz++) {
+            for (int sx = 0; sx < TERRAIN_SIDE; sx++) {
+                int index = sz * TERRAIN_SIDE + sx;
+                int x = chunkX * 16 + sx;
+                int z = chunkZ * 16 + sz;
+                BlockPos sample = new BlockPos(x, layer, z);
+                if (!level.hasChunkAt(sample)) {
+                    return;
+                }
+                BlockState state = level.getBlockState(sample);
+                if (state.isAir()) {
+                    colors[index] = CAVE_AIR;
+                    continue;
+                }
+                MapColor mapColor = state.getMapColor(level, sample);
+                int color = VBVPolytone.mapColor(state.getBlock(), mapColor.id, mapColor.col);
+                if (color == 0) {
+                    color = 0x303030;
+                }
+                // Deeper layers are a little darker, but the layer stays readable.
+                int shade = 150 + 80 * (layer - minY) / span;
+                int r = ((color >> 16) & 255) * shade / 255;
+                int g = ((color >> 8) & 255) * shade / 255;
+                int b = (color & 255) * shade / 255;
+                colors[index] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            }
+        }
+        map.put(key, colors);
+        dataVersion++;
     }
 
     /** True when at least one explored chunk in the world has sampled terrain to draw. */

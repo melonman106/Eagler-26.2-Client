@@ -16,9 +16,14 @@ public final class VBVWorldMapOptions {
     public static boolean waypoints = true;
     /** Draw waypoint names under their markers. */
     public static boolean waypointNames = true;
+    /** Draw one horizontal cave layer instead of the surface. */
+    public static boolean caveMode = false;
+    /** The Y level cave mode draws; the map screen clamps it to the world height. */
+    public static int caveLayer = 64;
 
     private VBVWorldMapOptions() {}
 
+    public static void toggleCaveMode() { caveMode = !caveMode; }
     public static void toggleCoordinates() { coordinates = !coordinates; }
     public static void toggleZoomLabel() { zoomLabel = !zoomLabel; }
     public static void toggleChunkGrid() { chunkGrid = !chunkGrid; }

@@ -230,6 +230,8 @@ public final class VBVConfigStore {
         VBVWorldMapOptions.chunkGrid = bool("worldmap.chunkGrid", false);
         VBVWorldMapOptions.waypoints = bool("worldmap.waypoints", true);
         VBVWorldMapOptions.waypointNames = bool("worldmap.waypointNames", true);
+        VBVWorldMapOptions.caveMode = bool("worldmap.caveMode", false);
+        VBVWorldMapOptions.caveLayer = integer("worldmap.caveLayer", 64, -2048, 2048);
 
         VBVExtraFeatures.loadSettings(
             bool("gamma.enabled", true), decimal("gamma.strength", 4.0D, 1.0D, 8.0D),
@@ -499,6 +501,8 @@ public final class VBVConfigStore {
         write("worldmap.chunkGrid", VBVWorldMapOptions.chunkGrid);
         write("worldmap.waypoints", VBVWorldMapOptions.waypoints);
         write("worldmap.waypointNames", VBVWorldMapOptions.waypointNames);
+        write("worldmap.caveMode", VBVWorldMapOptions.caveMode);
+        write("worldmap.caveLayer", VBVWorldMapOptions.caveLayer);
 
         write("gamma.enabled", VBVExtraFeatures.isGammaFeatureEnabled());
         write("gamma.strength", VBVExtraFeatures.gammaLevel());
