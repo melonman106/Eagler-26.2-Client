@@ -14,6 +14,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
@@ -32,6 +34,12 @@ public final class VBVWorldMap {
     private static final Map<String, Map<String, VBVWaypoint>> WAYPOINTS = new HashMap<>();
     private static final Map<String, Long> LOADED_STORAGE_REVISION = new HashMap<>();
     private static final String STORAGE_PREFIX = "vbv.worldmap.v1.";
+    /**
+     * Terrain format written as the first line. Version 2 samples the Nether below its bedrock
+     * roof, so Nether maps saved by an older build are re-sampled once instead of keeping a flat
+     * sheet of roof colours forever.
+     */
+    private static final String TERRAIN_VERSION = "V:2";
     private static long lastChunk = Long.MIN_VALUE;
     private static String lastWorld = "";
     private static int nearbyScanTicks;
@@ -129,6 +137,11 @@ public final class VBVWorldMap {
 
     private static final int TERRAIN_SIDE = 16;
     private static final int TERRAIN_SAMPLES = TERRAIN_SIDE * TERRAIN_SIDE;
+    /**
+     * The Nether's bedrock roof sits at y 127. Sampling starts below it so the map shows the
+     * netherrack and caves underneath instead of a flat sheet of roof.
+     */
+    private static final int NETHER_ROOF_CLEARANCE = 122;
     private static int minimapRadius() { return Math.max(3, Math.min(5, VBVMiniMap.scanRadius)); }
 
     public static void tick() {
@@ -248,7 +261,7 @@ public final class VBVWorldMap {
                 // Do not cache partial chunks: otherwise unloaded samples become
                 // permanent dark holes because the terrain map is captured once.
                 if (!minecraft.level.hasChunkAt(new BlockPos(x, minY, z))) return;
-                int y = minecraft.level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
+                int y = surfaceSampleY(minecraft.level, x, z);
                 heights[index] = y;
                 if (y < minY) {
                     colors[index] = 0xFF202020;
@@ -290,6 +303,41 @@ public final class VBVWorldMap {
         // whole world, so it is batched by the periodic save in tick() rather than done per chunk,
         // which used to cause a stutter every time a new chunk was entered.
         if (exploredSet(world, false).contains(key)) worldMapDirty = true;
+    }
+
+    /**
+     * The block the map should draw for one column. The Overworld and the End use the normal
+     * surface height. The Nether uses the first solid block below the bedrock roof, because its
+     * normal surface is that roof: every column would be the same grey bedrock.
+     */
+    public static int surfaceSampleY(Level level, int x, int z) {
+        int y = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
+        if (!level.dimension().equals(Level.NETHER)) {
+            return y;
+        }
+        int minY = level.getMinY();
+        int start = Math.min(y, NETHER_ROOF_CLEARANCE);
+        for (int scan = start; scan >= minY; scan--) {
+            BlockState state = level.getBlockState(new BlockPos(x, scan, z));
+            if (!state.isAir() && state.getBlock() != Blocks.BEDROCK) {
+                return scan;
+            }
+        }
+        return y;
+    }
+
+    /** True when at least one explored chunk in the world has sampled terrain to draw. */
+    public static boolean hasTerrainData(String world) {
+        Map<Long, int[]> terrain = TERRAIN.get(world);
+        if (terrain == null || terrain.isEmpty()) {
+            return false;
+        }
+        for (long key : exploredSet(world, false)) {
+            if (terrain.containsKey(key)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -373,9 +421,21 @@ public final class VBVWorldMap {
         Long loadedRevision = LOADED_STORAGE_REVISION.get(world);
         if (loadedRevision != null && loadedRevision.longValue() == currentRevision) return;
         LOADED_STORAGE_REVISION.put(world, currentRevision);
-        String storageKey = STORAGE_PREFIX + Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(world.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        String stored = VBVStorage.getText(storageKey);
+        String stored = VBVStorage.getText(storageKey(world));
+        boolean legacyLoaded = false;
+        if (stored == null || stored.isEmpty()) {
+            // Older builds stored the ResourceKey's debug text as the dimension part. Read that
+            // map once more so explored chunks are not lost, then copy it to the plain-id key.
+            String legacyWorld = legacyWorldKey(world);
+            String legacyStored = legacyWorld == null ? null : VBVStorage.getText(storageKey(legacyWorld));
+            if (legacyStored != null && !legacyStored.isEmpty()) {
+                stored = legacyStored;
+                legacyLoaded = true;
+            }
+        }
+        boolean resampleNether = stored != null && !stored.isEmpty()
+            && world.endsWith("|" + Level.NETHER.identifier())
+            && !stored.startsWith(TERRAIN_VERSION);
         if (stored == null || stored.isEmpty()) {
             // A map file removed through the Storage Manager invalidates the
             // in-memory copy too; otherwise the next chunk save would recreate it.
@@ -436,14 +496,21 @@ public final class VBVWorldMap {
         } catch (Exception exception) {
             System.err.println("[VBV World Map] Could not restore saved map data: " + exception.getMessage());
         }
+        if (resampleNether) {
+            // Keep the explored set and waypoints; only the roof-height colours are dropped.
+            TERRAIN.remove(world);
+            SERIALIZED.remove(world);
+            worldMapDirty = true;
+        }
+        if (legacyLoaded) {
+            saveWorld(world);
+        }
         dataVersion++;
     }
 
     private static void saveWorld(String world) {
         String data = serializeWorld(world);
-        String storageKey = STORAGE_PREFIX + Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(world.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        storageWriteFailed = !VBVStorage.putText(storageKey, data);
+        storageWriteFailed = !VBVStorage.putText(storageKey(world), data);
         if (storageWriteFailed) {
             System.err.println("[VBV World Map] Browser storage write failed; use Export Backup on the map screen.");
         }
@@ -462,7 +529,7 @@ public final class VBVWorldMap {
     public static boolean storageWriteFailed() { return storageWriteFailed || VBVStorage.writeFailed(); }
 
     private static String serializeWorld(String world) {
-        StringBuilder output = new StringBuilder();
+        StringBuilder output = new StringBuilder(TERRAIN_VERSION).append('\n');
         Set<Long> explored = exploredSet(world, false);
         Map<Long, int[]> terrain = TERRAIN.getOrDefault(world, Collections.emptyMap());
         Map<Long, SerializedChunk> cache = SERIALIZED.computeIfAbsent(world, ignored -> new HashMap<>());
@@ -508,7 +575,9 @@ public final class VBVWorldMap {
 
     public static String worldKey(Minecraft minecraft) {
         if (minecraft.level == null) return "unknown";
-        String levelName = minecraft.level.dimension().toString();
+        // The plain id, not ResourceKey.toString(): the map screen builds keys from ids such as
+        // "minecraft:the_nether", and those two forms never matched before.
+        String levelName = minecraft.level.dimension().identifier().toString();
         String server;
         if (minecraft.getCurrentServer() != null) {
             server = "server|" + minecraft.getCurrentServer().ip;
@@ -520,6 +589,45 @@ public final class VBVWorldMap {
             server = "singleplayer|" + worldName;
         }
         return server + "|" + levelName;
+    }
+
+    private static String storageKey(String world) {
+        return STORAGE_PREFIX + Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(world.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    /**
+     * The key older builds wrote, which used {@link net.minecraft.resources.ResourceKey#toString()}
+     * as the dimension part. Returns null when the key has no dimension part.
+     */
+    private static String legacyWorldKey(String world) {
+        int cut = world.lastIndexOf('|');
+        if (cut < 0) {
+            return null;
+        }
+        return world.substring(0, cut) + "|ResourceKey[minecraft:dimension / " + dimensionOf(world) + "]";
+    }
+
+    /** The plain dimension id of a world key, also understood for keys saved by older builds. */
+    public static String dimensionOf(String world) {
+        if (world == null) {
+            return "";
+        }
+        int cut = world.lastIndexOf('|');
+        String dimension = cut < 0 ? world : world.substring(cut + 1);
+        if (dimension.startsWith("ResourceKey[") && dimension.endsWith("]")) {
+            int slash = dimension.lastIndexOf(" / ");
+            if (slash >= 0) {
+                dimension = dimension.substring(slash + 3, dimension.length() - 1);
+            }
+        }
+        return dimension;
+    }
+
+    /** Replaces the dimension part of a world key with a plain id. */
+    public static String withDimension(String world, String dimension) {
+        int cut = world.lastIndexOf('|');
+        return (cut < 0 ? world : world.substring(0, cut)) + "|" + dimension;
     }
 
     private static Set<Long> exploredSet(String world, boolean create) {

@@ -34,7 +34,7 @@ public final class VBVFeatureConfigScreen extends Screen {
             option(() -> "Player section: " + onOff(VBVExtraFeatures.debugShowPlayer()), VBVExtraFeatures::toggleDebugShowPlayer);
             option(() -> "Target section: " + onOff(VBVExtraFeatures.debugShowTarget()), VBVExtraFeatures::toggleDebugShowTarget);
             option(() -> "System section: " + onOff(VBVExtraFeatures.debugShowSystem()), VBVExtraFeatures::toggleDebugShowSystem);
-            option(() -> "Compact layout: " + onOff(VBVExtraFeatures.debugCompact()), VBVExtraFeatures::toggleDebugCompact);
+            option(() -> "Space modules: " + onOff(VBVExtraFeatures.debugCompact()), VBVExtraFeatures::toggleDebugCompact);
         } else if ("mouse-tweaks".equals(modId)) {
             option(() -> "RMBTweak=" + oneZero(VBVMouseTweaks.isRmbTweakEnabled()), () -> VBVMouseTweaks.setRmbTweakEnabled(!VBVMouseTweaks.isRmbTweakEnabled()));
             option(() -> "LMBTweakWithItem=" + oneZero(VBVMouseTweaks.isLmbTweakWithItemEnabled()), () -> VBVMouseTweaks.setLmbTweakWithItemEnabled(!VBVMouseTweaks.isLmbTweakWithItemEnabled()));

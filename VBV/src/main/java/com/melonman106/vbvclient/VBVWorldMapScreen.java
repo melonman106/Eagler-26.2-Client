@@ -2,8 +2,10 @@ package com.melonman106.vbvclient;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -16,7 +18,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
  * The explored-world map, laid out as a 1:1 copy of Xaero's World Map screen: a full-screen map,
@@ -61,6 +62,10 @@ public final class VBVWorldMapScreen extends Screen {
     private double scale = 1.0D;
     private boolean follow = true;
     private boolean showPlayers = true;
+    /** Last camera position and zoom per dimension, so a return visit lands where it was left. */
+    private final Map<String, double[]> viewState = new HashMap<>();
+    /** True when the viewed dimension has at least one chunk of sampled terrain. */
+    private boolean hasTerrain;
 
     private int viewW;
     private int viewH;
@@ -174,42 +179,86 @@ public final class VBVWorldMapScreen extends Screen {
         return VBVWorldMap.worldKey(Minecraft.getInstance());
     }
 
-    private static String dimensionOf(String world) {
-        int cut = world.lastIndexOf('|');
-        return cut < 0 ? world : world.substring(cut + 1);
-    }
-
     private static String dimensionLabel(String dimension) {
-        String label = dimension.replace("minecraft:", "");
-        if (label.isEmpty()) {
-            return dimension;
-        }
-        return Character.toUpperCase(label.charAt(0)) + label.substring(1);
+        return switch (dimension) {
+            case "minecraft:overworld" -> "Overworld";
+            case "minecraft:the_nether" -> "The Nether";
+            case "minecraft:the_end" -> "The End";
+            default -> {
+                String label = dimension.replace("minecraft:", "");
+                if (label.isEmpty()) {
+                    yield dimension;
+                }
+                yield Character.toUpperCase(label.charAt(0)) + label.substring(1);
+            }
+        };
     }
 
-    private static String worldWithDimension(String world, String dimension) {
-        int cut = world.lastIndexOf('|');
-        return (cut < 0 ? world : world.substring(0, cut)) + "|" + dimension;
-    }
 
     private void cycleDimension() {
         String current = currentWorld();
-        String base = worldWithDimension(current, "");
         int index = -1;
+        String shown = VBVWorldMap.dimensionOf(viewWorld);
         for (int i = 0; i < DIMENSIONS.length; i++) {
-            if (viewWorld.equals(base + DIMENSIONS[i])) {
+            if (shown.equals(DIMENSIONS[i])) {
                 index = i;
                 break;
             }
         }
-        viewWorld = base + DIMENSIONS[(index + 1) % DIMENSIONS.length];
+        rememberView();
+        viewWorld = VBVWorldMap.withDimension(current, DIMENSIONS[(index + 1) % DIMENSIONS.length]);
         VBVWorldMap.loadForView(viewWorld);
         follow = viewWorld.equals(current);
         if (follow) {
             recenterOnPlayer();
+        } else {
+            // Nether coordinates are one eighth of the Overworld's, so keeping the old centre
+            // looks at empty space even when the other dimension has recorded terrain.
+            focusRecordedTerrain(viewWorld);
         }
         repaint = true;
         refreshButtons();
+    }
+
+    private void rememberView() {
+        if (viewWorld != null && !viewWorld.isEmpty()) {
+            viewState.put(viewWorld, new double[] {centerX, centerZ, scale});
+        }
+    }
+
+    /**
+     * Puts the camera on real map data in the new dimension: the place it was last left, or the
+     * explored chunk closest to the current centre when there is no saved position.
+     */
+    private void focusRecordedTerrain(String world) {
+        double[] saved = viewState.get(world);
+        if (saved != null) {
+            centerX = saved[0];
+            centerZ = saved[1];
+            scale = saved[2];
+            return;
+        }
+        Set<Long> explored = VBVWorldMap.explored(world);
+        if (explored.isEmpty()) {
+            return;
+        }
+        long nearest = Long.MIN_VALUE;
+        double nearestDistance = Double.MAX_VALUE;
+        for (long key : explored) {
+            double chunkX = VBVWorldMap.chunkX(key) * 16.0D + 8.0D;
+            double chunkZ = VBVWorldMap.chunkZ(key) * 16.0D + 8.0D;
+            double dx = chunkX - centerX;
+            double dz = chunkZ - centerZ;
+            double distance = dx * dx + dz * dz;
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearest = key;
+            }
+        }
+        if (nearest != Long.MIN_VALUE) {
+            centerX = VBVWorldMap.chunkX(nearest) * 16.0D + 8.0D;
+            centerZ = VBVWorldMap.chunkZ(nearest) * 16.0D + 8.0D;
+        }
     }
 
     private void toggleWaypoints() {
@@ -224,6 +273,10 @@ public final class VBVWorldMapScreen extends Screen {
     }
 
     private void refreshButtons() {
+        String shownDimension = VBVWorldMap.dimensionOf(viewWorld);
+        if (dimensionButton != null) {
+            dimensionButton.setMessage(Component.literal("Dimension: " + dimensionLabel(shownDimension)));
+        }
         if (renderWaypointsButton != null) {
             renderWaypointsButton.setIcon(VBVWorldMapOptions.waypoints ? 229 : 213, 48);
             renderWaypointsButton.setMessage(Component.literal(
@@ -231,10 +284,6 @@ public final class VBVWorldMapScreen extends Screen {
         }
         if (playersButton != null) {
             playersButton.setMessage(Component.literal(showPlayers ? "Hide Players" : "Show Players"));
-        }
-        if (dimensionButton != null) {
-            dimensionButton.setMessage(Component.literal(
-                "Dimension: " + dimensionLabel(dimensionOf(viewWorld))));
         }
     }
 
@@ -251,7 +300,7 @@ public final class VBVWorldMapScreen extends Screen {
         addMapButton(0, 0, 30, 30, 113, 0, 20, 20, "Settings",
             button -> VBVNav.open(new VBVWorldMapSettingsScreen(this)));
         dimensionButton = addMapButton(0, height - 60, 20, 20, 197, 80, 16, 16,
-            "Dimension: " + dimensionLabel(dimensionOf(viewWorld)), button -> cycleDimension());
+            "Dimension: " + dimensionLabel(VBVWorldMap.dimensionOf(viewWorld)), button -> cycleDimension());
         // The original's other left-edge buttons. They stay visible in their greyed-out state,
         // with a tooltip, so the column matches the screen the layout was copied from.
         MapButton caveButton = addMapButton(0, height - 40, 20, 20, 229, 64, 16, 16,
@@ -459,7 +508,7 @@ public final class VBVWorldMapScreen extends Screen {
         if (!minecraft.level.hasChunkAt(new BlockPos(blockX, minecraft.level.getMinY(), blockZ))) {
             return Integer.MIN_VALUE;
         }
-        return minecraft.level.getHeight(Heightmap.Types.WORLD_SURFACE, blockX, blockZ) - 1;
+        return VBVWorldMap.surfaceSampleY(minecraft.level, blockX, blockZ);
     }
 
     /** Repaints the cached texture when anything that affects it changed. */
@@ -489,6 +538,7 @@ public final class VBVWorldMapScreen extends Screen {
     }
 
     private void paint(String world, Set<Long> explored) {
+        hasTerrain = VBVWorldMap.hasTerrainData(world);
         VBVMapPainter.paint(frame, viewW, viewH, centerX, centerZ, scale, MAP_BACKGROUND, explored,
             key -> VBVWorldMap.terrain(world, key), columnSample);
         NativeImage pixels = view.getPixels();
@@ -625,7 +675,7 @@ public final class VBVWorldMapScreen extends Screen {
     private void drawChrome(GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
         int blockX = blockXAt(mouseX);
         int blockZ = blockZAt(mouseY);
-        int blockY = surfaceY(blockX, blockZ);
+        int blockY = viewWorld.equals(currentWorld()) ? surfaceY(blockX, blockZ) : Integer.MIN_VALUE;
         if (VBVWorldMapOptions.coordinates) {
             String coords = blockY == Integer.MIN_VALUE
                 ? "X: " + blockX + " Z: " + blockZ
@@ -642,6 +692,15 @@ public final class VBVWorldMapScreen extends Screen {
             String error = VBVUi.fit(font, viewError, width - 20);
             drawTextWithBackground(graphics, error, width / 2, 24);
         }
+    }
+
+    /** Explains a blank map instead of leaving the player looking at a black screen. */
+    private void drawEmptyNote(GuiGraphicsExtractor graphics, boolean noChunks) {
+        String dimension = dimensionLabel(VBVWorldMap.dimensionOf(viewWorld));
+        String note = noChunks
+            ? "No map data for " + dimension + " yet. Visit it to record the terrain."
+            : "Terrain for " + dimension + " is not recorded yet. Walk through it again to record it.";
+        drawTextWithBackground(graphics, VBVUi.fit(font, note, width - 20), width / 2, height / 2);
     }
 
     private void drawTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
@@ -723,6 +782,9 @@ public final class VBVWorldMapScreen extends Screen {
             drawPlayer(graphics, player);
         }
         drawChrome(graphics, mouseX, mouseY);
+        if (explored.isEmpty() || !hasTerrain) {
+            drawEmptyNote(graphics, explored.isEmpty());
+        }
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         if (!menuOpen) {
             drawTooltip(graphics, mouseX, mouseY);
