@@ -59,7 +59,9 @@ public final class VBVModdedSettingsScreen extends Screen {
         int half = (rowW - 4) / 2;
         int right = left + half + 4;
         addRenderableWidget(Button.builder(Component.literal("Mod Settings..."),
-            button -> VBVNav.open(new VBVModsScreen(this))).bounds(left, y, rowW, btnH).build());
+            button -> VBVNav.open(new VBVModsScreen(this))).bounds(left, y, half, btnH).build());
+        addRenderableWidget(Button.builder(Component.literal("Shader Packs..."),
+            button -> VBVNav.open(new VBVShaderPackScreen(this))).bounds(right, y, half, btnH).build());
         y += btnH + gap;
         addRenderableWidget(Button.builder(Component.literal("Menu Colour..."),
             button -> VBVNav.open(new VBVLauncherScreen(this, VBVLauncherScreen.Tab.APPEARANCE))).bounds(left, y, half, btnH).build());

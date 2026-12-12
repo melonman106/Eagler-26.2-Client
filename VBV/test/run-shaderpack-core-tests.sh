@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compiles and runs the plain-JVM checks for the shader pack code: the reader (zip, #if expressions, includes, options,
 # shaders.properties, id lists, program lookup), the GLSL translator (preprocessor, type reader, renaming) and the pass plan
-# (buffers, formats, pass order), and the JSON the runtime is made from (PackBundle). Everything under shaderpack/ must stay free of game imports and of Gson.
+# (buffers, formats, pass order), the JSON the runtime is made from (PackBundle), the per-frame block the game hands the page (FrameBlob, also read back with hook.js when node is there) and the terrain feed (VBVShaderPackFeed, with stand-ins for the game's types). Everything under shaderpack/ must stay free of game imports and of Gson.
 # A real pack can be checked too: SHADERPACK_ZIP=/path/to/pack.zip bash VBV/test/run-shaderpack-core-tests.sh
 # (it only has to read, translate and plan without problems; nothing from it is stored). Without it those checks are skipped.
 # The demo pack in VBV/examples/shaderpacks is always translated.
@@ -26,3 +26,20 @@ java -Xmx768m "${props[@]}" -cp "$out" com.melonman106.vbvclient.shaderpack.Shad
 java -Xmx768m "${props[@]}" -cp "$out" com.melonman106.vbvclient.shaderpack.GlslTranslatorTests
 java -Xmx768m "${props[@]}" -cp "$out" com.melonman106.vbvclient.shaderpack.PassPlanTests
 java -Xmx768m "${props[@]}" -cp "$out" com.melonman106.vbvclient.shaderpack.PackBundleTests
+# the per-frame block of numbers: the Java encoder against hook.js (needs node; the CI job has it)
+emit="$out/blob"
+java -cp "$out" com.melonman106.vbvclient.shaderpack.FrameBlobTests --emit "$emit"
+if command -v node >/dev/null 2>&1; then
+  node "$here/shaderpack_runner/blob_test.js" "$emit"
+else
+  echo "node is not installed: the Java/JavaScript block check was skipped"
+fi
+# the terrain feed (what the game reports for each chunk draw, and the table the page gets): the real source file, with stand-ins
+# for the game's and the browser's types (test/feed_stubs), on a plain JVM
+feed_out="$out/feed"
+mkdir -p "$feed_out"
+vbv="$here/../src/main/java/com/melonman106/vbvclient"
+feed_files=("$vbv/VBVShaderPackFeed.java" "$vbv/VBVGlBridge.java" "$src/FrameBlob.java" "$here/com/melonman106/vbvclient/VBVShaderPackFeedTests.java")
+while IFS= read -r stub; do feed_files+=("$stub"); done < <(find "$here/feed_stubs" -name '*.java' | sort)
+javac -Xlint:all,-classfile,-processing -d "$feed_out" "${feed_files[@]}"
+java -cp "$feed_out" com.melonman106.vbvclient.VBVShaderPackFeedTests
