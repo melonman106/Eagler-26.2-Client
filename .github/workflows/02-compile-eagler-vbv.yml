@@ -68,6 +68,10 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x eaglercraft-u2/gradlew
 
+      - name: Check the Mouse Tweaks container screen patch
+        shell: bash
+        run: python3 VBV/test/check_mouse_tweak_patch.py
+
       - name: Restore verified resource overlay from the U2 Setup kit
         shell: bash
         run: |

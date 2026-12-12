@@ -74,7 +74,22 @@ helpers = (
     "      this.doubleclick = false;\n"
     "   }\n\n"
 )
-text = text.replace(click_anchor, helpers + click_anchor, 1)
+# Insert the helpers above the method and above its annotations. Inserting between an `@Override`
+# and its method makes the compiler apply the annotation to the first helper, which does not
+# override anything, so the build fails with a bare "does not override" error.
+click_index = text.index(click_anchor)
+prefix_lines = text[:click_index].splitlines(keepends=True)
+kept = len(prefix_lines)
+while kept > 0:
+    line = prefix_lines[kept - 1].strip()
+    if line == "" or line.startswith("@"):
+        kept -= 1
+        continue
+    break
+insert_at = sum(len(line) for line in prefix_lines[:kept])
+text = text[:insert_at] + helpers + text[insert_at:]
+if re.search(r"@Override[^\n]*\n\s*// VBV_MOUSE_TWEAKS", text):
+    raise SystemExit("::error::Mouse Tweaks helpers were inserted between @Override and its method")
 
 super_click = (
     "      if (super.mouseClicked(event, doubleClick)) {\n"
