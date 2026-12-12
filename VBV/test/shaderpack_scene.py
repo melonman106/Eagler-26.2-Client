@@ -17,9 +17,9 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# math.js, expr.js, runtime.js and game.js are the game's own files (the patch's resources); scene.js and runner.js are the harness around them
+# math.js, expr.js, runtime.js, game.js and hook.js are the game's own files (the patch's resources); scene.js and runner.js are the harness around them
 RUNTIME_DIR = HERE.parent / "patch" / "resources" / "assets" / "vbvclient" / "shaderpack"
-RUNNER_FILES = [RUNTIME_DIR / "math.js", RUNTIME_DIR / "expr.js", RUNTIME_DIR / "runtime.js", RUNTIME_DIR / "game.js",
+RUNNER_FILES = [RUNTIME_DIR / "math.js", RUNTIME_DIR / "expr.js", RUNTIME_DIR / "runtime.js", RUNTIME_DIR / "game.js", RUNTIME_DIR / "hook.js",
                 HERE / "shaderpack_runner" / "scene.js", HERE / "shaderpack_runner" / "runner.js"]
 CHROMIUM_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
                  "--enable-webgl", "--disable-gpu-watchdog"]

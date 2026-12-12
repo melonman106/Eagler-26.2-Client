@@ -17,6 +17,7 @@ on:
       - "VBV/test/**"
       - "VBV/examples/**"
       - "VBV/patch/check_jsbody_syntax.py"
+      - "VBV/patch/resources/assets/vbvclient/shaderpack/**"
       - ".github/workflows/07-test-importable-mods.yml"
   push:
     branches: [main]
@@ -25,6 +26,7 @@ on:
       - "VBV/test/**"
       - "VBV/examples/**"
       - "VBV/patch/check_jsbody_syntax.py"
+      - "VBV/patch/resources/assets/vbvclient/shaderpack/**"
   workflow_dispatch:
 
 permissions:

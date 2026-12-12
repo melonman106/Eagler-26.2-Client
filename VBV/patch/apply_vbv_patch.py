@@ -57,6 +57,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_registry_load_fallback.py",
     "patch_punchy_hooks.py",
     "patch_rpo_hooks.py",
+    "patch_shaderpack_hooks.py",
     "patch_cloud_rendering.py",
 )
 missing_scripts = [name for name in REQUIRED_PATCH_SCRIPTS if not (PATCH_DIR / name).is_file()]
@@ -103,6 +104,7 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(inventory_sorter)",
     "subprocess.run([sys.executable, str(mouse_tweaks)",
     "subprocess.run([sys.executable, str(mods_hooks)",
+    "subprocess.run([sys.executable, str(shaderpack_hooks)",
     "subprocess.run([sys.executable, str(js_long_checker)",
 )
 execution_start = runner_source.find("\n_materialize_eagler_overlay()\n")
@@ -655,6 +657,14 @@ if punchy_hooks.is_file():
 rpo_hooks = PATCH_DIR / "patch_rpo_hooks.py"
 if rpo_hooks.is_file():
     subprocess.run([sys.executable, str(rpo_hooks), *sys.argv[1:]], check=True)
+
+# Shader packs (OptiFine format): the terrain draw list is captured as the game builds it, the opaque terrain line is offered to the
+# shader pack first (the game's own draw and its translucent draw are skipped only when the pack drew), the final level projection is
+# handed over, and the WebGL 2 backend installs a bridge so the pack can reach the GL context. Inert until a pack is chosen.
+# Runs after patch_perf_hooks.py, which brackets the opaque draw line this wraps.
+shaderpack_hooks = PATCH_DIR / "patch_shaderpack_hooks.py"
+if shaderpack_hooks.is_file():
+    subprocess.run([sys.executable, str(shaderpack_hooks), *sys.argv[1:]], check=True)
 
 # Scan both VBV sources and the fully patched generated workspace. This runs
 # after every source-injection stage and before Gradle/TeaVM compilation.

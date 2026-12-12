@@ -31,7 +31,7 @@ with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
 PY
 fi
 
-files=("$src"/*.java "$src"/glsl/*.java "$here"/com/melonman106/vbvclient/shaderpack/ShaderPackDump.java)
+files=("$src"/*.java "$src"/glsl/*.java "$src"/plan/*.java "$here"/com/melonman106/vbvclient/shaderpack/ShaderPackDump.java)
 javac -Xlint:all,-classfile,-processing -d "$out/classes" "${files[@]}"
 java -Xmx2g -cp "$out/classes" com.melonman106.vbvclient.shaderpack.ShaderPackDump "$zip" "$out/programs.ndjson" \
   --variants "${VARIANTS:-default,profiles}" ${DUMP_ARGS:-}

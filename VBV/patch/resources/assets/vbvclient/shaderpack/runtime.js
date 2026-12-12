@@ -10,7 +10,9 @@
 // It owns the GL state it changes (framebuffer, program, viewport, blend, depth, culling, texture units, vertex array). A
 // caller that shares the context with other GL code has to forget what it believed about that state after calling in here.
 //
-// Load order: math.js, expr.js, runtime.js. Exports to globalThis.VbvPack.createRuntime(gl, bundle, options).
+// Load order: math.js, expr.js, runtime.js (then game.js, hook.js). Exports to globalThis.VbvPack: createRuntime(gl, bundle, options)
+// (async, for the test runner), and its two halves, which the game uses so that no GL happens between frames: the async
+// decodeTextures(bundle) (no GL at all) and the synchronous createRuntimeSync(gl, bundle, options, decoded) (all the GL).
 (function () {
 'use strict';
 const { M, V, ExprLang } = globalThis.VbvPack;
@@ -84,7 +86,7 @@ function mulberry32(seed) {
  * fallbacks), only (list of pass id fragments: the others are never compiled or run), shadowRes (upper limit for the shadow map),
  * strips (draw full-screen passes in this many scissored strips; for slow software GL), onPass(pass, rec) (called after a pass).
  */
-async function createRuntime(gl, bundle, optsIn) {
+function createRuntimeSync(gl, bundle, optsIn, decoded) {
   const opts = Object.assign({ width: 480, height: 270, noFloat: false, only: null, shadowRes: 2048, strips: 1, onPass: null }, optsIn || {});
   let W = opts.width, H = opts.height;
   const report = { problems: [], notes: [], buffers: [], passes: [], glErrors: [], time: {} };
@@ -161,8 +163,8 @@ async function createRuntime(gl, bundle, optsIn) {
   const packTextures = {};
   for (const path of Object.keys(bundle.textures || {})) {
     try {
-      const bytes = b64ToBytes(bundle.textures[path]);
-      const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      const bmp = decoded && decoded[path];
+      if (!bmp) throw new Error('not decoded');
       const t = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -176,6 +178,9 @@ async function createRuntime(gl, bundle, optsIn) {
       problem('cannot decode pack texture ' + path + ': ' + e);
     }
   }
+  // the context is shared with the game: put the upload settings back to what a context starts with
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
+  gl.bindTexture(gl.TEXTURE_2D, null);
 
   // ---------------------------------------------------------------- constants of the pack, and the state of the frame
   const consts = bundle.constants || {};
@@ -1006,5 +1011,30 @@ async function createRuntime(gl, bundle, optsIn) {
   };
 }
 
-(globalThis.VbvPack = globalThis.VbvPack || {}).createRuntime = createRuntime;
+/**
+ * The pack's textures as bitmaps, {path: ImageBitmap}. This is the only asynchronous part of making a runtime and it touches no
+ * graphics context, so a caller that shares its context with the game can do it whenever it likes and then call createRuntimeSync
+ * at a moment of its own choosing (the context's state is changed from there on and not before).
+ */
+async function decodeTextures(bundle) {
+  const out = {};
+  for (const path of Object.keys(bundle.textures || {})) {
+    try {
+      const bytes = b64ToBytes(bundle.textures[path]);
+      out[path] = await createImageBitmap(new Blob([bytes], { type: 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    } catch (e) {
+      out[path] = null;
+    }
+  }
+  return out;
+}
+
+async function createRuntime(gl, bundle, optsIn) {
+  return createRuntimeSync(gl, bundle, optsIn, await decodeTextures(bundle));
+}
+
+const ns = (globalThis.VbvPack = globalThis.VbvPack || {});
+ns.createRuntime = createRuntime;
+ns.createRuntimeSync = createRuntimeSync;
+ns.decodeTextures = decodeTextures;
 })();

@@ -253,6 +253,7 @@ async function vbvRun(bundle, optsIn) {
     g.compileMs = Math.round(performance.now() - tc);
     g.parallelCompile = !!report.caps.parallelCompile;
     if (!res.ran) report.problems.push('the game feed never ran: ' + res.reason);
+    const firstPx = res.ran ? readBack(target.color, W, H, rt.formatInfo('RGBA8')) : null; // the first picture of this runtime, for the hook check
     const frameTimes = [];
     for (let f = 0; f < opts.frames; f++) {
       clearTarget();
@@ -372,6 +373,86 @@ precision highp float; out vec4 o; void main() { o = vec4(1.0, 0.0, 1.0, 1.0); }
       if (!planeHidden || !planeShown) report.problems.push('game: the depth check is not meaningful (plane shown on ' + planeShown + ' pixels, hidden on ' + planeHidden + '); choose another --probe-distance');
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // ---- check 3: the same frame through hook.js, the page's side of the game hook (the block of numbers Java sends, the
+    // framebuffer made from the main target's textures, the runtime made from decoded textures at a moment of the caller's choosing):
+    // a runtime of its own, on its first frame, must give the picture the first frame of the direct path gave
+    if (firstPx && VbvPack.hook) {
+      const hk = VbvPack.hook;
+      const H_ = hk.H;
+      const hv = { checked: false };
+      g.checks.hook = hv;
+      hk.dispose();
+      hk.start(gl, JSON.stringify(bundle), { runtime: { width: W, height: H }, game: { compileBudgetMs: 8 } });
+      for (let k = 0; hk.status() === 'decoding' && k < 2000; k++) await new Promise((r) => setTimeout(r, 5));
+      if (hk.status() !== 'decoded') {
+        report.problems.push('hook: the textures were not decoded (' + hk.status() + ' ' + hk.message() + ')');
+      } else {
+        const err = hk.build();
+        if (err) report.problems.push('hook: build failed: ' + err);
+        else {
+          const head = new Float64Array(hk.FRAME_HEADER);
+          const set = (name, v) => { head[H_[name]] = v; };
+          const fr = frame(0);
+          [['camX', cam[0]], ['camY', cam[1]], ['camZ', cam[2]], ['fov', fr.fov], ['near', fr.near], ['far', fr.far], ['dayTime', fr.worldTime], ['rain', fr.rain || 0],
+            ['thunder', 0], ['wetness', 0], ['width', W], ['height', H], ['frame', 0], ['dt', fr.dt], ['count', table.count], ['atlasW', ATLAS], ['atlasH', ATLAS],
+            ['tile', TILE], ['atlasMip', 1]].forEach(([n, v]) => set(n, v));
+          // the sky and fog colours and the eye light are what the runtime worked out for the direct frames
+          [['skyR', S.skyColor[0]], ['skyG', S.skyColor[1]], ['skyB', S.skyColor[2]], ['fogR', S.fogColor[0]], ['fogG', S.fogColor[1]], ['fogB', S.fogColor[2]],
+            ['eyeBlock', S.eyeBrightness ? S.eyeBrightness[0] : 0], ['eyeSky', S.eyeBrightness ? S.eyeBrightness[1] : 0]].forEach(([n, v]) => set(n, v));
+          for (let i = 0; i < 16; i++) { head[H_.view + i] = fr.view[i]; head[H_.gameProj + i] = fr.gameProj[i]; }
+          const bytes = new Uint8Array(512 + table.count * 48 + 3);
+          const off = 3; // not aligned on purpose: the page's bytes need not be
+          const dv = new DataView(bytes.buffer);
+          for (let i = 0; i < hk.FRAME_HEADER; i++) dv.setFloat64(off + i * 8, head[i], true);
+          for (let i = 0; i < table.count * 8; i++) dv.setInt32(off + 512 + i * 4, table.ints[i], true);
+          for (let i = 0; i < table.count * 4; i++) dv.setFloat32(off + 512 + table.count * 32 + i * 4, table.floats[i], true);
+          const block = bytes.subarray(off, off + 512 + table.count * 48);
+          hk.beginFrame();
+          for (const v of table.vbos) hk.addVbo(v);
+          for (const v of table.ibos) hk.addIbo(v);
+          let out = '';
+          for (let k = 0; k < 5000; k++) {
+            clearTarget();
+            out = hk.run(block, atlas.tex, lightmap.tex, target.color, target.depth, opts.debugView || '');
+            if (!out.startsWith('skip: compiling')) break;
+            await new Promise((r) => setTimeout(r, 2));
+          }
+          hv.result = out;
+          if (out !== 'ok') report.problems.push('hook: the frame did not run: ' + out);
+          else {
+            const hookPx = readBack(target.color, W, H, rt.formatInfo('RGBA8'));
+            let differ = 0;
+            for (let i = 0; i < hookPx.length; i++) if (hookPx[i] !== firstPx[i]) differ++;
+            hv.checked = true;
+            hv.bytesDifferent = differ;
+            hv.status = hk.status();
+            hv.summary = hk.summary();
+            hv.problems = hk.problems();
+            if (differ) report.problems.push('hook: ' + differ + ' bytes of the main target differ from the direct feed\'s first picture');
+            // a second frame, and a frame in which the main target is another pair of textures (a resized window), must both run
+            clearTarget();
+            const again = hk.run(block, atlas.tex, lightmap.tex, target.color, target.depth, '');
+            const target2 = makeTarget(W, H);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, target2.fbo);
+            gl.clearBufferfv(gl.DEPTH, 0, [0]);
+            const moved = hk.run(block, atlas.tex, lightmap.tex, target2.color, target2.depth, '');
+            hv.again = again;
+            hv.otherTarget = moved;
+            if (again !== 'ok' || moved !== 'ok') report.problems.push('hook: later frames did not run (' + again + ' / ' + moved + ')');
+            const movedPx = readBack(target2.color, W, H, rt.formatInfo('RGBA8'));
+            let covered2 = 0;
+            for (let i = 0; i < movedPx.length; i += 4) if (movedPx[i] || movedPx[i + 1] || movedPx[i + 2]) covered2++;
+            if (covered2 < W * H * 0.2) report.problems.push('hook: the second main target got ' + covered2 + ' lit pixels');
+            // a run that finds the pack broken says so and stays off
+            const bad = hk.run(new Uint8Array(8), atlas.tex, lightmap.tex, target.color, target.depth, '');
+            hv.garbage = bad;
+            if (!bad.startsWith('error')) report.problems.push('hook: a block that is too short was not refused (' + bad + ')');
+            if (hk.status() !== 'failed') report.problems.push('hook: the pack is not switched off after an error (' + hk.status() + ')');
+          }
+        }
+      }
+      hk.dispose();
+    }
     rt.drain('game checks');
   }
 
