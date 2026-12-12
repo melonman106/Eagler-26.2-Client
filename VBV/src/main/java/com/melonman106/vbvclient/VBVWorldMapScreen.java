@@ -1,50 +1,69 @@
 package com.melonman106.vbvclient;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
- * The explored-world map. Terrain is painted into one cached texture and only repainted when the
- * view moves, the zoom changes or new terrain is recorded, so an idle map costs a single blit per
- * frame instead of thousands of fills. Scroll to zoom toward the cursor, drag to move.
+ * The explored-world map, laid out as a 1:1 copy of Xaero's World Map screen: a full-screen map,
+ * the settings gear in the top-left corner, one column of icon buttons on each side, the cursor
+ * coordinates above the map, the zoom level below it and the Xaero compass in the top-right corner.
+ *
+ * <p>The icon positions, sizes, colours, hover lift, tooltip box and right-click menu follow the
+ * original screen's own drawing code, and the icons come from the map's own GUI sheet. Terrain is
+ * painted into one cached texture and only repainted when the view moves, the zoom changes or new
+ * terrain is recorded, so an idle map costs a single blit per frame.</p>
  */
 public final class VBVWorldMapScreen extends Screen {
     private static final Identifier VIEW_ID = Identifier.fromNamespaceAndPath("vbvclient", "worldmap/view");
-    /** GUI pixels per block. 0.125 shows a whole chunk in 2 pixels; 12 shows a block as 12. */
-    private static final double MIN_SCALE = 0.125D;
+    /** The original's GUI sheet: buttons are 16x16 or 20x20 slices of this 256x256 image. */
+    private static final Identifier XAERO_GUI =
+        Identifier.parse("vbvclient:textures/gui/xaero_worldmap_gui.png");
+    private static final int ICON_IDLE = 0xFFFCFCFC;
+    private static final int ICON_HOVER = 0xFFE6E6E6;
+    private static final int ICON_DISABLED = 0xFF404040;
+    private static final int TOOLTIP_BG = 0xC8000000;
+    private static final int MENU_BG = 0xC8000000;
+    private static final int MENU_HOVER = 0xFFFFD700;
+    private static final int MENU_LINE = 0xFF323232;
+    private static final int MENU_TRIM = 0xFFA0A0A0;
+    private static final int MAP_BACKGROUND = 0xFF070709;
+    private static final int MENU_ROW = 11;
+    /** Xaero's zoom limits and wheel step. */
+    private static final double MIN_SCALE = 0.0625D;
     private static final double MAX_SCALE = VBVMapPainter.MAX_SCALE;
-    private static final double WHEEL_STEP = 1.15D;
-    private static final int UNEXPLORED = VBVMapPainter.abgr(0xFF181818);
-    private static final int TOP_BAR = 26;
-    private static final int BOTTOM_BAR = 26;
-    private static final int MAP_MARGIN = 6;
+    private static final double WHEEL_STEP = 1.2D;
+    private static final String[] DIMENSIONS = {
+        "minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"
+    };
+    private static final String[] MENU_OPTIONS = {
+        "Create Waypoint Here", "Waypoints", "Centre on Player", "Export Map Backup",
+        "Import Map Backup", "Settings"
+    };
 
-    private final Screen parent;
+    private String viewWorld = "";
     private double centerX;
     private double centerZ;
-    private double scale = 1.5D;
+    private double scale = 1.0D;
     private boolean follow = true;
-    private boolean showGrid = true;
+    private boolean showPlayers = true;
 
-    private int mapLeft;
-    private int mapTop;
-    private int mapRight;
-    private int mapBottom;
     private int viewW;
     private int viewH;
-
     private DynamicTexture view;
     private String viewError = "";
     private boolean repaint = true;
@@ -53,12 +72,20 @@ public final class VBVWorldMapScreen extends Screen {
     private double paintedScale = Double.NaN;
     private int paintedVersion = -1;
     private String paintedWorld = "";
+
     private boolean dragging;
-    private boolean draggingZoom;
-    private int zoomTrackX;
-    private int zoomTrackW;
-    private VBVUi.ThemedButton followButton;
-    private VBVUi.ThemedButton gridButton;
+    private final List<MapButton> mapButtons = new ArrayList<>();
+    private MapButton renderWaypointsButton;
+    private MapButton playersButton;
+    private MapButton dimensionButton;
+
+    private boolean menuOpen;
+    private int menuX;
+    private int menuY;
+    private int menuBlockX;
+    private int menuBlockZ;
+    private int menuBlockY = Integer.MIN_VALUE;
+
     private final int[] columnSample = VBVMapPainter.newColumnScratch();
     private int[] frame = new int[0];
 
@@ -68,21 +95,66 @@ public final class VBVWorldMapScreen extends Screen {
 
     public VBVWorldMapScreen(Screen parent, double focusX, double focusZ) {
         super(Component.literal("World Map"));
-        this.parent = parent;
+        Minecraft minecraft = Minecraft.getInstance();
+        Player player = minecraft.player;
         if (Double.isNaN(focusX) || Double.isNaN(focusZ)) {
-            Player player = Minecraft.getInstance().player;
             this.centerX = player == null ? 0 : player.getX();
             this.centerZ = player == null ? 0 : player.getZ();
         } else {
             this.centerX = focusX;
             this.centerZ = focusZ;
         }
+        this.viewWorld = VBVWorldMap.worldKey(minecraft);
+        // A saved map for a dimension the player is not standing in still loads, as it does in the original.
+        VBVWorldMap.loadForView(this.viewWorld);
         // Opening the map is what turns terrain sampling on; until then it costs nothing while walking.
         if (!VBVWorldMap.isTerrainCaptureEnabled()) {
             VBVWorldMap.setTerrainCaptureEnabled(true);
             VBVWorldMap.captureCurrentChunk();
             VBVConfigStore.saveAll();
         }
+    }
+
+    /** A borderless 16x16 or 20x20 icon button, exactly like the original map's buttons. */
+    private static final class MapButton extends Button {
+        private int iconU;
+        private int iconV;
+        private final int iconW;
+        private final int iconH;
+
+        MapButton(int x, int y, int w, int h, int iconU, int iconV, int iconW, int iconH,
+                  String label, Button.OnPress press) {
+            super(x, y, w, h, Component.literal(label), press, DEFAULT_NARRATION);
+            this.iconU = iconU;
+            this.iconV = iconV;
+            this.iconW = iconW;
+            this.iconH = iconH;
+        }
+
+        void setIcon(int u, int v) {
+            this.iconU = u;
+            this.iconV = v;
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+            int iconX = getX() + getWidth() / 2 - iconW / 2;
+            int iconY = getY() + getHeight() / 2 - iconH / 2;
+            int tint = active ? (isHoveredOrFocused() ? ICON_HOVER : ICON_IDLE) : ICON_DISABLED;
+            if (active && isHoveredOrFocused()) {
+                iconY--;
+            }
+            graphics.blit(RenderPipelines.GUI_TEXTURED, XAERO_GUI, iconX, iconY,
+                (float) iconU, (float) iconV, iconW, iconH, 256, 256, tint);
+        }
+    }
+
+    private MapButton addMapButton(int x, int y, int w, int h, int u, int v, int iconW, int iconH,
+                                   String label, Button.OnPress press) {
+        MapButton button = new MapButton(x, y, w, h, u, v, iconW, iconH, label, press);
+        mapButtons.add(button);
+        addRenderableWidget(button);
+        return button;
     }
 
     private void recenterOnPlayer() {
@@ -92,85 +164,135 @@ public final class VBVWorldMapScreen extends Screen {
             centerZ = player.getZ();
         }
         follow = true;
-        refreshToggleButtons();
     }
 
     private void zoomBy(double factor) {
         scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale * factor));
     }
 
-    private boolean inMap(double x, double y) {
-        return x >= mapLeft && x < mapRight && y >= mapTop && y < mapBottom;
+    private String currentWorld() {
+        return VBVWorldMap.worldKey(Minecraft.getInstance());
     }
 
-    private double zoomT() {
-        return Math.max(0.0D, Math.min(1.0D,
-            Math.log(scale / MIN_SCALE) / Math.log(MAX_SCALE / MIN_SCALE)));
+    private static String dimensionOf(String world) {
+        int cut = world.lastIndexOf('|');
+        return cut < 0 ? world : world.substring(cut + 1);
     }
 
-    private void setZoomFromMouse(double mouseX) {
-        double t = (mouseX - zoomTrackX) / Math.max(1.0D, zoomTrackW - 1.0D);
-        t = Math.max(0.0D, Math.min(1.0D, t));
-        scale = MIN_SCALE * Math.pow(MAX_SCALE / MIN_SCALE, t);
+    private static String dimensionLabel(String dimension) {
+        String label = dimension.replace("minecraft:", "");
+        if (label.isEmpty()) {
+            return dimension;
+        }
+        return Character.toUpperCase(label.charAt(0)) + label.substring(1);
     }
 
-    private boolean inZoomTrack(double x, double y) {
-        return x >= zoomTrackX - 6 && x <= zoomTrackX + zoomTrackW + 6 && y >= height - BOTTOM_BAR && y < height;
+    private static String worldWithDimension(String world, String dimension) {
+        int cut = world.lastIndexOf('|');
+        return (cut < 0 ? world : world.substring(0, cut)) + "|" + dimension;
     }
 
-    private void refreshToggleButtons() {
-        if (followButton != null) followButton.setLabel(follow ? "FOLLOW ON" : "FOLLOW OFF");
-        if (gridButton != null) gridButton.setLabel(showGrid ? "GRID ON" : "GRID OFF");
+    private void cycleDimension() {
+        String current = currentWorld();
+        String base = worldWithDimension(current, "");
+        int index = -1;
+        for (int i = 0; i < DIMENSIONS.length; i++) {
+            if (viewWorld.equals(base + DIMENSIONS[i])) {
+                index = i;
+                break;
+            }
+        }
+        viewWorld = base + DIMENSIONS[(index + 1) % DIMENSIONS.length];
+        VBVWorldMap.loadForView(viewWorld);
+        follow = viewWorld.equals(current);
+        if (follow) {
+            recenterOnPlayer();
+        }
+        repaint = true;
+        refreshButtons();
     }
 
-    private VBVUi.ThemedButton addSmall(int x, int y, int w, String label, Button.OnPress press, String tooltip) {
-        VBVUi.ThemedButton button = new VBVUi.ThemedButton(x, y, w, 16, label, VBVUi.Style.SMALL, press);
-        if (tooltip != null) button.setTooltip(Tooltip.create(Component.literal(tooltip)));
-        addRenderableWidget(button);
-        return button;
+    private void toggleWaypoints() {
+        VBVWorldMapOptions.toggleWaypoints();
+        VBVConfigStore.saveAll();
+        refreshButtons();
+    }
+
+    private void togglePlayers() {
+        showPlayers = !showPlayers;
+        refreshButtons();
+    }
+
+    private void refreshButtons() {
+        if (renderWaypointsButton != null) {
+            renderWaypointsButton.setIcon(VBVWorldMapOptions.waypoints ? 229 : 213, 48);
+            renderWaypointsButton.setMessage(Component.literal(
+                VBVWorldMapOptions.waypoints ? "Hide Waypoints" : "Show Waypoints"));
+        }
+        if (playersButton != null) {
+            playersButton.setMessage(Component.literal(showPlayers ? "Hide Players" : "Show Players"));
+        }
+        if (dimensionButton != null) {
+            dimensionButton.setMessage(Component.literal(
+                "Dimension: " + dimensionLabel(dimensionOf(viewWorld))));
+        }
     }
 
     @Override
     protected void init() {
         super.init();
-        mapTop = TOP_BAR + 4;
-        mapBottom = Math.max(mapTop + 24, height - BOTTOM_BAR - 4);
-        mapLeft = MAP_MARGIN;
-        mapRight = Math.max(mapLeft + 48, width - MAP_MARGIN);
-        int newW = mapRight - mapLeft;
-        int newH = mapBottom - mapTop;
+        mapButtons.clear();
+        int newW = Math.max(1, width);
+        int newH = Math.max(1, height);
         if (view == null || newW != viewW || newH != viewH) {
             createView(newW, newH);
         }
 
-        zoomTrackW = Math.max(48, Math.min(110, width / 5));
-        zoomTrackX = width - 56 - zoomTrackW;
+        addMapButton(0, 0, 30, 30, 113, 0, 20, 20, "Settings",
+            button -> VBVNav.open(new VBVWorldMapSettingsScreen(this)));
+        dimensionButton = addMapButton(0, height - 60, 20, 20, 197, 80, 16, 16,
+            "Dimension: " + dimensionLabel(dimensionOf(viewWorld)), button -> cycleDimension());
+        // The original's other left-edge buttons. They stay visible in their greyed-out state,
+        // with a tooltip, so the column matches the screen the layout was copied from.
+        MapButton caveButton = addMapButton(0, height - 40, 20, 20, 229, 64, 16, 16,
+            "Cave Mode (not available)", button -> { });
+        caveButton.active = false;
+        MapButton hopButton = addMapButton(0, height - 100, 20, 20, 213, 80, 16, 16,
+            "Hop to Waypoint (not available)", button -> { });
+        hopButton.active = false;
+        MapButton cameraButton = addMapButton(0, height - 120, 20, 20, 229, 80, 16, 16,
+            "Attached Camera (not available)", button -> { });
+        cameraButton.active = false;
 
-        int topY = 4;
-        addSmall(68, topY, 46, "MARK", button -> VBVWaypointScreen.openCreate(this), "Create a waypoint here");
-        addSmall(118, topY, 40, "WPS", button -> VBVNav.open(new VBVWaypointsScreen(this)), "Waypoints");
-        if (width >= 390) {
-            addSmall(162, topY, 40, "EXP", button ->
-                VBVWorldMap.exportBackup(VBVWorldMap.worldKey(Minecraft.getInstance())), "Export a map backup");
-            addSmall(206, topY, 40, "IMP", button -> VBVWorldMap.importBackup(), "Import a map backup");
+        addMapButton(width - 20, height - 20, 20, 20, 213, 0, 16, 16, "Waypoints",
+            button -> VBVNav.open(new VBVWaypointsScreen(this)));
+        renderWaypointsButton = addMapButton(width - 20, height - 40, 20, 20,
+            VBVWorldMapOptions.waypoints ? 229 : 213, 48, 16, 16,
+            VBVWorldMapOptions.waypoints ? "Hide Waypoints" : "Show Waypoints",
+            button -> toggleWaypoints());
+        playersButton = addMapButton(width - 20, height - 60, 20, 20, 197, 32, 16, 16,
+            showPlayers ? "Hide Players" : "Show Players", button -> togglePlayers());
+        MapButton radarButton = addMapButton(width - 20, height - 80, 20, 20, 229, 32, 16, 16,
+            "Radar (not available)", button -> { });
+        radarButton.active = false;
+        MapButton claimsButton = addMapButton(width - 20, height - 100, 20, 20, 213, 64, 16, 16,
+            "Claims (not available)", button -> { });
+        claimsButton.active = false;
+        addMapButton(width - 20, height - 120, 20, 20, 133, 0, 16, 16, "Export Map Backup",
+            button -> VBVWorldMap.exportBackup(viewWorld));
+        addMapButton(width - 20, height - 140, 20, 20, 197, 0, 16, 16, "Keybinds",
+            button -> VBVNav.open(new VBVKeybindConfigScreen(this)));
+        addMapButton(width - 20, height - 160, 20, 20, 181, 0, 16, 16, "Zoom Out",
+            button -> zoomBy(1.0D / WHEEL_STEP));
+        addMapButton(width - 20, height - 180, 20, 20, 165, 0, 16, 16, "Zoom In",
+            button -> zoomBy(WHEEL_STEP));
+        refreshButtons();
+
+        if (viewWorld.isEmpty()) {
+            viewWorld = currentWorld();
         }
-        addSmall(width - 50, topY, 42, "BACK", button -> VBVNav.open(parent), "Close the map");
-
-        int toolbarX = mapLeft + 6;
-        int toolbarY = mapTop + 6;
-        addSmall(toolbarX, toolbarY, 30, "ME", button -> recenterOnPlayer(), "Centre and follow the player");
-        followButton = addSmall(toolbarX, toolbarY + 20, 64, follow ? "FOLLOW ON" : "FOLLOW OFF", button -> {
-            follow = !follow;
-            if (follow) recenterOnPlayer();
-            else refreshToggleButtons();
-        }, "Keep the map centred on the player");
-        gridButton = addSmall(toolbarX, toolbarY + 40, 52, showGrid ? "GRID ON" : "GRID OFF", button -> {
-            showGrid = !showGrid;
-            refreshToggleButtons();
-        }, "Show chunk boundaries");
-
-        addSmall(width - 48, height - 22, 18, "-", button -> zoomBy(1.0D / 1.25D), "Zoom out");
-        addSmall(width - 26, height - 22, 18, "+", button -> zoomBy(1.25D), "Zoom in");
+        VBVWorldMap.loadForView(viewWorld);
+        repaint = true;
     }
 
     private void createView(int w, int h) {
@@ -192,7 +314,6 @@ public final class VBVWorldMapScreen extends Screen {
 
     private void releaseView() {
         if (view != null) {
-            // Releasing through the texture manager also closes the texture.
             Minecraft.getInstance().getTextureManager().release(VIEW_ID);
             view = null;
         }
@@ -201,23 +322,42 @@ public final class VBVWorldMapScreen extends Screen {
     @Override
     public void removed() {
         dragging = false;
-        draggingZoom = false;
         releaseView();
         super.removed();
     }
 
+    private int blockXAt(double mouseX) {
+        return (int) Math.floor(centerX + (mouseX - width / 2.0D) / scale);
+    }
+
+    private int blockZAt(double mouseY) {
+        return (int) Math.floor(centerZ + (mouseY - height / 2.0D) / scale);
+    }
+
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (menuOpen) {
+            int option = menuOptionAt(event.x(), event.y());
+            menuOpen = false;
+            if (option >= 0) {
+                runMenuOption(option);
+            }
+            return true;
+        }
         if (super.mouseClicked(event, doubleClick)) {
             return true;
         }
-        if (inZoomTrack(event.x(), event.y())) {
-            draggingZoom = true;
-            setZoomFromMouse(event.x());
+        if (event.button() == 1) {
+            openMenu((int) event.x(), (int) event.y());
             return true;
         }
-        if (inMap(event.x(), event.y())) {
+        if (event.button() == 0) {
+            if (doubleClick) {
+                recenterOnPlayer();
+                return true;
+            }
             dragging = true;
+            follow = false;
             return true;
         }
         return false;
@@ -225,13 +365,7 @@ public final class VBVWorldMapScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        if (draggingZoom) {
-            setZoomFromMouse(event.x());
-            return true;
-        }
         if (dragging) {
-            follow = false;
-            refreshToggleButtons();
             centerX -= dragX / scale;
             centerZ -= dragY / scale;
             return true;
@@ -242,38 +376,90 @@ public final class VBVWorldMapScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         dragging = false;
-        draggingZoom = false;
         return super.mouseReleased(event);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (!inMap(mouseX, mouseY) || scrollY == 0.0D) {
+        if (scrollY == 0.0D) {
             return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         }
         double factor = Math.pow(WHEEL_STEP, Math.max(-4.0D, Math.min(4.0D, scrollY)));
         if (follow) {
-            // Following the player: keep them centred instead of anchoring on the cursor.
             zoomBy(factor);
             return true;
         }
-        // Keep the block under the cursor where it is, so zooming homes in on what you point at.
-        double relX = mouseX - mapLeft - viewW / 2.0D;
-        double relZ = mouseY - mapTop - viewH / 2.0D;
+        // Keep the block under the cursor where it is, like the original map.
+        double relX = mouseX - width / 2.0D;
+        double relY = mouseY - height / 2.0D;
         double blockX = centerX + relX / scale;
-        double blockZ = centerZ + relZ / scale;
+        double blockZ = centerZ + relY / scale;
         zoomBy(factor);
         centerX = blockX - relX / scale;
-        centerZ = blockZ - relZ / scale;
+        centerZ = blockZ - relY / scale;
         return true;
     }
 
-    private double screenX(double blockX) {
-        return mapLeft + viewW / 2.0D + (blockX - centerX) * scale;
+    private void openMenu(int x, int y) {
+        menuOpen = true;
+        menuX = Math.max(2, Math.min(x, width - menuWidth() - 2));
+        menuY = Math.min(y, height - MENU_OPTIONS.length * MENU_ROW - 2);
+        menuBlockX = blockXAt(x);
+        menuBlockZ = blockZAt(y);
+        menuBlockY = surfaceY(menuBlockX, menuBlockZ);
     }
 
-    private double screenZ(double blockZ) {
-        return mapTop + viewH / 2.0D + (blockZ - centerZ) * scale;
+    private int menuWidth() {
+        int widest = 0;
+        for (String option : MENU_OPTIONS) {
+            widest = Math.max(widest, font.width(option));
+        }
+        return Math.max(110, Math.min(220, widest + 16));
+    }
+
+    private int menuOptionAt(double x, double y) {
+        int width = menuWidth();
+        if (x < menuX || x >= menuX + width || y < menuY || y >= menuY + MENU_OPTIONS.length * MENU_ROW) {
+            return -1;
+        }
+        return (int) ((y - menuY) / MENU_ROW);
+    }
+
+    private void runMenuOption(int option) {
+        switch (option) {
+            case 0:
+                VBVWaypointScreen.openCreate(this, viewWorld, menuBlockX,
+                    menuBlockY == Integer.MIN_VALUE ? 64 : menuBlockY, menuBlockZ);
+                break;
+            case 1:
+                VBVNav.open(new VBVWaypointsScreen(this));
+                break;
+            case 2:
+                recenterOnPlayer();
+                break;
+            case 3:
+                VBVWorldMap.exportBackup(viewWorld);
+                break;
+            case 4:
+                VBVWorldMap.importBackup();
+                break;
+            case 5:
+                VBVNav.open(new VBVWorldMapSettingsScreen(this));
+                break;
+            default:
+                break;
+        }
+    }
+
+    private int surfaceY(int blockX, int blockZ) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null) {
+            return Integer.MIN_VALUE;
+        }
+        if (!minecraft.level.hasChunkAt(new BlockPos(blockX, minecraft.level.getMinY(), blockZ))) {
+            return Integer.MIN_VALUE;
+        }
+        return minecraft.level.getHeight(Heightmap.Types.WORLD_SURFACE, blockX, blockZ) - 1;
     }
 
     /** Repaints the cached texture when anything that affects it changed. */
@@ -303,7 +489,7 @@ public final class VBVWorldMapScreen extends Screen {
     }
 
     private void paint(String world, Set<Long> explored) {
-        VBVMapPainter.paint(frame, viewW, viewH, centerX, centerZ, scale, UNEXPLORED, explored,
+        VBVMapPainter.paint(frame, viewW, viewH, centerX, centerZ, scale, MAP_BACKGROUND, explored,
             key -> VBVWorldMap.terrain(world, key), columnSample);
         NativeImage pixels = view.getPixels();
         int index = 0;
@@ -314,96 +500,83 @@ public final class VBVWorldMapScreen extends Screen {
         }
     }
 
-    private static String worldLabel(String world) {
-        String[] parts = world.split("\\|", 3);
-        String dimension = parts.length > 2 ? parts[2] : "overworld";
-        dimension = dimension.replace("minecraft:", "");
-        if (!dimension.isEmpty()) {
-            dimension = Character.toUpperCase(dimension.charAt(0)) + dimension.substring(1);
-        }
-        String source = parts.length > 0 && "server".equals(parts[0])
-            ? (parts.length > 1 ? parts[1] : "Server") : "Singleplayer";
-        return source + " - " + dimension;
+    private double screenX(double blockX) {
+        return width / 2.0D + (blockX - centerX) * scale;
     }
 
-    private void drawChunkGrid(GuiGraphicsExtractor graphics) {
-        if (!showGrid || 16.0D * scale < 12.0D) {
+    private double screenZ(double blockZ) {
+        return height / 2.0D + (blockZ - centerZ) * scale;
+    }
+
+    private void drawGrid(GuiGraphicsExtractor graphics) {
+        if (!VBVWorldMapOptions.chunkGrid || 16.0D * scale < 12.0D) {
             return;
         }
-        double halfBlocksX = viewW / (2.0D * scale);
-        double halfBlocksZ = viewH / (2.0D * scale);
+        double halfBlocksX = width / (2.0D * scale);
+        double halfBlocksZ = height / (2.0D * scale);
         double firstX = Math.ceil((centerX - halfBlocksX) / 16.0D) * 16.0D;
         for (double blockX = firstX; blockX <= centerX + halfBlocksX; blockX += 16.0D) {
             int x = (int) Math.round(screenX(blockX));
-            if (x < mapLeft || x >= mapRight) {
+            if (x < 0 || x >= width) {
                 continue;
             }
             int color = (long) blockX % 128L == 0L ? 0x44FFFFFF : 0x22FFFFFF;
-            graphics.fill(x, mapTop, x + 1, mapBottom, color);
+            graphics.fill(x, 0, x + 1, height, color);
         }
         double firstZ = Math.ceil((centerZ - halfBlocksZ) / 16.0D) * 16.0D;
         for (double blockZ = firstZ; blockZ <= centerZ + halfBlocksZ; blockZ += 16.0D) {
             int z = (int) Math.round(screenZ(blockZ));
-            if (z < mapTop || z >= mapBottom) {
+            if (z < 0 || z >= height) {
                 continue;
             }
             int color = (long) blockZ % 128L == 0L ? 0x44FFFFFF : 0x22FFFFFF;
-            graphics.fill(mapLeft, z, mapRight, z + 1, color);
+            graphics.fill(0, z, width, z + 1, color);
         }
-    }
-
-    private void drawCompass(GuiGraphicsExtractor graphics) {
-        int cx = mapRight - 24;
-        int cy = mapTop + 22;
-        graphics.fill(cx - 9, cy - 9, cx + 10, cy + 10, 0x90000000);
-        graphics.outline(cx - 9, cy - 9, 19, 19, VBVTheme.accentAlpha(0x80));
-        graphics.fill(cx - 1, cy - 8, cx + 1, cy + 2, 0xFFE8B44A);
-        graphics.fill(cx - 4, cy - 4, cx + 5, cy - 2, 0xFFE8B44A);
-        graphics.fill(cx - 2, cy - 2, cx + 3, cy, 0xFFF6D27A);
-        graphics.text(font, "N", cx - font.width("N") / 2, cy - 19, 0xFFFFFFFF, true);
-    }
-
-    private void drawScaleBar(GuiGraphicsExtractor graphics) {
-        int maxPixels = Math.min(120, Math.max(48, width / 4));
-        int chosen = 8;
-        for (int candidate : new int[] {8, 16, 32, 64, 128, 256, 512, 1024}) {
-            if (candidate * scale <= maxPixels) {
-                chosen = candidate;
-            } else {
-                break;
-            }
-        }
-        int length = Math.max(4, (int) Math.round(chosen * scale));
-        int x = mapLeft + 10;
-        int y = mapBottom - 16;
-        graphics.fill(x - 1, y - 1, x + length + 1, y + 5, 0x90000000);
-        graphics.fill(x, y + 2, x + length, y + 3, 0xFFFFFFFF);
-        graphics.fill(x, y, x + 1, y + 5, 0xFFFFFFFF);
-        graphics.fill(x + length - 1, y, x + length, y + 5, 0xFFFFFFFF);
-        graphics.text(font, chosen + " blocks", x, y - 9, 0xFFFFFFFF, true);
     }
 
     private void drawWaypoints(GuiGraphicsExtractor graphics, String world) {
+        if (!VBVWorldMapOptions.waypoints) {
+            return;
+        }
         for (VBVWaypoint waypoint : VBVWorldMap.waypoints(world).values()) {
             int x = (int) Math.round(screenX(waypoint.x()));
             int z = (int) Math.round(screenZ(waypoint.z()));
-            if (x < mapLeft || x > mapRight || z < mapTop + 14 || z > mapBottom - 8) {
+            if (x < -12 || x > width + 12 || z < 0 || z > height) {
                 continue;
             }
-            int color = 0xFFE8B44A;
-            graphics.fill(x, z - 2, x + 3, z + 8, 0xB0000000);
-            graphics.fill(x - 4, z - 12, x + 5, z - 3, 0xFF000000);
-            graphics.fill(x - 3, z - 11, x + 4, z - 4, color);
-            graphics.fill(x - 1, z - 9, x + 2, z - 6, 0xFF2A1C00);
-
-            String name = waypoint.name();
-            int labelX = Math.min(x + 7, mapRight - font.width(name) - 6);
-            if (labelX > mapLeft && z - 14 > mapTop) {
-                int textWidth = font.width(name);
-                graphics.fill(labelX - 2, z - 14, labelX + textWidth + 3, z - 3, 0xB0101014);
-                graphics.fill(labelX - 2, z - 14, labelX - 1, z - 3, color);
-                graphics.text(font, name, labelX + 2, z - 12, 0xFFFFFFFF, false);
+            diamond(graphics, x, z, 5, 0xFF101014);
+            diamond(graphics, x, z, 4, 0xFFE8B44A);
+            diamond(graphics, x, z, 2, 0xFFFFF4C4);
+            if (VBVWorldMapOptions.waypointNames) {
+                String name = waypoint.name();
+                int labelX = x - font.width(name) / 2;
+                labelX = Math.max(1, Math.min(width - font.width(name) - 1, labelX));
+                int labelY = Math.min(height - 9, z + 7);
+                graphics.text(font, name, labelX, labelY, 0xFFFFFFFF, true);
             }
+        }
+    }
+
+    private static void diamond(GuiGraphicsExtractor graphics, int cx, int cy, int radius, int color) {
+        for (int dy = -radius; dy <= radius; dy++) {
+            int half = radius - Math.abs(dy);
+            graphics.fill(cx - half, cy + dy, cx + half + 1, cy + dy + 1, color);
+        }
+    }
+
+    /** A small arrow: black outline, white fill and a soft shadow, like the original map arrow. */
+    private void arrow(GuiGraphicsExtractor graphics, int x, int z, float yaw, double scale, int color) {
+        double radians = Math.toRadians(yaw);
+        double dirX = -Math.sin(radians);
+        double dirZ = Math.cos(radians);
+        for (int step = 0; step < 9; step++) {
+            double half = (step * 0.42D + 0.4D) * scale;
+            double distance = (6.0D - step) * scale;
+            int cx = (int) Math.round(x + dirX * distance);
+            int cz = (int) Math.round(z + dirZ * distance);
+            int hx = (int) Math.round(half);
+            int hz = (int) Math.round(half);
+            graphics.fill(cx - hx, cz - hz, cx + hx + 1, cz + hz + 1, color);
         }
     }
 
@@ -413,124 +586,123 @@ public final class VBVWorldMapScreen extends Screen {
         }
         int px = (int) Math.round(screenX(player.getX()));
         int pz = (int) Math.round(screenZ(player.getZ()));
-        if (px < mapLeft - 8 || px > mapRight + 8 || pz < mapTop - 8 || pz > mapBottom + 8) {
+        if (px < -12 || px > width + 12 || pz < -12 || pz > height + 12) {
             return;
         }
-        double yaw = Math.toRadians(player.getYRot());
-        double dirX = -Math.sin(yaw);
-        double dirZ = Math.cos(yaw);
-        graphics.fill(px - 5, pz - 5, px + 6, pz + 6, 0x80000000);
-        for (int i = 4; i <= 9; i++) {
-            int nx = (int) Math.round(px + dirX * i);
-            int nz = (int) Math.round(pz + dirZ * i);
-            graphics.fill(nx - 1, nz - 1, nx + 2, nz + 2, 0xFFFFFFFF);
-        }
-        graphics.fill(px - 4, pz - 4, px + 5, pz + 5, 0xFFFFFFFF);
-        graphics.fill(px - 3, pz - 3, px + 4, pz + 4, 0xFF3A74D8);
-        graphics.fill(px, pz, px + 1, pz + 1, 0xFFFFFFFF);
+        arrow(graphics, px, pz + 2, player.getYRot(), 1.25D, 0x66000000);
+        arrow(graphics, px, pz, player.getYRot(), 1.45D, 0xFF000000);
+        arrow(graphics, px, pz, player.getYRot(), 1.0D, 0xFFFFFFFF);
     }
 
-    private void drawChrome(GuiGraphicsExtractor graphics, String world, Set<Long> explored, Player player,
-                            double mouseX, double mouseY) {
-        graphics.fill(0, 0, width, TOP_BAR, 0xF00C0C10);
-        graphics.fill(0, TOP_BAR - 1, width, TOP_BAR, VBVTheme.accentAlpha(0xB0));
-        graphics.fill(0, height - BOTTOM_BAR, width, height, 0xF00C0C10);
-        graphics.fill(0, height - BOTTOM_BAR, width, height - BOTTOM_BAR + 1, VBVTheme.accentAlpha(0xB0));
-
-        graphics.text(font, "WORLD MAP", 8, 8, 0xFFFFFFFF, true);
-        if (width >= 470) {
-            String label = VBVUi.fit(font, worldLabel(world), 130);
-            int labelX = width - 8 - 42 - 8 - font.width(label);
-            if (labelX > 252) {
-                graphics.text(font, label, labelX, 8, VBVUi.TEXT_DIM, false);
+    private void drawOtherPlayers(GuiGraphicsExtractor graphics, Player self) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!showPlayers || minecraft.level == null) {
+            return;
+        }
+        for (Player other : minecraft.level.players()) {
+            if (other == self) {
+                continue;
             }
+            int px = (int) Math.round(screenX(other.getX()));
+            int pz = (int) Math.round(screenZ(other.getZ()));
+            if (px < 0 || px > width || pz < 0 || pz > height) {
+                continue;
+            }
+            arrow(graphics, px, pz, other.getYRot(), 1.45D, 0xFF000000);
+            arrow(graphics, px, pz, other.getYRot(), 1.0D, 0xFFFF9B4A);
+            String name = other.getName().getString();
+            graphics.text(font, name, px - font.width(name) / 2, pz + 7, 0xFFFFFFFF, true);
         }
-
-        // Floating map toolbar, Xaero-style.
-        int toolbarX = mapLeft + 3;
-        int toolbarY = mapTop + 3;
-        graphics.fill(toolbarX, toolbarY, toolbarX + 75, toolbarY + 63, 0xA00A0A0E);
-        graphics.outline(toolbarX, toolbarY, 75, 63, VBVTheme.accentAlpha(0x50));
-
-        int blockX = (int) Math.floor(centerX);
-        int blockZ = (int) Math.floor(centerZ);
-        if (inMap(mouseX, mouseY)) {
-            blockX = (int) Math.floor(centerX + (mouseX - mapLeft - viewW / 2.0D) / scale);
-            blockZ = (int) Math.floor(centerZ + (mouseY - mapTop - viewH / 2.0D) / scale);
-        } else if (player != null) {
-            blockX = (int) Math.floor(player.getX());
-            blockZ = (int) Math.floor(player.getZ());
-        }
-        String coords = "X " + blockX + "  Z " + blockZ;
-        graphics.text(font, coords, 8, height - 19, 0xFFFFFFFF, true);
-
-        String exploredText = explored.size() + " chunks explored";
-        int exploredX = (width - font.width(exploredText)) / 2;
-        if (exploredX > font.width(coords) + 22 && exploredX < zoomTrackX - 54) {
-            graphics.text(font, exploredText, exploredX, height - 19, VBVUi.TEXT_DIM, false);
-        }
-
-        String zoom = String.format(Locale.ROOT, "%.2fx", scale);
-        int zoomX = zoomTrackX - 6 - font.width(zoom);
-        if (zoomX > 80) {
-            graphics.text(font, zoom, zoomX, height - 19, VBVUi.TEXT_DIM, false);
-        }
-        int trackY = height - 14;
-        graphics.fill(zoomTrackX, trackY, zoomTrackX + zoomTrackW, trackY + 2, 0xFF2A2A31);
-        int thumbX = zoomTrackX + (int) Math.round(zoomT() * (zoomTrackW - 6));
-        graphics.fill(zoomTrackX, trackY, Math.min(thumbX + 3, zoomTrackX + zoomTrackW), trackY + 2, VBVTheme.accent());
-        graphics.fill(thumbX, height - 19, thumbX + 6, height - 9, 0xFFE9E2D0);
-        graphics.outline(thumbX, height - 19, 6, 10, 0xFF000000);
     }
 
-    private void drawHover(GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
-        if (!inMap(mouseX, mouseY)) {
+    private void drawTextWithBackground(GuiGraphicsExtractor graphics, String text, int centerX, int y) {
+        int textWidth = font.width(text);
+        int x = centerX - textWidth / 2;
+        graphics.fill(x - 1, y - 1, x + textWidth + 1, y + 9, 0x66000000);
+        graphics.text(font, text, x, y, 0xFFFFFFFF, false);
+    }
+
+    private void drawChrome(GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
+        int blockX = blockXAt(mouseX);
+        int blockZ = blockZAt(mouseY);
+        int blockY = surfaceY(blockX, blockZ);
+        if (VBVWorldMapOptions.coordinates) {
+            String coords = blockY == Integer.MIN_VALUE
+                ? "X: " + blockX + " Z: " + blockZ
+                : "X: " + blockX + " Y: " + blockY + " Z: " + blockZ;
+            drawTextWithBackground(graphics, coords, width / 2, 2);
+        }
+        if (VBVWorldMapOptions.zoomLabel) {
+            String zoom = (double) Math.round(scale * 1000.0D) / 1000.0D + "x";
+            drawTextWithBackground(graphics, zoom, width / 2, height - 12);
+        }
+        // The compass button in the top-right corner of the original screen.
+        graphics.blit(RenderPipelines.GUI_TEXTURED, XAERO_GUI, width - 34, 2, 0.0F, 37.0F, 32, 32, 256, 256);
+        if (!viewError.isEmpty()) {
+            String error = VBVUi.fit(font, viewError, width - 20);
+            drawTextWithBackground(graphics, error, width / 2, 24);
+        }
+    }
+
+    private void drawTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        for (MapButton button : mapButtons) {
+            if (!button.isHoveredOrFocused()) {
+                continue;
+            }
+            String label = button.getMessage().getString();
+            int boxWidth = font.width(label) + 20;
+            int x = mouseX + 12;
+            int y = mouseY + 10;
+            if (x + boxWidth > width - 2) {
+                x = mouseX - 12 - boxWidth;
+            }
+            if (y + 20 > height - 2) {
+                y = mouseY - 10 - 20;
+            }
+            x = Math.max(2, Math.min(width - boxWidth - 2, x));
+            y = Math.max(2, Math.min(height - 22, y));
+            graphics.fill(x, y, x + boxWidth, y + 20, TOOLTIP_BG);
+            graphics.text(font, label, x + 10, y + 6, 0xFFFFFFFF, false);
             return;
         }
-        int blockX = (int) Math.floor(centerX + (mouseX - mapLeft - viewW / 2.0D) / scale);
-        int blockZ = (int) Math.floor(centerZ + (mouseY - mapTop - viewH / 2.0D) / scale);
-        String coords = "X " + blockX + "  Z " + blockZ;
-        int boxWidth = font.width(coords) + 8;
-        int boxX = (int) Math.min(mouseX + 12, mapRight - boxWidth - 2);
-        int boxY = (int) mouseY + 12;
-        if (boxY + 15 > mapBottom) {
-            boxY = (int) mouseY - 20;
-        }
-        boxX = Math.max(mapLeft + 2, boxX);
-        boxY = Math.max(mapTop + 2, boxY);
-        graphics.fill(boxX, boxY, boxX + boxWidth, boxY + 15, 0xE0101014);
-        graphics.outline(boxX, boxY, boxWidth, 15, VBVTheme.accentAlpha(0x90));
-        graphics.text(font, coords, boxX + 4, boxY + 4, 0xFFFFFFFF, false);
     }
 
-    private void drawErrors(GuiGraphicsExtractor graphics) {
-        int boxWidth = Math.min(width - 16, 430);
-        int boxX = width / 2 - boxWidth / 2;
-        if (!viewError.isEmpty()) {
-            graphics.fill(boxX, mapTop + 8, boxX + boxWidth, mapTop + 28, 0xE0A02020);
-            graphics.text(font, VBVUi.fit(font, viewError, boxWidth - 10), boxX + 5, mapTop + 14, 0xFFFFFFFF, false);
+    private void drawMenu(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        if (!menuOpen) {
+            return;
         }
-        if (VBVWorldMap.storageWriteFailed()) {
-            int y = mapTop + (viewError.isEmpty() ? 8 : 32);
-            graphics.fill(boxX, y, boxX + boxWidth, y + 20, 0xE0A02020);
-            graphics.text(font, VBVUi.fit(font, "Browser storage is full or blocked. Use EXP to back up the map.",
-                boxWidth - 10), boxX + 5, y + 6, 0xFFFFFFFF, false);
+        int boxWidth = menuWidth();
+        int total = MENU_OPTIONS.length * MENU_ROW;
+        int hovered = menuOptionAt(mouseX, mouseY);
+        graphics.fill(menuX, menuY, menuX + boxWidth, menuY + total, MENU_BG);
+        for (int i = 0; i < MENU_OPTIONS.length; i++) {
+            int rowY = menuY + i * MENU_ROW;
+            if (i == hovered) {
+                graphics.fill(menuX + 1, rowY, menuX + boxWidth - 1, rowY + MENU_ROW, MENU_HOVER);
+            }
+            graphics.fill(menuX + 1, rowY, menuX + boxWidth - 1, rowY + 1, MENU_LINE);
+            String option = MENU_OPTIONS[i];
+            int textX = menuX + boxWidth / 2 - font.width(option) / 2;
+            graphics.text(font, option, textX, rowY + 2, 0xFFFFFFFF, false);
         }
+        graphics.outline(menuX, menuY, boxWidth, total, MENU_TRIM);
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, width, height, 0xFF08080B);
+        graphics.fill(0, 0, width, height, MAP_BACKGROUND);
         Minecraft minecraft = Minecraft.getInstance();
         Player player = minecraft.player;
-        String world = VBVWorldMap.worldKey(minecraft);
-        Set<Long> explored = VBVWorldMap.explored(world);
-
-        if (follow && player != null && !dragging) {
+        String current = currentWorld();
+        if (follow && !viewWorld.equals(current)) {
+            viewWorld = current;
+            repaint = true;
+            refreshButtons();
+        }
+        if (follow && player != null && !dragging && viewWorld.equals(current)) {
             double dx = player.getX() - centerX;
             double dz = player.getZ() - centerZ;
             // Only recenter once the player is visibly off-centre, which avoids a repaint every frame.
-            // At high zoom the threshold is at least four blocks so walking does not repaint constantly.
             double threshold = Math.max(16.0D, 36.0D / (scale * scale));
             if (dx * dx + dz * dz > threshold) {
                 centerX = player.getX();
@@ -538,22 +710,23 @@ public final class VBVWorldMapScreen extends Screen {
             }
         }
 
-        paintIfNeeded(world, explored);
+        Set<Long> explored = VBVWorldMap.explored(viewWorld);
+        paintIfNeeded(viewWorld, explored);
         if (view != null) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, VIEW_ID, mapLeft, mapTop, 0.0F, 0.0F, viewW, viewH, viewW, viewH);
-        } else {
-            graphics.fill(mapLeft, mapTop, mapRight, mapBottom, 0xFF181818);
+            graphics.blit(RenderPipelines.GUI_TEXTURED, VIEW_ID, 0, 0, 0.0F, 0.0F,
+                viewW, viewH, viewW, viewH);
         }
-        graphics.outline(mapLeft - 1, mapTop - 1, viewW + 2, viewH + 2, VBVTheme.accentAlpha(0x60));
-
-        drawChunkGrid(graphics);
-        drawScaleBar(graphics);
-        drawWaypoints(graphics, world);
-        drawPlayer(graphics, player);
-        drawCompass(graphics);
-        drawChrome(graphics, world, explored, player, mouseX, mouseY);
-        drawHover(graphics, mouseX, mouseY);
-        drawErrors(graphics);
+        drawGrid(graphics);
+        drawWaypoints(graphics, viewWorld);
+        if (viewWorld.equals(current)) {
+            drawOtherPlayers(graphics, player);
+            drawPlayer(graphics, player);
+        }
+        drawChrome(graphics, mouseX, mouseY);
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        if (!menuOpen) {
+            drawTooltip(graphics, mouseX, mouseY);
+        }
+        drawMenu(graphics, mouseX, mouseY);
     }
 }

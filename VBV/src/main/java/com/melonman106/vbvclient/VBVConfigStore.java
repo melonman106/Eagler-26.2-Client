@@ -173,9 +173,12 @@ public final class VBVConfigStore {
             bool("jade.name", true), integer("jade.x", 0, -2000, 2000),
             integer("jade.y", 0, -2000, 2000));
 
+        // The names match the Mouse Tweaks config file, so the switches are recognisable.
         VBVMouseTweaks.loadSettings(
-            bool("mouseTweaks.wheel", true), bool("mouseTweaks.quickMove", true),
-            bool("mouseTweaks.dragEvenly", true));
+            bool("mouseTweaks.RMBTweak", true), bool("mouseTweaks.LMBTweakWithItem", true),
+            bool("mouseTweaks.LMBTweakWithoutItem", true), bool("mouseTweaks.WheelTweak", true),
+            integer("mouseTweaks.WheelSearchOrder", 1, 0, 1),
+            integer("mouseTweaks.WheelScrollDirection", 0, 0, 2));
 
         String crosshairPattern = read("crosshair.pattern", "");
         VBVCrosshairConfig.loadSettings(
@@ -222,6 +225,11 @@ public final class VBVConfigStore {
         // Low-end machines start still and can turn Motion back on in Extras > Panoramas.
         VBVPanoramaOverlay.setMotion(bool("panorama.motion", !VBVHardware.lowEnd()));
         VBVWorldMap.setTerrainCaptureEnabled(bool("worldmap.terrain", false));
+        VBVWorldMapOptions.coordinates = bool("worldmap.coordinates", true);
+        VBVWorldMapOptions.zoomLabel = bool("worldmap.zoomLabel", true);
+        VBVWorldMapOptions.chunkGrid = bool("worldmap.chunkGrid", false);
+        VBVWorldMapOptions.waypoints = bool("worldmap.waypoints", true);
+        VBVWorldMapOptions.waypointNames = bool("worldmap.waypointNames", true);
 
         VBVExtraFeatures.loadSettings(
             bool("gamma.enabled", true), decimal("gamma.strength", 4.0D, 1.0D, 8.0D),
@@ -443,9 +451,12 @@ public final class VBVConfigStore {
         write("jade.name", VBVJadeHud.showTargetName); write("jade.x", VBVJadeHud.offsetX);
         write("jade.y", VBVJadeHud.offsetY);
 
-        write("mouseTweaks.wheel", VBVMouseTweaks.isWheelTweakEnabled());
-        write("mouseTweaks.quickMove", VBVMouseTweaks.isQuickMoveEnabled());
-        write("mouseTweaks.dragEvenly", VBVMouseTweaks.isDragEvenlyEnabled());
+        write("mouseTweaks.RMBTweak", VBVMouseTweaks.isRmbTweakEnabled());
+        write("mouseTweaks.LMBTweakWithItem", VBVMouseTweaks.isLmbTweakWithItemEnabled());
+        write("mouseTweaks.LMBTweakWithoutItem", VBVMouseTweaks.isLmbTweakWithoutItemEnabled());
+        write("mouseTweaks.WheelTweak", VBVMouseTweaks.isWheelTweakEnabled());
+        write("mouseTweaks.WheelSearchOrder", VBVMouseTweaks.getWheelSearchOrder());
+        write("mouseTweaks.WheelScrollDirection", VBVMouseTweaks.getWheelScrollDirection());
 
         write("crosshair.enabled", VBVCrosshairConfig.enabled);
         write("crosshair.size", VBVCrosshairConfig.size); write("crosshair.color", VBVCrosshairConfig.color);
@@ -483,6 +494,11 @@ public final class VBVConfigStore {
         write("panorama.selected", VBVPanoramaOverlay.selectedId());
         write("panorama.motion", VBVPanoramaOverlay.isMotion());
         write("worldmap.terrain", VBVWorldMap.isTerrainCaptureEnabled());
+        write("worldmap.coordinates", VBVWorldMapOptions.coordinates);
+        write("worldmap.zoomLabel", VBVWorldMapOptions.zoomLabel);
+        write("worldmap.chunkGrid", VBVWorldMapOptions.chunkGrid);
+        write("worldmap.waypoints", VBVWorldMapOptions.waypoints);
+        write("worldmap.waypointNames", VBVWorldMapOptions.waypointNames);
 
         write("gamma.enabled", VBVExtraFeatures.isGammaFeatureEnabled());
         write("gamma.strength", VBVExtraFeatures.gammaLevel());

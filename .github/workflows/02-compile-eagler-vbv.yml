@@ -333,6 +333,10 @@ jobs:
           grep -q 'VBVScreenshots.capture' eaglercraft-u2/game/src/main/java/net/minecraft/client/Screenshot.java
           grep -q 'VBV_SORT_HOOK' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/inventory/AbstractContainerScreen.java
           grep -q 'VBVInventorySorter.handleKey' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/inventory/AbstractContainerScreen.java
+          grep -q 'VBV_MOUSE_TWEAKS' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/inventory/AbstractContainerScreen.java
+          grep -q 'VBVMouseTweaks.onMouseDragged' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/inventory/AbstractContainerScreen.java
+          grep -q 'VBVMouseTweaks.onMouseScrolled' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/inventory/AbstractContainerScreen.java
+          test -s eaglercraft-u2/game/src/main/resources/assets/vbvclient/textures/gui/xaero_worldmap_gui.png
           grep -q 'VBVNotifications.onMainMenuShown' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVDungeonsTitleScreen.java
           grep -q 'VBVNotifications.renderPanel' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVDungeonsTitleScreen.java
           grep -q 'VBVPotionHud.render' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVClient.java
@@ -584,6 +588,26 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
           compression-level: 0
+      - name: Add the intro animation over the boot and loading screens
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s VBV/intro/IntroAnimation.mp4
+          python3 VBV/patch/inject_intro_overlay.py eaglercraft-26.2-vbv-herz.html
+          grep -q 'id="vbv-intro"' eaglercraft-26.2-vbv-herz.html
+          grep -q 'data:video/mp4;base64,' eaglercraft-26.2-vbv-herz.html
+          python3 VBV/patch/inject_intro_overlay.py eaglercraft-u2/target_teavm_wasm_gc/build/web/index.html
+          grep -q 'id="vbv-intro"' eaglercraft-u2/target_teavm_wasm_gc/build/web/index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          for name in ("eaglercraft-26.2-vbv-herz.html", "eaglercraft-u2/target_teavm_wasm_gc/build/web/index.html"):
+              html = Path(name).read_text(encoding="utf-8")
+              intro = html.find('id="vbv-intro"')
+              frame = html.find('<div id="game_frame"')
+              if intro < 0 or frame < 0 or intro > frame:
+                  raise SystemExit(f"::error::intro overlay is not before game_frame in {name}")
+          PY
+          echo "Intro animation embedded: $(stat -c%s eaglercraft-26.2-vbv-herz.html) bytes"
       - name: Inject visible runtime console into the main standalone HTML
         shell: bash
         run: |

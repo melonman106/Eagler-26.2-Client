@@ -34,6 +34,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_pack_modrinth_button.py",
     "patch_screenshot_storage.py",
     "patch_inventory_sorter.py",
+    "patch_mouse_tweaks.py",
     "patch_client_version.py",
     "patch_screen_resize_guard.py",
     "patch_lod_hooks.py",
@@ -100,6 +101,7 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(boot_hooks)",
     "subprocess.run([sys.executable, str(screenshot_storage)",
     "subprocess.run([sys.executable, str(inventory_sorter)",
+    "subprocess.run([sys.executable, str(mouse_tweaks)",
     "subprocess.run([sys.executable, str(mods_hooks)",
     "subprocess.run([sys.executable, str(js_long_checker)",
 )
@@ -607,6 +609,12 @@ if screenshot_storage.is_file():
 inventory_sorter = PATCH_DIR / "patch_inventory_sorter.py"
 if inventory_sorter.is_file():
     subprocess.run([sys.executable, str(inventory_sorter), *sys.argv[1:]], check=True)
+
+# Mouse Tweaks: four mouse hooks on AbstractContainerScreen plus four small public helpers. The
+# rules stay in VBVMouseTweaks, and every action is an ordinary pick-up click.
+mouse_tweaks = PATCH_DIR / "patch_mouse_tweaks.py"
+if mouse_tweaks.is_file():
+    subprocess.run([sys.executable, str(mouse_tweaks), *sys.argv[1:]], check=True)
 
 # Importable mods: three hooks (item registration before the registries freeze, the mods' resource packs,
 # and their creative-tab entries). With no mods imported they change nothing about the game.

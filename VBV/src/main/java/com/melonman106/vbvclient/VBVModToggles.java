@@ -46,9 +46,8 @@ public final class VBVModToggles {
         switch (id) {
             case "ukus-armor-hud": return VBVArmorHudConfig.enabled;
             case "simple-hud-enhanced": return VBVSimpleHudConfig.enabled;
-            // Mouse Tweaks is on when any of its three helpers is on, since that is when it changes anything.
-            case "mouse-tweaks": return VBVMouseTweaks.isWheelTweakEnabled()
-                || VBVMouseTweaks.isQuickMoveEnabled() || VBVMouseTweaks.isDragEvenlyEnabled();
+            // Mouse Tweaks is on when any of its switches is on, since that is when it changes anything.
+            case "mouse-tweaks": return VBVMouseTweaks.anyEnabled();
             case "appleskin": return VBVAppleSkin.isEnabled();
             case "gamma-utils": return VBVExtraFeatures.isGammaFeatureEnabled();
             case "zoomify": return VBVExtraFeatures.isZoomEnabled();
@@ -78,9 +77,7 @@ public final class VBVModToggles {
                 break;
             case "simple-hud-enhanced": VBVSimpleHudConfig.enabled = enabled; break;
             case "mouse-tweaks":
-                VBVMouseTweaks.setWheelTweakEnabled(enabled);
-                VBVMouseTweaks.setQuickMoveEnabled(enabled);
-                VBVMouseTweaks.setDragEvenlyEnabled(enabled);
+                VBVMouseTweaks.setAll(enabled);
                 break;
             case "appleskin": VBVAppleSkin.setEnabled(enabled); break;
             case "gamma-utils": VBVExtraFeatures.setGammaFeatureEnabled(enabled); break;

@@ -342,6 +342,16 @@ public final class VBVWorldMap {
         return Collections.unmodifiableSet(exploredSet(world, false));
     }
 
+    /**
+     * Reads a saved world map into memory so another dimension can be shown without entering it.
+     * The revision check inside {@link #loadWorld} makes repeated calls cheap.
+     */
+    public static void loadForView(String world) {
+        if (world != null && !world.isEmpty()) {
+            loadWorld(world);
+        }
+    }
+
     public static Map<String, VBVWaypoint> waypoints(String world) {
         return Collections.unmodifiableMap(WAYPOINTS.getOrDefault(world, Collections.emptyMap()));
     }

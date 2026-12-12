@@ -36,9 +36,12 @@ public final class VBVFeatureConfigScreen extends Screen {
             option(() -> "System section: " + onOff(VBVExtraFeatures.debugShowSystem()), VBVExtraFeatures::toggleDebugShowSystem);
             option(() -> "Compact layout: " + onOff(VBVExtraFeatures.debugCompact()), VBVExtraFeatures::toggleDebugCompact);
         } else if ("mouse-tweaks".equals(modId)) {
-            option(() -> "Wheel tweak: " + onOff(VBVMouseTweaks.isWheelTweakEnabled()), () -> VBVMouseTweaks.setWheelTweakEnabled(!VBVMouseTweaks.isWheelTweakEnabled()));
-            option(() -> "Quick move: " + onOff(VBVMouseTweaks.isQuickMoveEnabled()), () -> VBVMouseTweaks.setQuickMoveEnabled(!VBVMouseTweaks.isQuickMoveEnabled()));
-            option(() -> "Drag evenly: " + onOff(VBVMouseTweaks.isDragEvenlyEnabled()), () -> VBVMouseTweaks.setDragEvenlyEnabled(!VBVMouseTweaks.isDragEvenlyEnabled()));
+            option(() -> "RMBTweak=" + oneZero(VBVMouseTweaks.isRmbTweakEnabled()), () -> VBVMouseTweaks.setRmbTweakEnabled(!VBVMouseTweaks.isRmbTweakEnabled()));
+            option(() -> "LMBTweakWithItem=" + oneZero(VBVMouseTweaks.isLmbTweakWithItemEnabled()), () -> VBVMouseTweaks.setLmbTweakWithItemEnabled(!VBVMouseTweaks.isLmbTweakWithItemEnabled()));
+            option(() -> "LMBTweakWithoutItem=" + oneZero(VBVMouseTweaks.isLmbTweakWithoutItemEnabled()), () -> VBVMouseTweaks.setLmbTweakWithoutItemEnabled(!VBVMouseTweaks.isLmbTweakWithoutItemEnabled()));
+            option(() -> "WheelTweak=" + oneZero(VBVMouseTweaks.isWheelTweakEnabled()), () -> VBVMouseTweaks.setWheelTweakEnabled(!VBVMouseTweaks.isWheelTweakEnabled()));
+            option(() -> "WheelSearchOrder=" + VBVMouseTweaks.getWheelSearchOrder(), VBVMouseTweaks::cycleWheelSearchOrder);
+            option(() -> "WheelScrollDirection=" + VBVMouseTweaks.getWheelScrollDirection(), VBVMouseTweaks::cycleWheelScrollDirection);
         } else if ("vbv-minimap".equals(modId)) {
             option(() -> "Minimap: " + onOff(VBVMiniMap.enabled), () -> VBVMiniMap.enabled = !VBVMiniMap.enabled);
             option(() -> "Map size: " + VBVMiniMap.size + "px", VBVMiniMap::cycleSize);
@@ -103,6 +106,7 @@ public final class VBVFeatureConfigScreen extends Screen {
         }
     }
     private static String onOff(boolean value) { return value ? "ON" : "OFF"; }
+    private static String oneZero(boolean value) { return value ? "1" : "0"; }
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         String heading = title.getString();
         graphics.text(font, heading, width / 2 - font.width(heading) / 2, 12, 0xFFFFFFFF, true);

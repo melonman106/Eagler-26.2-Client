@@ -1,5 +1,9 @@
 # Third-party notices
 
+## Xaero's World Map
+
+The world map screen copies the layout, colours and interaction style of [Xaero's World Map](https://www.curseforge.com/minecraft/mc-mods/xaeros-world-map) and draws its buttons from the mod's own 256x256 GUI sheet (`assets/xaeroworldmap/gui/gui.png`), taken from the `xaeroworldmap-fabric-26.2-1.47.3.zip` build supplied for this copy. Xaero's World Map is Copyright (c) xaero96, all rights reserved; the artwork is included at the project owner's request and is not licensed by this project. Remove that PNG if the notice cannot be honoured.
+
 ## Uku's Armor HUD
 
 The native Eaglercraft Armor HUD port adapts rendering behavior and configuration concepts from [uku3lig/armor-hud](https://github.com/uku3lig/armor-hud), which is licensed under the MIT License. The upstream warning icon is also used by the port.

@@ -64,7 +64,7 @@ public final class VBVClient {
             "A configurable information HUD for coordinates, direction, FPS, server tick rate, velocity, light level, ping, biome, world time, day count, chunk position, active effects and movement statistics.",
             "vbvclient:textures/mods/simple-hud-enhanced.png");
         reg("mouse-tweaks", "Mouse Tweaks", "1.5.3", "YaLTeR",
-            "Inventory interaction helpers for wheel-based slot movement, quick item transfers and evenly distributed drag operations.", "vbvclient:textures/mods/mouse-tweaks.png");
+            "Right-drag places one item per slot and repeats on every pass; left-drag with an item picks up matching stacks (Shift quick-moves them); Shift-drag with an empty hand quick-moves; and the wheel moves items one at a time between the two inventories.", "vbvclient:textures/mods/mouse-tweaks.png");
         reg("appleskin", "AppleSkin", "1.5.3", "Eagler client port",
             "Adds food-level, saturation and hunger-preview information to the in-game HUD using the AppleSkin-style icon atlas.", "vbvclient:textures/mods/appleskin.png");
         reg("gamma-utils", "Gamma Utils", "1.5.3", "Sjouwer",
