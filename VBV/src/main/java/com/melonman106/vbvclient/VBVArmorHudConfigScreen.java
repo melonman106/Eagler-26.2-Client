@@ -120,6 +120,10 @@ public final class VBVArmorHudConfigScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        int panelX = Math.max(2, left() - 6);
+        int panelRight = Math.min(width - 2, right() + columnWidth() + 6);
+        int panelBottom = Math.min(height - 32, rowY(8) + 24);
+        VBVUi.panel(graphics, panelX, 18, panelRight - panelX, panelBottom - 18);
         String title = this.title.getString();
         graphics.text(font, title, width / 2 - font.width(title) / 2, 8, 0xFFFFFFFF, true);
         graphics.text(font, "X offset", left(), rowY(7) + 6, 0xFFCCCCCC, true);

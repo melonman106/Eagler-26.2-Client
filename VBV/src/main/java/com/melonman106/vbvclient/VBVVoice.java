@@ -1,8 +1,9 @@
 package com.melonman106.vbvclient;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 import org.teavm.jso.JSBody;
 
 /**
@@ -22,8 +23,6 @@ public final class VBVVoice {
     private static boolean live;
     private static boolean muted;
     private static String notice = "";
-    private static String[] speakers = new String[0];
-    private static int memberCount;
 
     private VBVVoice() {}
 
@@ -74,78 +73,47 @@ public final class VBVVoice {
     // ----------------------------------------------------------------------- in-game indicator
 
     /** Called every client tick. */
-    public static void tick(Minecraft mc) {
+    public static void tick() {
         if (!initialized) return;
-        String phase = getJS("phase");
-        live = "live".equals(phase);
-        if (!live) {
-            muted = false;
-            memberCount = 0;
-            speakers = new String[0];
-            notice = getJS("notice");
-            return;
-        }
-        muted = "1".equals(getJS("muted"));
+        live = "live".equals(getJS("phase"));
+        muted = live && "1".equals(getJS("muted"));
         notice = getJS("notice");
-        String[] rows = memberRows();
-        memberCount = rows.length;
-        int n = 0;
-        String[] names = new String[rows.length];
-        for (String row : rows) {
-            String[] f = row.split("\\t", -1);
-            if (f.length > 3 && "1".equals(f[2]) && !"you".equals(f[3])) names[n++] = f[1];
-        }
-        speakers = new String[n];
-        System.arraycopy(names, 0, speakers, 0, n);
     }
+
+    private static final Identifier MIC_ON = Identifier.parse("vbvclient:textures/gui/voicechat/mic_on.png");
+    private static final Identifier MIC_MUTED = Identifier.parse("vbvclient:textures/gui/voicechat/mic_muted.png");
+    private static final Identifier VOICE_ERROR = Identifier.parse("vbvclient:textures/gui/voicechat/voice_error.png");
 
     /**
-     * A small panel on the right edge while a call is running: whether the microphone is muted, the mute key
-     * and who is speaking. After a call ends by itself it shows why for a few seconds (the bridge clears the
-     * notice), so a player who is looking at the game and not at the Friends screen still finds out.
+     * Simple Voice Chat's HUD icon: a 16x16 microphone at the default {@code hud_icon_pos_x = 16} and
+     * {@code hud_icon_pos_y = -16}, with a red slash on the microphone while muted. The mod shows the
+     * microphone only while the player talks because its group HUD keeps the call visible; this client
+     * has no group HUD, so the microphone stays on screen for the whole call instead.
      */
     public static void render(GuiGraphicsExtractor graphics) {
-        if (!initialized || (!live && notice.isEmpty())) return;
+        if (!initialized) return;
+        Identifier icon;
+        String text = "";
+        if (live) {
+            icon = muted ? MIC_MUTED : MIC_ON;
+        } else if (!notice.isEmpty()) {
+            icon = VOICE_ERROR;
+            text = notice;
+        } else {
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.font == null) return;
-        Font font = mc.font;
-        int maxWidth = Math.min(180, graphics.guiWidth() / 3);
-        java.util.List<String> lines = new java.util.ArrayList<>();
-        java.util.List<Integer> colors = new java.util.ArrayList<>();
-        if (live) {
-            String key = VBVKeybinds.keyName(VBVKeybinds.code(VBVKeybinds.VOICE));
-            lines.add((muted ? "MIC MUTED" : "VOICE") + " (" + memberCount + ")  [" + key + "]");
-            colors.add(muted ? 0xFFFF6B6B : 0xFFFFFFFF);
-            for (String name : speakers) {
-                lines.add("> " + name);
-                colors.add(0xFF63E08A);
-            }
-        } else {
-            lines.add("VOICE: " + notice);
-            colors.add(0xFFFF6B6B);
-        }
-        int lineH = font.lineHeight + 2;
-        int widest = 0;
-        for (int i = 0; i < lines.size(); i++) {
-            lines.set(i, VBVUi.fit(font, lines.get(i), maxWidth));
-            widest = Math.max(widest, font.width(lines.get(i)));
-        }
-        int w = widest + 10;
-        int h = lines.size() * lineH + 4;
-        int x = graphics.guiWidth() - w - 6;
-        int y = graphics.guiHeight() / 2 - h / 2;
-        graphics.fill(x, y, x + w, y + h, VBVTheme.panel(0xA8));
-        graphics.fill(x, y, x + 2, y + h, muted || !live ? 0xB0FF6B6B : VBVTheme.accentAlpha(0xB0));
-        for (int i = 0; i < lines.size(); i++) {
-            graphics.text(font, lines.get(i), x + 6, y + 3 + i * lineH, colors.get(i), true);
+        int x = 16;
+        int y = graphics.guiHeight() - 16;
+        graphics.blit(RenderPipelines.GUI_TEXTURED, icon, x, y, 0.0F, 0.0F,
+            16, 16, 16, 16, -1);
+        if (!text.isEmpty()) {
+            // Above the icon, so the message cannot run into the hotbar.
+            String line = VBVUi.fit(mc.font, text, Math.min(180, Math.max(60, graphics.guiWidth() - 32)));
+            graphics.text(mc.font, line, x, y - 12, 0xFFFF6B6B, true);
         }
     }
-
-    public static boolean liveCached() { return live; }
-    public static boolean mutedCached() { return muted; }
-    public static String noticeCached() { return notice; }
-    public static String[] speakersCached() { return speakers; }
-    public static int memberCountCached() { return memberCount; }
 
     // ------------------------------------------------------------------------------- bridge
 

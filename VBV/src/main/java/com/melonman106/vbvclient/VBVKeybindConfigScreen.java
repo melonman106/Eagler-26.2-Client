@@ -14,12 +14,15 @@ import net.minecraft.network.chat.Component;
  * If two actions end up on the same key a warning is shown above the buttons; both still fire.</p>
  */
 public final class VBVKeybindConfigScreen extends Screen {
-    private static final int TEXT_DIM = 0xFFB8B0A0;
     private static final int WARN = 0xFFFFC46B;
 
     private final Screen parent;
-    private final Button[] rows = new Button[VBVKeybinds.COUNT];
     private int listening = -1;
+    private int panelX;
+    private int panelY;
+    private int panelW;
+    private int panelH;
+    private int footerY;
 
     public VBVKeybindConfigScreen(Screen parent) {
         super(Component.literal("VBV Keybinds"));
@@ -30,44 +33,40 @@ public final class VBVKeybindConfigScreen extends Screen {
     protected void init() {
         super.init();
         listening = -1;
-        int rowW = Math.min(280, width - 24);
+        int rowW = Math.min(300, width - 24);
         int left = width / 2 - rowW / 2;
-        int btnH = height < 250 ? 18 : 20;
-        int gap = height < 250 ? 2 : 4;
-        int y = 42;
+        // Kept below the hint line: the card's top separator must not cut through the text.
+        int top = 42;
+        int footerH = height < 220 ? 18 : 20;
+        footerY = height - footerH - 8;
+        int available = Math.max(60, footerY - 18 - top);
+        int gap = available >= VBVKeybinds.COUNT * 24 ? 4 : 2;
+        int rowH = Math.max(14, Math.min(20, (available - gap * (VBVKeybinds.COUNT - 1)) / VBVKeybinds.COUNT));
+        int y = top;
         for (int action = 0; action < VBVKeybinds.COUNT; action++) {
             final int index = action;
-            rows[action] = Button.builder(label(action), button -> beginListening(index))
-                .bounds(left, y, rowW, btnH).build();
-            addRenderableWidget(rows[action]);
-            y += btnH + gap;
+            addRenderableWidget(new VBVUi.OptionButton(left, y, rowW, rowH,
+                () -> VBVKeybinds.name(index),
+                () -> listening == index ? "Press a key..." : VBVKeybinds.keyName(VBVKeybinds.code(index)),
+                button -> beginListening(index)));
+            y += rowH + gap;
         }
+        int bottom = y - gap;
+        panelX = left - 6;
+        panelY = top - 6;
+        panelW = rowW + 12;
+        panelH = bottom - top + 12;
         int half = (rowW - 4) / 2;
         addRenderableWidget(Button.builder(Component.literal("Reset to Defaults"), button -> {
             VBVKeybinds.resetAll();
             applyAndSave();
-            refreshLabels();
-        }).bounds(left, y + gap, half, btnH).build());
+        }).bounds(left, footerY, half, footerH).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
-            .bounds(left + half + 4, y + gap, half, btnH).build());
+            .bounds(left + half + 4, footerY, rowW - half - 4, footerH).build());
     }
 
     private void beginListening(int action) {
         listening = action;
-        refreshLabels();
-    }
-
-    private Component label(int action) {
-        if (listening == action) {
-            return Component.literal(VBVKeybinds.name(action) + ": press a key...");
-        }
-        return Component.literal(VBVKeybinds.label(action));
-    }
-
-    private void refreshLabels() {
-        for (int action = 0; action < VBVKeybinds.COUNT; action++) {
-            if (rows[action] != null) rows[action].setMessage(label(action));
-        }
     }
 
     private static void applyAndSave() {
@@ -88,7 +87,6 @@ public final class VBVKeybindConfigScreen extends Screen {
                     applyAndSave();
                 }
             }
-            refreshLabels();
             return true;
         }
         return super.keyPressed(event);
@@ -103,16 +101,19 @@ public final class VBVKeybindConfigScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        VBVUi.panel(graphics, panelX, panelY, panelW, panelH);
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         String heading = title.getString();
-        graphics.text(font, heading, width / 2 - font.width(heading) / 2, 16, 0xFFFFFFFF, true);
+        graphics.text(font, heading, width / 2 - font.width(heading) / 2, 10, VBVUi.TEXT, true);
         String hint = listening >= 0
             ? "Press the key you want, or Escape to cancel."
             : "Click a key, then press the new one. Escape closes this menu.";
-        graphics.text(font, hint, width / 2 - font.width(hint) / 2, 28, TEXT_DIM, true);
+        hint = VBVUi.fit(font, hint, width - 16);
+        graphics.text(font, hint, width / 2 - font.width(hint) / 2, 23, VBVUi.TEXT_DIM, true);
         String conflict = conflictWarning();
-        if (!conflict.isEmpty() && height >= 190) {
-            graphics.text(font, conflict, width / 2 - font.width(conflict) / 2, height - 44, WARN, true);
+        if (!conflict.isEmpty() && height >= 210) {
+            conflict = VBVUi.fit(font, conflict, width - 16);
+            graphics.text(font, conflict, width / 2 - font.width(conflict) / 2, footerY - 12, WARN, true);
         }
     }
 

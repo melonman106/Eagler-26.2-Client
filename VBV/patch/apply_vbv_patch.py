@@ -47,6 +47,8 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_ctm_hooks.py",
     "patch_polytone_hooks.py",
     "patch_boot_hooks.py",
+    "patch_boot_splash.py",
+    "patch_pregame_launcher.py",
     "patch_loading_theme.py",
     "patch_perf_hooks.py",
     "pack_json_merge.py",
@@ -100,6 +102,8 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(custom_sky_hooks)",
     "subprocess.run([sys.executable, str(ctm_hooks)",
     "subprocess.run([sys.executable, str(polytone_hooks)",
+    "subprocess.run([sys.executable, str(boot_splash)",
+    "subprocess.run([sys.executable, str(pregame)",
     "subprocess.run([sys.executable, str(loading_theme)",
     "subprocess.run([sys.executable, str(boot_hooks)",
     "subprocess.run([sys.executable, str(screenshot_storage)",
@@ -572,6 +576,12 @@ if cit_hooks.is_file():
 boot_splash = PATCH_DIR / "patch_boot_splash.py"
 if boot_splash.is_file():
     subprocess.run([sys.executable, str(boot_splash), *sys.argv[1:]], check=True)
+
+# Pre-game launcher: the countdown page becomes the launcher, and the game boot waits for
+# its Play button. Runs after boot_splash because it replaces that page.
+pregame = PATCH_DIR / "patch_pregame_launcher.py"
+if pregame.is_file():
+    subprocess.run([sys.executable, str(pregame), *sys.argv[1:]], check=True)
 
 # Start-up flow: skip the profile/skin screen that upstream wraps around the title screen, so the
 # game opens on the main menu. The editor is still reachable from the title screen.

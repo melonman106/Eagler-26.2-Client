@@ -82,7 +82,7 @@ public final class VBVRequiredModsScreen extends Screen {
         }
         for (RequiredMods.Check check : checks) {
             if (check.state() == RequiredMods.State.NOT_ACTIVE) {
-                return "Installed, but not active on this server. Turn the mods on in Imported Mods, or reload the page.";
+                return "Installed, but not active on this server. Reload the page, or turn it on in the Launcher's Mods page.";
             }
             if (check.state() == RequiredMods.State.MANUAL) {
                 return "Some files have no download URL; install them by hand.";
@@ -146,6 +146,7 @@ public final class VBVRequiredModsScreen extends Screen {
             } else if (!current.entry().id().equals(result.id())) {
                 failed(current, "the installed file calls itself \"" + result.id() + "\"");
             } else {
+                VBVInstances.addImported(result.id());
                 installed++;
             }
         } catch (Throwable t) {

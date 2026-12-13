@@ -97,6 +97,11 @@ public final class VBVPunchyConfigScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        int panelX = Math.max(2, width / 2 - 136);
+        int panelRight = Math.min(width - 2, width / 2 + 136);
+        int panelTop = controlsTop() - 6;
+        int panelBottom = Math.min(height - 34, controlsTop() + 5 * ROW);
+        VBVUi.panel(graphics, panelX, panelTop, panelRight - panelX, panelBottom - panelTop);
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         String heading = title.getString();
         graphics.text(font, heading, width / 2 - font.width(heading) / 2, 14, 0xFFFFFFFF, true);

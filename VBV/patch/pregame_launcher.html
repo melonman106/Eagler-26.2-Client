@@ -1,0 +1,554 @@
+<!-- VBV_PREGAME_LAUNCHER: the game does not start until the Play button calls __vbvBeginLoad(). -->
+<style>
+  .vbv-pregame, .vbv-pregame * { box-sizing: border-box; }
+  .vbv-pregame {
+    margin: 0; position: fixed; inset: 0; z-index: 2147483647; overflow: hidden;
+    background: #0f1419; color: #f2f5f7;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none;
+  }
+  .vbv-pregame ::-webkit-scrollbar { width: 8px; height: 8px; }
+  .vbv-pregame ::-webkit-scrollbar-thumb { background: #2a323b; }
+  .vbv-shell { display: flex; width: 100%; height: 100%; min-height: 0; }
+  .vbv-rail {
+    width: 218px; flex: none; background: #151b22; border-right: 1px solid #0b0f13;
+    display: flex; flex-direction: column; padding: 22px 12px 14px; gap: 16px;
+  }
+  .vbv-logo { padding: 0 8px 14px; border-bottom: 1px solid #2a323b; }
+  .vbv-logo strong { display: block; color: #1bd96a; font-size: 23px; letter-spacing: 0.18em; line-height: 1; }
+  .vbv-logo span { display: block; margin-top: 6px; color: #9ba6b2; font-size: 9px; letter-spacing: 0.28em; }
+  .vbv-nav { display: flex; flex-direction: column; gap: 4px; }
+  .vbv-nav button {
+    min-height: 38px; width: 100%; border: 1px solid transparent; border-left: 3px solid transparent;
+    background: transparent; color: #9ba6b2; text-align: left; padding: 0 11px; cursor: pointer;
+    font: inherit; font-size: 13px; letter-spacing: 0.04em;
+  }
+  .vbv-nav button:hover { background: #1a2027; color: #f2f5f7; }
+  .vbv-nav button.active { background: #19251e; border-left-color: #1bd96a; color: #1bd96a; }
+  .vbv-rail-foot { margin-top: auto; padding: 12px 8px 0; border-top: 1px solid #2a323b; color: #65717d; font-size: 9px; line-height: 1.7; letter-spacing: 0.12em; }
+  .vbv-main { flex: 1; min-width: 0; height: 100%; overflow: auto; padding: 24px clamp(16px, 4vw, 48px) 54px; position: relative; }
+  .vbv-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 15px; border-bottom: 1px solid #2a323b; padding-bottom: 16px; margin-bottom: 22px; }
+  .vbv-head h1 { margin: 0; font-size: clamp(22px, 3.2vw, 34px); letter-spacing: 0.02em; line-height: 1.1; }
+  .vbv-head p { margin: 7px 0 0; color: #9ba6b2; font-size: 12px; line-height: 1.4; }
+  .vbv-build { flex: none; color: #65717d; font-size: 9px; letter-spacing: 0.14em; text-align: right; line-height: 1.7; }
+  .vbv-view[hidden] { display: none; }
+  .vbv-card { background: #1a2027; border: 1px solid #2a323b; position: relative; }
+  .vbv-card.green { border-color: #1bd96a; }
+  .vbv-card.green::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: #1bd96a; }
+  .vbv-home-card { padding: 20px; display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; }
+  .vbv-home-card .vbv-home-info { flex: 1 1 220px; min-width: 0; }
+  .vbv-eyebrow { color: #1bd96a; font-size: 9px; letter-spacing: 0.2em; }
+  .vbv-home-name { margin: 6px 0 4px; font-size: clamp(24px, 4vw, 40px); line-height: 1.05; }
+  .vbv-muted { color: #9ba6b2; font-size: 11px; line-height: 1.55; }
+  .vbv-warn { color: #ffb86b; }
+  .vbv-play-row { display: flex; gap: 8px; flex-wrap: wrap; width: 100%; }
+  .vbv-btn {
+    font: inherit; font-size: 12px; letter-spacing: 0.06em; cursor: pointer;
+    padding: 11px 16px; min-height: 38px; color: #f2f5f7; background: #24303a;
+    border: 1px solid #34404b; border-radius: 2px;
+  }
+  .vbv-btn:hover { border-color: #7a8794; background: #2a3742; }
+  .vbv-btn.green { background: #1bd96a; border-color: #7bf2b0; color: #07120b; font-weight: 700; }
+  .vbv-btn.green:hover { background: #38e982; }
+  .vbv-btn.danger { background: #3b2026; border-color: #8f414a; color: #ffc2c2; }
+  .vbv-btn:disabled { opacity: 0.55; cursor: wait; }
+  .vbv-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; margin-top: 14px; }
+  .vbv-section-title { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 22px 0 9px; }
+  .vbv-section-title h2 { margin: 0; font-size: 13px; letter-spacing: 0.08em; color: #d8e0e6; }
+  .vbv-section-title span { color: #65717d; font-size: 10px; }
+  .vbv-instance-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .vbv-instance { padding: 15px; min-height: 112px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; text-align: left; color: inherit; font: inherit; }
+  .vbv-instance:hover { border-color: #7a8794; }
+  .vbv-instance.active { border-color: #1bd96a; background: #19251e; }
+  .vbv-instance .tag { color: #1bd96a; font-size: 8px; letter-spacing: 0.18em; }
+  .vbv-instance strong { font-size: 18px; line-height: 1.1; overflow-wrap: anywhere; }
+  .vbv-instance small { color: #9ba6b2; font-size: 10px; line-height: 1.45; }
+  .vbv-instance .pick { margin-top: auto; color: #9ba6b2; font-size: 9px; letter-spacing: 0.12em; }
+  .vbv-mod-list { display: flex; flex-direction: column; gap: 1px; border: 1px solid #2a323b; background: #2a323b; }
+  .vbv-mod { display: flex; align-items: center; gap: 12px; padding: 11px 12px; background: #1a2027; min-height: 54px; }
+  .vbv-mod .copy { flex: 1; min-width: 0; }
+  .vbv-mod .copy strong { display: block; font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
+  .vbv-mod .copy small { display: block; margin-top: 3px; color: #7d8995; font-size: 10px; line-height: 1.35; }
+  .vbv-switch { flex: none; position: relative; width: 44px; height: 24px; border: 0; border-radius: 13px; background: #2a323b; cursor: pointer; padding: 0; }
+  .vbv-switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #8b96a1; transition: transform 120ms ease, background 120ms ease; }
+  .vbv-switch[aria-checked="true"] { background: #0e8a45; }
+  .vbv-switch[aria-checked="true"]::after { transform: translateX(20px); background: #eafff2; }
+  .vbv-switch:focus-visible, .vbv-btn:focus-visible, .vbv-nav button:focus-visible, .vbv-instance:focus-visible { outline: 2px solid #1bd96a; outline-offset: 2px; }
+  .vbv-mod-state { flex: none; width: 28px; color: #1bd96a; font-size: 9px; letter-spacing: 0.08em; text-align: right; }
+  .vbv-mod-state.off { color: #7d8995; }
+  .vbv-note { margin: 12px 0 0; padding: 11px 12px; border: 1px solid #2a323b; background: #151b22; color: #9ba6b2; font-size: 11px; line-height: 1.5; }
+  .vbv-storage-status { margin: 0 0 12px; padding: 13px 14px; border: 1px solid #2a323b; background: #151b22; font-size: 11px; line-height: 1.5; }
+  .vbv-storage-status strong { display: block; color: #d8e0e6; font-size: 10px; letter-spacing: 0.12em; margin-bottom: 3px; }
+  .vbv-storage-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .vbv-settings-list { display: flex; flex-direction: column; gap: 8px; max-width: 680px; }
+  .vbv-setting { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 14px; background: #1a2027; border: 1px solid #2a323b; }
+  .vbv-setting strong { font-size: 12px; font-weight: 500; }
+  .vbv-setting small { display: block; margin-top: 3px; color: #7d8995; font-size: 10px; }
+  .vbv-status {
+    position: fixed; left: auto; right: 18px; bottom: 12px; z-index: 2; max-width: min(520px, calc(100vw - 260px));
+    font-size: 11px; line-height: 1.35; color: #ffb86b; text-align: right;
+    background: rgba(15, 20, 25, 0.94); border: 1px solid #2a323b; padding: 6px 10px;
+    pointer-events: none;
+  }
+  .vbv-status:empty { display: none; }
+  .vbv-status.good { color: #1bd96a; }
+  @media (max-width: 760px) {
+    .vbv-shell { flex-direction: column; }
+    .vbv-rail { width: 100%; height: auto; padding: 11px 12px; border-right: 0; border-bottom: 1px solid #0b0f13; gap: 9px; }
+    .vbv-logo { padding: 0 2px 8px; display: flex; align-items: baseline; gap: 10px; }
+    .vbv-logo strong { font-size: 18px; }
+    .vbv-logo span { margin: 0; }
+    .vbv-nav { flex-direction: row; overflow-x: auto; gap: 2px; }
+    .vbv-nav button { width: auto; min-height: 34px; border-left: 0; border-bottom: 2px solid transparent; text-align: center; padding: 0 10px; white-space: nowrap; }
+    .vbv-nav button.active { border-left: 0; border-bottom-color: #1bd96a; }
+    .vbv-rail-foot { display: none; }
+    .vbv-main { height: auto; flex: 1; padding: 17px 14px 50px; }
+    .vbv-status { left: 14px; right: 14px; bottom: 9px; max-width: none; text-align: left; }
+  }
+  @media (max-height: 560px) and (min-width: 761px) {
+    .vbv-rail { padding-top: 12px; }
+    .vbv-logo { padding-bottom: 8px; }
+    .vbv-logo strong { font-size: 18px; }
+    .vbv-main { padding-top: 15px; }
+    .vbv-head { padding-bottom: 9px; margin-bottom: 13px; }
+    .vbv-head p { display: none; }
+  }
+</style>
+<div id="launch_countdown_screen" class="vbv-pregame" role="dialog" aria-modal="true" aria-label="VBV Launcher">
+  <div class="vbv-shell">
+    <aside class="vbv-rail">
+      <div class="vbv-logo"><strong>VBV</strong><span>LAUNCHER</span></div>
+      <nav class="vbv-nav" aria-label="Launcher pages">
+        <button type="button" data-page="home" class="active">Home</button>
+        <button type="button" data-page="instances">Instances</button>
+        <button type="button" data-page="mods">Mods</button>
+        <button type="button" data-page="storage">Storage</button>
+        <button type="button" data-page="settings">Settings</button>
+      </nav>
+      <div class="vbv-rail-foot">VBV CLIENT<br>EAGLERCRAFT 26.2</div>
+    </aside>
+    <main class="vbv-main">
+      <header class="vbv-head">
+        <div><h1 id="vbv-title">Launcher</h1><p id="vbv-subtitle">Choose an instance and its mods, then press Play.</p></div>
+        <div class="vbv-build">STARTS BEFORE THE GAME<br>GAME WAITS FOR PLAY</div>
+      </header>
+
+      <section class="vbv-view" data-view="home">
+        <div class="vbv-card green vbv-home-card">
+          <div class="vbv-home-info">
+            <div class="vbv-eyebrow">ACTIVE INSTANCE</div>
+            <div class="vbv-home-name" id="vbv-home-name">Default</div>
+            <div class="vbv-muted" id="vbv-home-count">0 built-in mods on</div>
+          </div>
+          <div class="vbv-play-row">
+            <button type="button" class="vbv-btn green" id="vbv-play">PLAY</button>
+            <button type="button" class="vbv-btn" data-go="instances">INSTANCES</button>
+            <button type="button" class="vbv-btn" data-go="mods">MODS</button>
+          </div>
+        </div>
+        <div class="vbv-quick">
+          <button type="button" class="vbv-btn" data-storage="import">IMPORT MODS</button>
+          <button type="button" class="vbv-btn" data-storage="folder">STORAGE FOLDER</button>
+          <button type="button" class="vbv-btn" data-go="settings">SETTINGS</button>
+        </div>
+        <div class="vbv-section-title"><h2>Instances</h2><span>Each one keeps its own switches</span></div>
+        <div class="vbv-instance-grid" id="vbv-home-instances"></div>
+        <p class="vbv-note">The game does not load until Play. The launcher is shown before the loading screen.</p>
+      </section>
+
+      <section class="vbv-view" data-view="instances" hidden>
+        <div class="vbv-instance-grid" id="vbv-instance-list"></div>
+        <p class="vbv-note">The active instance is used at Play. Create, rename or delete instances in the in-game Launcher.</p>
+      </section>
+
+      <section class="vbv-view" data-view="mods" hidden>
+        <div class="vbv-section-title"><h2 id="vbv-mods-title">Built-in mods</h2><span id="vbv-mods-count"></span></div>
+        <div class="vbv-mod-list" id="vbv-mod-list"></div>
+        <p class="vbv-note">Changes apply to the active instance and are saved when you press Play. Imported mods are read after the game starts.</p>
+      </section>
+
+      <section class="vbv-view" data-view="storage" hidden>
+        <div class="vbv-storage-status" id="vbv-storage-status"><strong>STORAGE</strong><span>Checking the folder...</span></div>
+        <div class="vbv-storage-actions">
+          <button type="button" class="vbv-btn green" data-storage="folder">CHOOSE FOLDER</button>
+          <button type="button" class="vbv-btn" data-storage="import">IMPORT MOD ZIP</button>
+          <button type="button" class="vbv-btn" data-storage="reconnect">RECONNECT</button>
+          <button type="button" class="vbv-btn" data-go="home">HOME</button>
+        </div>
+        <p class="vbv-note">Imported zips are written to the selected folder. The game reads them after Play.</p>
+      </section>
+
+      <section class="vbv-view" data-view="settings" hidden>
+        <div class="vbv-settings-list">
+          <div class="vbv-setting"><div><strong>Game settings</strong><small>Open Options after the game starts.</small></div><span class="vbv-muted">IN GAME</span></div>
+          <div class="vbv-setting"><div><strong>Launcher start</strong><small>This page always opens before the game boot.</small></div><span class="vbv-muted">ON</span></div>
+          <div class="vbv-setting"><div><strong>Version</strong><small>VBV Launcher for Eaglercraft 26.2</small></div><span class="vbv-muted">VBV</span></div>
+        </div>
+        <p class="vbv-note">Menu Style, keybinds and mod config pages are in the in-game launcher and Modded Settings.</p>
+      </section>
+
+      <div class="vbv-status" id="vbv-status" role="status" aria-live="polite"></div>
+    </main>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var STORE_KEY = "_eaglercraftX.vbv_feature_config_v2";
+  var INSTANCES_KEY = "launcher.instances.v1";
+  var MODS = [
+    { id: "ukus-armor-hud", name: "Uku's Armor HUD", desc: "Armor and durability on the HUD." },
+    { id: "simple-hud-enhanced", name: "Simple HUD Enhanced", desc: "Coordinates, FPS, direction and more." },
+    { id: "mouse-tweaks", name: "Mouse Tweaks", desc: "Drag, wheel and Shift inventory moves." },
+    { id: "appleskin", name: "AppleSkin", desc: "Food, saturation and hunger preview." },
+    { id: "gamma-utils", name: "Gamma Utils", desc: "Brightness and gamma controls." },
+    { id: "zoomify", name: "Zoomify", desc: "Hold or toggle zoom." },
+    { id: "betterf3", name: "BetterF3", desc: "A clearer debug screen." },
+    { id: "vbv-minimap", name: "World Map", desc: "Explored terrain and waypoints." },
+    { id: "jade", name: "Jade", desc: "Block and entity information." },
+    { id: "betteradvancements", name: "Better Advancements", desc: "A larger advancement tree." },
+    { id: "enchdesc", name: "Enchantment Descriptions", desc: "One line under each enchantment." },
+    { id: "shulkerboxtooltip", name: "Shulker Box Tooltip", desc: "Preview shulker contents." },
+    { id: "custom-crosshair", name: "Custom Crosshair", desc: "A configurable crosshair." },
+    { id: "vbv-potion-hud", name: "Potion HUD", desc: "Active effects on screen." },
+    { id: "vbv-inventory-sorter", name: "Inventory Sorter", desc: "Sort inventory stacks." },
+    { id: "chatheads", name: "Chat Heads", desc: "Player skins in chat." },
+    { id: "punchy", name: "Punchy", desc: "First-person arm and item motion." },
+    { id: "vbv-optifine", name: "OptiFine", desc: "CEM, CTM and emissive textures." },
+    { id: "vbv-first-person-animations", name: "First-Person Animations", desc: "Arm swing and use motion." },
+    { id: "vbv-polytone", name: "Polytone", desc: "Pack colours, models and fog." }
+  ];
+  var PVP_OFF = { "ukus-armor-hud": 1, "simple-hud-enhanced": 1, "vbv-minimap": 1, "jade": 1, "chatheads": 1, "betterf3": 1, "vbv-potion-hud": 1, "appleskin": 1 };
+  var MOD_IDS = MODS.map(function (m) { return m.id; });
+  var state = null;
+  var page = "home";
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function allIds() { return MOD_IDS.slice(); }
+  function defaults() {
+    var all = allIds();
+    return {
+      active: "default",
+      order: ["default", "pvp", "shaders"],
+      sets: {
+        default: { id: "default", name: "Default", builtins: all.slice(), importedIds: [] },
+        pvp: { id: "pvp", name: "PvP", builtins: all.filter(function (id) { return !PVP_OFF[id]; }), importedIds: [] },
+        shaders: { id: "shaders", name: "Shaders", builtins: all.slice(), importedIds: [] }
+      }
+    };
+  }
+  function decodeB64(text) {
+    var binary = atob(text);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    if (window.TextDecoder) return new TextDecoder("utf-8").decode(bytes);
+    return decodeURIComponent(escape(binary));
+  }
+  function unescapeConfig(value) {
+    // Same order as VBVConfigText.decode(): a doubled backslash is a literal backslash,
+    // so protect it before turning \\n into a newline.
+    return String(value || "").replace(/\\\\/g, "\u0000").replace(/\\n/g, "\n").replace(/\u0000/g, "\\");
+  }
+  function escapeConfig(value) {
+    return String(value || "").replace(/\\/g, "\\\\").replace(/\n/g, "\\n");
+  }
+  function encodeB64(text) {
+    var source = String(text || "");
+    if (!window.TextEncoder) return btoa(unescape(encodeURIComponent(source)));
+    var bytes = new TextEncoder().encode(source);
+    var binary = "";
+    for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+  }
+  function fromConfig() {
+    var raw;
+    try { raw = localStorage.getItem(STORE_KEY); } catch (e) { return null; }
+    if (!raw) return null;
+    var text;
+    try { text = decodeB64(raw); } catch (e) { return null; }
+    var value = null;
+    var lines = text.split("\n");
+    for (var i = 0; i < lines.length; i++) {
+      var at = lines[i].indexOf("=");
+      if (at > 0 && lines[i].slice(0, at) === INSTANCES_KEY) {
+        value = unescapeConfig(lines[i].slice(at + 1));
+        break;
+      }
+    }
+    if (value == null) return null;
+    var rows = value.split("\n");
+    var active = "";
+    var found = [];
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r];
+      if (!row) continue;
+      if (row.indexOf("active=") === 0) { active = row.slice(7).trim(); continue; }
+      var parts = row.split("\t");
+      if (parts.length < 2 || !parts[0] || !parts[1]) continue;
+      // Keep ids this page does not know yet: a later build can add a built-in mod, and Play
+      // must not clear it just because this launcher has no switch for it.
+      var builtins = (parts[2] || "").split(",").filter(Boolean);
+      var importedIds = (parts[3] || "").split(",").filter(Boolean);
+      found.push({ id: parts[0], name: parts[1], builtins: builtins, importedIds: importedIds });
+    }
+    if (!found.length) return null;
+    var sets = {};
+    var order = [];
+    found.forEach(function (item) { sets[item.id] = item; order.push(item.id); });
+    if (!sets[active]) active = order[0];
+    return { active: active, order: order, sets: sets };
+  }
+  function loadState() {
+    var configured = fromConfig();
+    state = configured || defaults();
+    return state;
+  }
+  function active() { return state.sets[state.active] || state.sets[state.order[0]]; }
+  function hasBuiltin(instance, id) { return instance.builtins.indexOf(id) >= 0; }
+  function setBuiltin(instance, id, on) {
+    var at = instance.builtins.indexOf(id);
+    if (on && at < 0) instance.builtins.push(id);
+    if (!on && at >= 0) instance.builtins.splice(at, 1);
+  }
+  var statusTimer = 0;
+  function status(text, good) {
+    var el = $("vbv-status");
+    if (!el) return;
+    window.clearTimeout(statusTimer);
+    el.textContent = text || "";
+    el.className = "vbv-status" + (good ? " good" : "");
+    if (text) {
+      statusTimer = window.setTimeout(function () {
+        if (el.textContent === text) { el.textContent = ""; el.className = "vbv-status"; }
+      }, 4500);
+    }
+  }
+  function showPage(next) {
+    page = next;
+    var titles = { home: "Launcher", instances: "Instances", mods: "Mods", storage: "Storage", settings: "Settings" };
+    var subs = {
+      home: "Choose an instance and its built-in mods, then press Play.",
+      instances: "Select the built-in set. Imported mods stay as loaded for this boot.",
+      mods: "Turn the active instance's built-in mods on or off.",
+      storage: "Choose the folder and import mod zips before the game starts.",
+      settings: "The game settings open after Play."
+    };
+    $("vbv-title").textContent = titles[next] || "Launcher";
+    $("vbv-subtitle").textContent = subs[next] || "";
+    var views = document.querySelectorAll(".vbv-view");
+    for (var i = 0; i < views.length; i++) views[i].hidden = views[i].getAttribute("data-view") !== next;
+    var navs = document.querySelectorAll(".vbv-nav button");
+    for (var n = 0; n < navs.length; n++) navs[n].classList.toggle("active", navs[n].getAttribute("data-page") === next);
+    var main = document.querySelector(".vbv-main");
+    if (main) main.scrollTop = 0;
+    render();
+  }
+  function instanceCard(item, compact) {
+    var isActive = item.id === state.active;
+    var on = item.builtins.length;
+    return '<button type="button" class="vbv-card vbv-instance' + (isActive ? " active" : "") + '" data-instance="' + esc(item.id) + '">' +
+      '<span class="tag">' + (isActive ? "ACTIVE INSTANCE" : (compact ? "INSTANCE" : "SELECT INSTANCE")) + '</span>' +
+      '<strong>' + esc(item.name) + '</strong>' +
+      '<small>' + on + ' built-in on</small>' +
+      '<span class="pick">' + (isActive ? "IN USE" : "USE THIS SET") + '</span>' +
+      '</button>';
+  }
+  function renderHome() {
+    var item = active();
+    $("vbv-home-name").textContent = item.name;
+    $("vbv-home-count").textContent = item.builtins.length + " built-in mods on";
+    var cards = state.order.map(function (id) { return instanceCard(state.sets[id], true); }).join("");
+    $("vbv-home-instances").innerHTML = cards;
+  }
+  function renderInstances() {
+    $("vbv-instance-list").innerHTML = state.order.map(function (id) { return instanceCard(state.sets[id], false); }).join("");
+  }
+  function renderMods() {
+    var item = active();
+    $("vbv-mods-title").textContent = "Built-in mods · " + item.name;
+    $("vbv-mods-count").textContent = item.builtins.length + " / " + MODS.length + " on";
+    var html = MODS.map(function (mod) {
+      var on = hasBuiltin(item, mod.id);
+      return '<div class="vbv-mod"><div class="copy"><strong>' + esc(mod.name) + '</strong><small>' + esc(mod.desc) + '</small></div>' +
+        '<span class="vbv-mod-state' + (on ? "" : " off") + '">' + (on ? "ON" : "OFF") + '</span>' +
+        '<button type="button" class="vbv-switch" role="switch" aria-checked="' + (on ? "true" : "false") + '" aria-label="' + esc(mod.name) + '" data-mod="' + esc(mod.id) + '"></button></div>';
+    }).join("");
+    $("vbv-mod-list").innerHTML = html;
+  }
+  function render() {
+    if (!state) loadState();
+    renderHome();
+    renderInstances();
+    renderMods();
+  }
+  function instanceConfigValue() {
+    var item = active();
+    var text = "active=" + item.id;
+    for (var i = 0; i < state.order.length; i++) {
+      var set = state.sets[state.order[i]];
+      if (!set) continue;
+      text += "\n" + set.id + "\t" + set.name + "\t" + set.builtins.join(",") + "\t" + (set.importedIds || []).join(",");
+    }
+    return text;
+  }
+  function saveSelection() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY) || "";
+      var text = raw ? decodeB64(raw) : "";
+      var lines = text ? text.split("\n") : [];
+      var line = INSTANCES_KEY + "=" + escapeConfig(instanceConfigValue());
+      var replaced = false;
+      for (var i = 0; i < lines.length; i++) {
+        if (lines[i].slice(0, INSTANCES_KEY.length + 1) === INSTANCES_KEY + "=") {
+          lines[i] = line;
+          replaced = true;
+          break;
+        }
+      }
+      if (!replaced) lines.push(line);
+      localStorage.setItem(STORE_KEY, encodeB64(lines.join("\n")));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function scanModsNow() {
+    var s = window.VBVStorage;
+    if (!s || !s.modsScanStart || !s.modsScanning) return Promise.resolve();
+    return new Promise(function (resolve) {
+      var started = Date.now();
+      try { s.modsScanStart(); } catch (e) { resolve(); return; }
+      (function poll() {
+        var scanning = false;
+        try { scanning = !!s.modsScanning(); } catch (e) { scanning = false; }
+        if (!scanning || Date.now() - started > 12000) resolve();
+        else setTimeout(poll, 100);
+      })();
+    });
+  }
+  function storageStatus() {
+    var el = $("vbv-storage-status");
+    if (!el) return;
+    if (!window.VBVStorage) {
+      el.innerHTML = "<strong>STORAGE</strong><span>Storage tools are not available in this build. Use the in-game Launcher.</span>";
+      return;
+    }
+    var s = {};
+    try { s = window.VBVStorage.status ? window.VBVStorage.status() : {}; } catch (e) { s = {}; }
+    var connected = !!(s && s.connected);
+    var folder = s && s.folder ? String(s.folder) : "";
+    var error = s && s.writeError ? String(s.writeError) : "";
+    el.innerHTML = "<strong>STORAGE</strong><span>" + (connected ? "Connected: " + esc(folder || "folder") : "No storage folder connected.") +
+      (error ? " " + esc(error) : "") + "</span>";
+  }
+  function chooseFolder() {
+    if (!window.VBVStorage || !window.VBVStorage.chooseFolder) { status("Storage tools are not available.", false); return; }
+    status("Choose a folder in the browser prompt...", false);
+    try {
+      Promise.resolve(window.VBVStorage.chooseFolder()).then(function (ok) {
+        storageStatus();
+        status(ok ? "Storage folder connected." : "No folder was chosen.", !!ok);
+      }, function (e) { status("Could not open the folder: " + e, false); });
+    } catch (e) { status("Could not open the folder: " + e, false); }
+  }
+  function reconnect() {
+    if (!window.VBVStorage || !window.VBVStorage.reconnect) { status("Storage tools are not available.", false); return; }
+    status("Reconnecting storage...", false);
+    try {
+      Promise.resolve(window.VBVStorage.reconnect()).then(function (ok) {
+        storageStatus();
+        status(ok ? "Storage folder reconnected." : "No saved folder could be reconnected.", !!ok);
+      }, function (e) { status("Could not reconnect: " + e, false); });
+    } catch (e) { status("Could not reconnect: " + e, false); }
+  }
+  function importMods() {
+    if (!window.VBVStorage || !window.VBVStorage.importFile) { status("Storage tools are not available.", false); return; }
+    status("Choose a mod zip...", false);
+    try {
+      Promise.resolve(window.VBVStorage.importFile("mod", ".zip", "Mods")).then(function (ok) {
+        if (!ok) { storageStatus(); status("Import cancelled.", false); return; }
+        status("Mod imported. Reading the Mods folder...", true);
+        return scanModsNow().then(function () {
+          storageStatus();
+          status("Mod imported. It loads when you press Play.", true);
+        });
+      }, function (e) { status("Import failed: " + e, false); })
+        .catch(function (e) { status("Import failed: " + e, false); });
+    } catch (e) { status("Import failed: " + e, false); }
+  }
+  var playing = false;
+  function play() {
+    if (playing) return;
+    playing = true;
+    var button = $("vbv-play");
+    if (button) { button.disabled = true; button.textContent = "PREPARING..."; }
+    var saved = saveSelection();
+    status(saved ? "Preparing the game..." : "Preparing the game. The instance could not be saved, but Play will still use it.", saved);
+    scanModsNow().then(function () {
+      var item = active();
+      window.__vbvPreGameLaunch = item.id + "|" + item.builtins.join(",");
+      status("Starting the game...", true);
+      if (button) button.textContent = "STARTING...";
+      if (typeof window.__vbvBeginLoad !== "function") {
+        status("The game boot hook is missing from this build.", false);
+        playing = false;
+        if (button) { button.disabled = false; button.textContent = "PLAY"; }
+        return;
+      }
+      window.__vbvBeginLoad();
+    });
+  }
+  function selectInstance(id) {
+    if (!state.sets[id]) return;
+    state.active = id;
+    render();
+    status("Active instance: " + state.sets[id].name, true);
+    showPage("home");
+  }
+  function toggleMod(id) {
+    var item = active();
+    var next = !hasBuiltin(item, id);
+    setBuiltin(item, id, next);
+    renderMods();
+    status((next ? "On: " : "Off: ") + (MODS.filter(function (m) { return m.id === id; })[0] || { name: id }).name, true);
+  }
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var nav = target.closest("[data-page]");
+    if (nav) { showPage(nav.getAttribute("data-page")); return; }
+    var go = target.closest("[data-go]");
+    if (go) { showPage(go.getAttribute("data-go")); return; }
+    var instance = target.closest("[data-instance]");
+    if (instance) { selectInstance(instance.getAttribute("data-instance")); return; }
+    var mod = target.closest("[data-mod]");
+    if (mod) { toggleMod(mod.getAttribute("data-mod")); return; }
+    var storage = target.closest("[data-storage]");
+    if (storage) {
+      var action = storage.getAttribute("data-storage");
+      if (action === "folder") chooseFolder();
+      else if (action === "import") importMods();
+      else if (action === "reconnect") reconnect();
+      return;
+    }
+    if (target.closest("#vbv-play")) play();
+  });
+  window.addEventListener("vbv:storage-status", storageStatus);
+  if (!document.getElementById("launch_countdown_screen")) return; // ?autostart already removed it
+  try {
+    loadState();
+    render();
+    showPage("home");
+    storageStatus();
+    var playButton = $("vbv-play");
+    if (playButton && playButton.focus) playButton.focus();
+  } catch (e) {
+    status("The launcher could not read its saved instances. Defaults are shown.", false);
+    try { state = defaults(); render(); } catch (ignored) {}
+  }
+})();
+</script>

@@ -78,16 +78,16 @@ public class VBVDungeonsTitleScreen extends TitleScreen {
     @Override protected void init() {
         // VBVClient.init() loads the saved settings, so the style is only known after it runs.
         VBVClient.init();
-        if (VBVMenuStyle.isBedrock()) {
-            // The title-screen hook always opens this class first; the saved style picks the layout.
-            VBVNav.open(new VBVBedrockTitleScreen());
-            return;
-        }
         VBVBoot.menuReached();
         if (!VBVSplashScreen.isDone()) {
             // First visit this launch: show "press any button to begin" first. Pressing a button
             // opens a fresh copy of this screen.
             VBVSplashScreen.show(this);
+            return;
+        }
+        if (VBVMenuStyle.isBedrock()) {
+            // The title-screen hook always opens this class first; the saved style picks the layout.
+            VBVNav.open(new VBVBedrockTitleScreen());
             return;
         }
         super.init();

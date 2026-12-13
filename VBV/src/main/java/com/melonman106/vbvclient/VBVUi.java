@@ -1,5 +1,6 @@
 package com.melonman106.vbvclient;
 
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -99,6 +100,55 @@ public final class VBVUi {
                 return;
             }
             extractDefaultLabel(graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
+        }
+    }
+
+    /**
+     * Wide settings row: the setting name sits on the left and its current value on the right, so
+     * long lists stay readable without turning every value into part of the button label. A null
+     * value draws a link row with a chevron instead. The vanilla sprite is kept, so config pages
+     * still match the rest of the game.
+     */
+    public static final class OptionButton extends Button {
+        private static final int PAD = 8;
+        private final Supplier<String> name;
+        private final Supplier<String> value;
+
+        public OptionButton(int x, int y, int w, int h, Supplier<String> name, Supplier<String> value,
+                            Button.OnPress onPress) {
+            super(x, y, w, h, Component.literal(name.get()), onPress, DEFAULT_NARRATION);
+            this.name = name;
+            this.value = value;
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+            extractDefaultSprite(graphics);
+            Font font = Minecraft.getInstance().font;
+            int textY = getY() + (getHeight() - font.lineHeight) / 2;
+            String rawValue = value == null ? null : value.get();
+            String shownValue = rawValue == null ? ""
+                : fit(font, rawValue, Math.max(20, (getWidth() - PAD * 2) / 2));
+            int valueWidth = shownValue.isEmpty() ? 0 : font.width(shownValue);
+            int labelWidth = Math.max(0, getWidth() - PAD * 2 - 8
+                - (valueWidth > 0 ? valueWidth + 8 : 0));
+            String shownName = fit(font, name.get(), labelWidth);
+            graphics.text(font, shownName, getX() + PAD, textY, active ? TEXT : TEXT_DISABLED, true);
+            if (value == null) {
+                chevron(graphics, getX() + getWidth() - PAD - 5, getY() + (getHeight() - 9) / 2, TEXT_DIM);
+                return;
+            }
+            if (valueWidth > 0) {
+                graphics.text(font, shownValue, getX() + getWidth() - PAD - valueWidth, textY,
+                    valueColor(shownValue), true);
+            }
+        }
+
+        private int valueColor(String text) {
+            if (!active) return TEXT_DISABLED;
+            if ("ON".equals(text) || "1".equals(text)) return VBVTheme.accentLight();
+            if ("OFF".equals(text) || "0".equals(text)) return TEXT_DIM;
+            return TEXT;
         }
     }
 

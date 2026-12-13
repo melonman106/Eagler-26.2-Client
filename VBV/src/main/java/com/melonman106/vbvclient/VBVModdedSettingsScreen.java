@@ -6,6 +6,7 @@ import java.util.function.Consumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.tabs.MenuTabBar;
 import net.minecraft.client.gui.components.tabs.Tab;
 import net.minecraft.client.gui.components.tabs.TabManager;
@@ -28,6 +29,8 @@ public final class VBVModdedSettingsScreen extends Screen {
     private static final int TEXT_DIM = 0xFFB8B0A0;
     private static final int ERROR = 0xFFFF6B6B;
     private static final int COPY_LABEL_TICKS = 40;
+    private static final String GITHUB_URL = "https://github.com/" + VBVNotifications.REPO;
+    private static final String DISCORD_URL = "https://discord.gg/dfrAzB4QHt";
 
     /** One page of settings, in tab order. */
     private enum Page {
@@ -250,8 +253,18 @@ public final class VBVModdedSettingsScreen extends Screen {
     }
 
     private void buildTools(PageTab tab) {
+        addButton(tab, "Launcher...", button ->
+            VBVNav.open(new VBVModrinthLauncherScreen(this, VBVModrinthLauncherScreen.Page.HOME)));
         addButton(tab, "Mod Settings...", button -> VBVNav.open(new VBVModsScreen(this)));
         addButton(tab, "Diagnostics...", button -> VBVNav.open(new VBVDiagnosticsScreen(this)));
+        addLink(tab, "GitHub Repo", GITHUB_URL);
+        addLink(tab, "Join Discord", DISCORD_URL);
+    }
+
+    /** A Tools button that opens an external page; the tooltip shows the full address. */
+    private void addLink(PageTab tab, String label, String url) {
+        addButton(tab, label, button -> VBVNotifications.openUrl(url))
+            .setTooltip(Tooltip.create(Component.literal(url)));
     }
 
     private Button addButton(PageTab tab, String label, Button.OnPress press) {
@@ -380,8 +393,10 @@ public final class VBVModdedSettingsScreen extends Screen {
                 "Keybinds rebinds the VBV hotkeys (Mods, World Map, voice chat)."
             };
             case TOOLS -> new String[] {
-                "Mod Settings turns the built-in mods on and off and opens their config pages.",
-                "Diagnostics shows what loaded, the frame breakdown and the memory used."
+                "Launcher has the mod on/off switches, instances, storage folder and mod import.",
+                "Mod Settings opens the mod list and each mod's config page; it no longer turns mods off.",
+                "Diagnostics shows what loaded, the frame breakdown and the memory used.",
+                "GitHub Repo and Join Discord open the source code and the community chat in a new tab; hover to see the address."
             };
             default -> new String[0];
         };

@@ -151,7 +151,7 @@ public final class VBVClient {
             }
             VBVExtraFeatures.tick(client);
             VBVFriends.tick(client);
-            VBVVoice.tick(client);
+            VBVVoice.tick();
             VBVInventorySorter.tick(client);
             VBVPolytone.tick();
             VBVWorldMap.tick();
@@ -159,6 +159,14 @@ public final class VBVClient {
             // spike while chunks are loading can still shed caches before the browser kills the tab.
             VBVMemory.tick();
         });
+
+        // The pre-game page writes its instance and switch choice before it starts the boot.
+        // Apply it now, after every mod is registered, so the first title screen already uses it.
+        try {
+            VBVPreGame.apply();
+        } catch (Throwable t) {
+            System.err.println("[VBV Launcher] pre-game choice was not applied: " + t);
+        }
     }
 
     private static void reg(String id, String name, String version, String authors,

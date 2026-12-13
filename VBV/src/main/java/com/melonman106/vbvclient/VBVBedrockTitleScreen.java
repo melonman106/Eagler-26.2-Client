@@ -4,32 +4,49 @@ import net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.model.Model;
+import net.minecraft.client.model.geom.EntityModelSet;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.PlayerModelType;
+import net.minecraft.world.entity.player.PlayerSkin;
 
 /**
- * Bedrock-style main menu: a column of light grey buttons on the left (Play, Settings, Mods,
- * Extras), the player standing on the right with a Social button above and Dressing Room below.
- * The backdrop is the same panorama as the normal VBV menu.
+ * Bedrock-style main menu: a column of dark buttons on the left (Play, Settings, Mods, Extras),
+ * the player standing on the right with a Social button above and Dressing Room below. The
+ * backdrop is the same panorama as the normal VBV menu.
  *
- * <p>Play opens a small chooser so both worlds and servers stay one click away; the other three
- * buttons keep the actions of their normal-menu rows. Picked with Options &gt; Modded Settings &gt;
- * UI &gt; Menu Style; {@link VBVDungeonsTitleScreen} is the Normal layout and redirects here when
- * Bedrock is selected.</p>
+ * <p>The buttons and the Play chooser use the dark-mode Bedrock texture pack, and Play gets a
+ * blue recolour of that pack's button. The player is a 3D 26.2 model whose head turns toward the
+ * mouse, like the skin-editor preview. Play opens a small chooser so both worlds and servers stay
+ * one click away; the other three buttons keep the actions of their normal-menu rows. Picked with
+ * Options &gt; Modded Settings &gt; UI &gt; Menu Style; {@link VBVDungeonsTitleScreen} is the Normal
+ * layout and redirects here when Bedrock is selected.</p>
  *
- * <p>Only the skin texture is read: the player is drawn as a flat front view built from the skin's
- * head, body, arms and legs, so the menu needs no world or entity renderer. Every position comes
- * from {@link #computeLayout()}, and the screen reinitializes when the browser canvas changes
- * size.</p>
+ * <p>Every position comes from {@link #computeLayout()}, and the screen reinitializes when the
+ * browser canvas changes size.</p>
  */
 public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
-    private static final int BORDER = 0xFF000000;
-    private static final int BUTTON = 0xFFC6C6C6;
-    private static final int BUTTON_HOVER = 0xFFE6E6E6;
-    private static final int LABEL = 0xFF3B3B3B;
+    private static final Identifier BUTTON_DARK =
+        Identifier.parse("vbvclient:textures/gui/bedrock/button_dark.png");
+    private static final Identifier BUTTON_BLUE =
+        Identifier.parse("vbvclient:textures/gui/bedrock/button_blue.png");
+    private static final Identifier BUTTON_BLUE_HOVER =
+        Identifier.parse("vbvclient:textures/gui/bedrock/button_blue_hover.png");
+    private static final Identifier PANEL =
+        Identifier.parse("vbvclient:textures/gui/bedrock/panel.png");
+    private static final int LABEL = 0xFFFFFFFF;
     private static final int ICON_NONE = 0;
     private static final int ICON_SOCIAL = 1;
+    private static final float MODEL_HEIGHT = 2.125F;
+    private static final float FIT_SCALE = 0.97F;
+    /** A slight three-quarter pose, so the player reads as a 3D model instead of a flat cut-out. */
+    private static final float BODY_YAW = 15.0F;
+    private static final float BODY_PITCH = -5.0F;
 
     private int layoutWidth = -1;
     private int layoutHeight = -1;
@@ -68,6 +85,9 @@ public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
     /** The Play chooser replaces the menu until Back or a destination is picked. */
     private boolean chooserOpen;
 
+    private Model.Simple wideModel;
+    private Model.Simple slimModel;
+
     public VBVBedrockTitleScreen() {
         super();
     }
@@ -88,6 +108,7 @@ public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
             return;
         }
         initTitleScreen();
+        ensureSkinModels();
         VBVParty.initialize();
         clearWidgets();
         computeLayout();
@@ -174,24 +195,24 @@ public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
 
     private void buildMenu() {
         // The scene draws under every widget: shading, the player and the party list.
-        addRenderableOnly((graphics, mouseX, mouseY, partialTick) -> renderScene(graphics));
+        addRenderableOnly((graphics, mouseX, mouseY, partialTick) -> renderScene(graphics, mouseX, mouseY));
 
-        menu[0] = menuButton("Play", ICON_NONE, this::openChooser);
-        menu[1] = menuButton("Settings", ICON_NONE, () -> VBVNav.openOptions(this));
-        menu[2] = menuButton("Mods", ICON_NONE, () -> VBVNav.open(new VBVModsScreen(this)));
-        menu[3] = menuButton("Extras", ICON_NONE, () -> VBVNav.open(new VBVLauncherScreen(this)));
+        menu[0] = menuButton("Play", ICON_NONE, this::openChooser, true);
+        menu[1] = menuButton("Settings", ICON_NONE, () -> VBVNav.openOptions(this), false);
+        menu[2] = menuButton("Mods", ICON_NONE, () -> VBVNav.open(new VBVModsScreen(this)), false);
+        menu[3] = menuButton("Extras", ICON_NONE, () -> VBVNav.open(new VBVLauncherScreen(this)), false);
         for (int i = 0; i < menu.length; i++) {
             place(menu[i], buttonX, buttonY + i * (buttonH + buttonGap), buttonW, buttonH);
             addRenderableWidget(menu[i]);
         }
 
         BedrockButton social = menuButton("Social (" + onlineCount + ")", ICON_SOCIAL,
-            () -> VBVNav.open(new VBVFriendsScreen(this)));
+            () -> VBVNav.open(new VBVFriendsScreen(this)), false);
         place(social, socialX, socialY, socialW, socialH);
         addRenderableWidget(social);
 
         BedrockButton dressing = menuButton("Dressing Room", ICON_NONE,
-            () -> VBVNav.open(new VBVProfileScreen(this)));
+            () -> VBVNav.open(new VBVProfileScreen(this)), false);
         place(dressing, dressX, dressY, dressW, dressH);
         addRenderableWidget(dressing);
 
@@ -202,15 +223,15 @@ public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
     }
 
     private void buildChooser() {
-        addRenderableOnly((graphics, mouseX, mouseY, partialTick) -> renderScene(graphics));
+        addRenderableOnly((graphics, mouseX, mouseY, partialTick) -> renderScene(graphics, mouseX, mouseY));
         int bw = chooserW - 32;
         int bx = chooserX + 16;
         int bh = Math.max(14, Math.min(24, (chooserH - 42) / 3 - 6));
         int gap = bh >= 22 ? 6 : 4;
         int by = chooserY + Math.max(34, (chooserH - (3 * bh + 2 * gap)) / 2);
-        chooser[0] = menuButton("Singleplayer", ICON_NONE, () -> VBVNav.openSingleplayer(this));
-        chooser[1] = menuButton("Multiplayer", ICON_NONE, () -> VBVNav.openMultiplayer(this));
-        chooser[2] = menuButton("Back", ICON_NONE, this::closeChooser);
+        chooser[0] = menuButton("Singleplayer", ICON_NONE, () -> VBVNav.openSingleplayer(this), false);
+        chooser[1] = menuButton("Multiplayer", ICON_NONE, () -> VBVNav.openMultiplayer(this), false);
+        chooser[2] = menuButton("Back", ICON_NONE, this::closeChooser, false);
         for (int i = 0; i < chooser.length; i++) {
             place(chooser[i], bx, by + i * (bh + gap), bw, bh);
             addRenderableWidget(chooser[i]);
@@ -218,8 +239,18 @@ public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
         selected = 0;
     }
 
-    private BedrockButton menuButton(String label, int icon, Runnable action) {
-        return new BedrockButton(label, icon, action);
+    private BedrockButton menuButton(String label, int icon, Runnable action, boolean primary) {
+        return new BedrockButton(label, icon, action, primary);
+    }
+
+    /** Bakes both player models once; the slim/wide choice follows the active profile skin. */
+    private void ensureSkinModels() {
+        if (wideModel != null && slimModel != null) return;
+        if (minecraft == null) return;
+        EntityModelSet models = minecraft.getEntityModels();
+        if (models == null) return;
+        wideModel = new Model.Simple(models.bakeLayer(ModelLayers.PLAYER), RenderTypes::entityTranslucent);
+        slimModel = new Model.Simple(models.bakeLayer(ModelLayers.PLAYER_SLIM), RenderTypes::entityTranslucent);
     }
 
     private static void place(Button button, int x, int y, int w, int h) {
@@ -295,11 +326,11 @@ public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
     }
 
     /** Shades the panorama, draws the player and (when closed) the Play chooser's panel. */
-    private void renderScene(GuiGraphicsExtractor graphics) {
+    private void renderScene(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         int w = graphics.guiWidth();
         int h = graphics.guiHeight();
 
-        // Soft left vignette so the light buttons read on a bright panorama.
+        // Soft left vignette so the dark buttons keep their edge on a bright panorama.
         int vigW = Math.min(w, Math.max(buttonX + buttonW + w / 8, w / 3));
         int steps = Math.min(12, Math.max(1, vigW));
         for (int i = 0; i < steps; i++) {
@@ -316,7 +347,9 @@ public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
         if (chooserOpen) {
             renderChooserBackdrop(graphics);
         } else {
-            renderHero(graphics);
+            // The 3D skin is a picture-in-picture pass drawn over the notification overlay, so
+            // hide the hero while that panel is open instead of letting it cover the panel.
+            if (!VBVNotifications.isPanelOpen()) renderHero(graphics, mouseX, mouseY);
             renderParty(graphics);
         }
     }
@@ -334,13 +367,16 @@ public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
         VBVUi.trackedText(graphics, font, "EAGLER 26.2 EDITION", margin + 15, subY, VBVUi.TEXT_DIM, 1, true);
     }
 
-    /** The player as a flat front view built from the skin, with the name above the head. */
-    private void renderHero(GuiGraphicsExtractor graphics) {
+    /**
+     * The player as a 3D 26.2 model in the skin-editor style. The head yaw and pitch follow the
+     * mouse, so the player looks toward the pointer, and the full name tag sits above the head.
+     */
+    private void renderHero(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         int s = heroScale;
-        int left = heroX - 8 * s;
-        int bodyTop = heroFeetY - 24 * s;
-        int headTop = bodyTop - 8 * s;
-        int legsTop = bodyTop + 12 * s;
+        int heroW = 16 * s;
+        int heroH = 32 * s;
+        int boxX = heroX - heroW / 2;
+        int boxY = heroFeetY - heroH;
 
         // Shadow under the feet.
         for (int row = 0; row < 3; row++) {
@@ -350,47 +386,39 @@ public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
         }
 
         EaglerProfile.readIfNeeded();
-        Identifier skin = EaglerProfile.getActiveSkinResourceLocation();
-        if (skin != null) {
-            // Legs, body, arms, head; then the hat and the clothing overlays.
-            skin(graphics, skin, left + 4 * s, legsTop, 4, 20, 4, 12);
-            skin(graphics, skin, left + 8 * s, legsTop, 20, 52, 4, 12);
-            skin(graphics, skin, left + 4 * s, bodyTop, 20, 20, 8, 12);
-            skin(graphics, skin, left, bodyTop, 44, 20, 4, 12);
-            skin(graphics, skin, left + 12 * s, bodyTop, 36, 52, 4, 12);
-            skin(graphics, skin, left, headTop, 8, 8, 8, 8);
-            skin(graphics, skin, left, headTop, 40, 8, 8, 8);
-            skin(graphics, skin, left + 4 * s, bodyTop, 20, 36, 8, 12);
-            skin(graphics, skin, left, bodyTop, 44, 36, 4, 12);
-            skin(graphics, skin, left + 12 * s, bodyTop, 52, 52, 4, 12);
-            skin(graphics, skin, left + 4 * s, legsTop, 4, 36, 4, 12);
-            skin(graphics, skin, left + 8 * s, legsTop, 4, 52, 4, 12);
-        } else {
-            // No skin texture yet: a simple Steve-coloured stand-in so the layout still reads.
-            graphics.fill(left + 4 * s, headTop, left + 12 * s, headTop + 8 * s, 0xFFC79A6B);
-            graphics.fill(left + 4 * s, headTop, left + 12 * s, headTop + 2 * s, 0xFF3B2A1A);
-            graphics.fill(left + 4 * s, bodyTop, left + 12 * s, bodyTop + 12 * s, 0xFF3FA9A9);
-            graphics.fill(left, bodyTop, left + 4 * s, bodyTop + 12 * s, 0xFFC79A6B);
-            graphics.fill(left + 12 * s, bodyTop, left + 16 * s, bodyTop + 12 * s, 0xFFC79A6B);
-            graphics.fill(left + 4 * s, legsTop, left + 8 * s, legsTop + 12 * s, 0xFF3B4A8C);
-            graphics.fill(left + 8 * s, legsTop, left + 12 * s, legsTop + 12 * s, 0xFF3B4A8C);
+        ensureSkinModels();
+        PlayerSkin playerSkin = EaglerProfile.getPlayerSkin();
+        Model.Simple model = playerSkin.model() == PlayerModelType.SLIM ? slimModel : wideModel;
+        if (model != null && playerSkin.body() != null && playerSkin.body().texturePath() != null) {
+            // Positive model yaw turns the face to the left, so invert the pointer offset. The
+            // body's resting three-quarter angle is removed again, so the face still points at
+            // the pointer instead of always looking 15 degrees off.
+            float yaw = clamp((mouseX - heroX) * 1.1F, -50.0F, 50.0F);
+            float pitch = clamp((mouseY - (boxY + heroH * 0.18F)) * 0.45F, -24.0F, 24.0F);
+            ModelPart head = model.root().getChild("head");
+            head.yRot = (float) Math.toRadians(-yaw + BODY_YAW);
+            head.xRot = (float) Math.toRadians(-pitch - BODY_PITCH);
+
+            float scale = FIT_SCALE * heroH / MODEL_HEIGHT;
+            graphics.skin(model, playerSkin.body().texturePath(), scale, BODY_PITCH, BODY_YAW, -1.0625F,
+                boxX, boxY, boxX + heroW, boxY + heroH);
         }
 
         String name = VBVProfile.name();
         if (name == null || name.isEmpty()) name = "Player";
-        int tagW = Math.min(font.width(name) + 16, 16 * s + 24);
+        int nameW = font.width(name);
+        int tagW = nameW + 16;
         int tagH = font.lineHeight + 6;
-        int tagX = heroX - tagW / 2;
-        int tagY = headTop - tagH - 8;
+        int tagX = Math.max(4, Math.min(width - tagW - 4, heroX - tagW / 2));
+        int tagY = Math.max(2, boxY - tagH - 8);
         graphics.fill(tagX, tagY, tagX + tagW, tagY + tagH, 0xD9000000);
         graphics.fill(tagX, tagY, tagX + 2, tagY + tagH, VBVTheme.accent());
-        String shown = VBVUi.fit(font, name, tagW - 12);
-        graphics.text(font, shown, tagX + (tagW - font.width(shown)) / 2, tagY + 3, 0xFFFFFFFF, true);
+        // Show the whole name: no width cap and no ellipsis.
+        graphics.text(font, name, tagX + (tagW - nameW) / 2, tagY + 3, 0xFFFFFFFF, true);
     }
 
-    private void skin(GuiGraphicsExtractor graphics, Identifier skin, int x, int y, int u, int v, int uw, int uh) {
-        int s = heroScale;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, skin, x, y, u, v, uw * s, uh * s, uw, uh, 64, 64);
+    private static float clamp(float value, float min, float max) {
+        return value < min ? min : (value > max ? max : value);
     }
 
     /** Party members under Social, when a party exists. */
@@ -410,23 +438,21 @@ public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
         }
     }
 
-    /** Dim behind the Play chooser and the light panel the chooser buttons sit on. */
+    /** Dim behind the Play chooser and the dark pack panel the chooser buttons sit on. */
     private void renderChooserBackdrop(GuiGraphicsExtractor graphics) {
         int w = graphics.guiWidth();
         int h = graphics.guiHeight();
         graphics.fillGradient(0, 0, w, h, 0x66000000, 0xCC000000);
-        graphics.fill(chooserX - 2, chooserY - 2, chooserX + chooserW + 2, chooserY + chooserH + 2, BORDER);
-        graphics.fill(chooserX, chooserY, chooserX + chooserW, chooserY + chooserH, 0xFFD6D6D6);
-        graphics.fill(chooserX, chooserY, chooserX + chooserW, chooserY + 1, 0xFFFFFFFF);
+        nineSlice(graphics, PANEL, 16, 16, chooserX, chooserY, chooserW, chooserH, 1, 3);
     }
 
     /** The chooser's title and hint; the buttons are widgets, so this text must not overlap them. */
     private void renderChooserText(GuiGraphicsExtractor graphics) {
         String title = "Play";
-        graphics.text(font, title, chooserX + (chooserW - font.width(title)) / 2, chooserY + 10, 0xFF303030, true);
+        graphics.text(font, title, chooserX + (chooserW - font.width(title)) / 2, chooserY + 10, 0xFFFFFFFF, true);
         String hint = "Choose a world or a server.";
         graphics.text(font, hint, chooserX + (chooserW - font.width(hint)) / 2, chooserY + 22,
-            0xFF6B6B6B, false);
+            VBVUi.TEXT_DIM, false);
     }
 
     // -------------------------------------------------------------------- input
@@ -485,16 +511,18 @@ public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
         super.removed();
     }
 
-    /** A light grey console button with a dark outline and label. */
+    /** A dark-mode pack button; the primary Play row uses the blue recolour of the same pack. */
     private final class BedrockButton extends Button {
         private final Runnable action;
         private final int icon;
+        private final boolean primary;
         boolean selectedRow;
 
-        BedrockButton(String label, int icon, Runnable action) {
+        BedrockButton(String label, int icon, Runnable action, boolean primary) {
             super(0, 0, 1, 1, Component.literal(label), button -> action.run(), DEFAULT_NARRATION);
             this.action = action;
             this.icon = icon;
+            this.primary = primary;
         }
 
         @Override
@@ -504,20 +532,66 @@ public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
             int w = getWidth();
             int h = getHeight();
             boolean over = isMouseOver(mouseX, mouseY) || selectedRow;
-            graphics.fill(x, y, x + w, y + h, BORDER);
-            graphics.fill(x + 2, y + 2, x + w - 2, y + h - 2, over ? BUTTON_HOVER : BUTTON);
+            if (primary) {
+                nineSlice(graphics, over ? BUTTON_BLUE_HOVER : BUTTON_BLUE, 9, 9, x, y, w, h, 1, 2);
+            } else {
+                nineSlice(graphics, BUTTON_DARK, 9, 9, x, y, w, h, 1, 2);
+                if (over) {
+                    graphics.fill(x + 1, y + 1, x + w - 1, y + h - 2, 0x18FFFFFF);
+                }
+            }
             if (selectedRow) {
-                graphics.outline(x + 2, y + 2, w - 4, h - 4, 0xFFFFFFFF);
+                graphics.outline(x, y, w, h, primary ? 0xFFFFFFFF : 0x66FFFFFF);
             }
             int iconW = icon == ICON_SOCIAL ? 16 : 0;
-            String text = VBVUi.fit(font, getMessage().getString(), Math.max(0, w - iconW - 8));
+            String text = VBVUi.fit(font, getMessage().getString(), Math.max(0, w - iconW - 12));
             int textX = x + iconW + (w - iconW - font.width(text)) / 2;
             int textY = y + (h - font.lineHeight) / 2;
-            graphics.text(font, text, textX, textY, LABEL, false);
+            graphics.text(font, text, textX, textY, LABEL, true);
             if (icon == ICON_SOCIAL) {
                 drawSocialIcon(graphics, x + 8, y + h / 2 - 5);
             }
         }
+    }
+
+    /**
+     * Draws a small dark-mode pack texture as a nine-slice: fixed corners, stretched edges and
+     * centre. {@code bottom} is the taller dark shadow row under the pack's button textures.
+     */
+    private static void nineSlice(GuiGraphicsExtractor graphics, Identifier texture, int texW, int texH,
+                                  int x, int y, int w, int h, int border, int bottom) {
+        int innerW = w - border * 2;
+        int innerH = h - border - bottom;
+        if (innerW <= 0 || innerH <= 0) {
+            // Too small to slice: fall back to the pack's mid grey.
+            graphics.fill(x, y, x + w, y + h, 0xFF393939);
+            return;
+        }
+        int midW = texW - border * 2;
+        int midH = texH - border - bottom;
+        // Corners.
+        blit(graphics, texture, x, y, 0, 0, border, border, border, border, texW, texH);
+        blit(graphics, texture, x + w - border, y, texW - border, 0,
+            border, border, border, border, texW, texH);
+        blit(graphics, texture, x, y + h - bottom, 0, texH - bottom,
+            border, bottom, border, bottom, texW, texH);
+        blit(graphics, texture, x + w - border, y + h - bottom, texW - border, texH - bottom,
+            border, bottom, border, bottom, texW, texH);
+        // Edges.
+        blit(graphics, texture, x + border, y, border, 0, innerW, border, midW, 1, texW, texH);
+        blit(graphics, texture, x + border, y + h - bottom, border, texH - bottom,
+            innerW, bottom, midW, bottom, texW, texH);
+        blit(graphics, texture, x, y + border, 0, border, border, innerH, 1, midH, texW, texH);
+        blit(graphics, texture, x + w - border, y + border, texW - border, border,
+            border, innerH, 1, midH, texW, texH);
+        // Centre.
+        blit(graphics, texture, x + border, y + border, border, border,
+            innerW, innerH, midW, midH, texW, texH);
+    }
+
+    private static void blit(GuiGraphicsExtractor graphics, Identifier texture, int x, int y,
+                             int u, int v, int w, int h, int srcW, int srcH, int texW, int texH) {
+        graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, w, h, srcW, srcH, texW, texH);
     }
 
     /** Two small people for the Social button. */

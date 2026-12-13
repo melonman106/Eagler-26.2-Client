@@ -32,7 +32,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 /**
- * Import, turn on/off and remove mods that were imported as .zip files.
+ * Import and remove mods that were imported as .zip files. The Launcher owns their on/off switches.
  *
  * <p>Changes are written to browser storage straight away, but the game registers mods once while it starts, so every
  * change shows a "reload the page" prompt. What the screen says about a mod comes from {@link ModView}, which is
@@ -252,7 +252,8 @@ public final class VBVImportedModsScreen extends Screen {
         int screenX = Math.max(4, (width - (screenWidth * 5 + gap * 4)) / 2);
         int modRow = height - 52;
         int y = height - 28;
-        toggleButton = addRenderableWidget(Button.builder(Component.literal("Turn off"), button -> toggleSelected())
+        toggleButton = addRenderableWidget(Button.builder(Component.literal("Launcher"), button ->
+            VBVNav.open(new VBVModrinthLauncherScreen(this, VBVModrinthLauncherScreen.Page.MODS)))
             .bounds(modX, modRow, modWidth, 20).build());
         removeButton = addRenderableWidget(Button.builder(Component.literal("Remove"), button -> removeSelected())
             .bounds(modX + (modWidth + gap), modRow, modWidth, 20).build());
@@ -279,8 +280,6 @@ public final class VBVImportedModsScreen extends Screen {
         if (importButton == null) return;
         ModStore.Installed mod = selected();
         importButton.active = store != null;
-        toggleButton.active = store != null && mod != null && mod.pkg() != null;
-        toggleButton.setMessage(Component.literal(mod != null && !ModView.canTurnOff(mod) && mod.pkg() != null ? "Turn on" : "Turn off"));
         removeButton.active = store != null && mod != null;
         removeButton.setMessage(Component.literal(mod != null && mod.id().equals(confirmRemoveId) ? "Confirm?" : "Remove"));
         boolean hasCommands = store != null && mod != null && mod.pkg() != null && ModEvents.commandCount(mod.pkg().events) > 0;
@@ -336,7 +335,11 @@ public final class VBVImportedModsScreen extends Screen {
             for (String problem : installedResult.problems()) lines.add(new ModView.Line(problem, ModView.Tone.ERROR));
             for (String warning : installedResult.warnings()) lines.add(new ModView.Line(warning, ModView.Tone.WARN));
         }
-        if (installedResult.ok() && installedResult.id() != null) selectedId = installedResult.id();
+        if (installedResult.ok() && installedResult.id() != null) {
+            selectedId = installedResult.id();
+            // A new mod starts on in the active instance; the launcher can still switch it off there.
+            VBVInstances.addImported(installedResult.id());
+        }
         refresh();
         setNotice(lines);
         listScroll = Math.max(0, Math.min(listScroll, maxListScroll()));
@@ -425,20 +428,6 @@ public final class VBVImportedModsScreen extends Screen {
         VBVNav.open(new VBVModServersScreen(this, store, mod.pkg().manifest));
     }
 
-    private void toggleSelected() {
-        ModStore.Installed mod = selected();
-        if (store == null || mod == null || mod.pkg() == null) return;
-        confirmRemoveId = null;
-        confirmAllowId = null;
-        if (!store.setEnabled(mod.id(), !mod.enabled())) {
-            setNotice("The change could not be saved (browser storage may be full or blocked).", ModView.Tone.ERROR);
-            return;
-        }
-        refresh();
-        notice.clear();
-        rebuildDetails();
-    }
-
     private void removeSelected() {
         ModStore.Installed mod = selected();
         if (store == null || mod == null) return;
@@ -455,6 +444,7 @@ public final class VBVImportedModsScreen extends Screen {
             if (entry.id().equals(mod.id()) && !entry.skip()) fromFolder = true;
         }
         store.remove(mod.id());
+        VBVInstances.removeImported(mod.id());
         selectedId = null;
         refresh();
         List<ModView.Line> removed = new ArrayList<>();

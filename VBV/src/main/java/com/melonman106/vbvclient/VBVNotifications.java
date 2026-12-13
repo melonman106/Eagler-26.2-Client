@@ -467,7 +467,9 @@ public final class VBVNotifications {
         try { return textJS("error"); } catch (RuntimeException ignored) { return ""; }
     }
 
-    private static void openUrl(String url) {
+    /** Opens an https link in a new browser tab. Used by the bell and the Tools settings. */
+    public static void openUrl(String url) {
+        if (url == null || !url.startsWith("https://")) return;
         try {
             openUrlJS(url);
         } catch (RuntimeException ignored) {

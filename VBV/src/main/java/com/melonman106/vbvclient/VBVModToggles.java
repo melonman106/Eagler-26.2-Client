@@ -1,13 +1,13 @@
 package com.melonman106.vbvclient;
 
 /**
- * Turns a mod in the Mods screen on or off.
+ * Runs a built-in mod's on/off switch for the Launcher.
  *
  * <p>It flips the same switch the mod's own config page uses, so the two can never disagree: turning
- * Armor HUD off here leaves its config page showing Off, and turning it back on there is seen here.
- * A mod with nothing to switch off (the client entry itself, the bundled pack and the screenshot
- * manager, which only adds a screen) reports {@link #canToggle(String)} false, so the button is
- * hidden for it rather than pretending to do something.</p>
+ * Armor HUD off in the Launcher leaves its config page showing Off, and turning it back on there is
+ * seen here. A mod with nothing to switch off (the client entry itself, the bundled pack and the
+ * screenshot manager, which only adds a screen) reports {@link #canToggle(String)} false, so the
+ * Launcher hides its switch instead of pretending to do something.</p>
  */
 public final class VBVModToggles {
     private VBVModToggles() {}
@@ -73,6 +73,11 @@ public final class VBVModToggles {
 
     /** Switches the mod on or off, turns its feature off at once and saves the choice. */
     public static void setEnabled(String id, boolean enabled) {
+        setEnabled(id, enabled, true);
+    }
+
+    /** Same, but a launcher that changes many mods can save once at the end. */
+    public static void setEnabled(String id, boolean enabled, boolean save) {
         if (!canToggle(id)) return;
         switch (id) {
             case "ukus-armor-hud":
@@ -106,6 +111,7 @@ public final class VBVModToggles {
             default: return;
         }
         // The screen can be closed without going through a config page, so write the choice now.
+        if (!save) return;
         try {
             VBVConfigStore.saveAll();
         } catch (Throwable ignored) {
