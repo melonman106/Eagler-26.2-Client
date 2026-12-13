@@ -30,6 +30,7 @@ const H = {
   skyR: 10, skyG: 11, skyB: 12, fogR: 13, fogG: 14, fogB: 15, eyeBlock: 16, eyeSky: 17,
   width: 18, height: 19, frame: 20, dt: 21, count: 22, atlasW: 23, atlasH: 24, tile: 25, atlasMip: 26,
   shadowFrom: 27, // draws before this index are drawn into the picture; the rest are only for the shadow maps
+  sky: 28, // 1: draw the pack's own sky (its sky program over a dome around the camera); 0: leave the game's sky
   view: 32, // 16 numbers: the view matrix with the camera's bobbing in it, rotation only, column-major
   gameProj: 48, // 16 numbers: the game's own projection (depth reversed), without the bobbing
 };
@@ -79,6 +80,7 @@ function frameFrom(d, atlas, lightmap) {
     atlas, atlasSize: [h[H.atlasW], h[H.atlasH]], tileSize: h[H.tile], atlasMip: h[H.atlasMip] !== 0,
     lightmap, width: h[H.width] | 0, height: h[H.height] | 0,
     gameProj: Array.from(h.subarray(H.gameProj, H.gameProj + 16)),
+    sky: h[H.sky] !== 0,
   };
 }
 
@@ -152,7 +154,7 @@ function run(bytes, atlas, lightmap, color, depth, debug) {
       fail(r.reason || 'the frame did not run');
       return 'error: ' + S.message;
     }
-    S.lastSummary = r.draws + ' draws' + (r.shadowDraws ? ' + ' + r.shadowDraws + ' for shadows' : '') + ', ' + r.ms + ' ms';
+    S.lastSummary = r.draws + ' draws' + (r.shadowDraws ? ' + ' + r.shadowDraws + ' for shadows' : '') + (r.sky ? ', pack sky' : '') + ', ' + r.ms + ' ms';
     return 'ok';
   } catch (e) {
     fail(e);

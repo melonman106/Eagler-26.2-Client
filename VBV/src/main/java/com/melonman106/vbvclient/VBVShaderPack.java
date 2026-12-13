@@ -46,8 +46,8 @@ import org.teavm.jso.typedarrays.Int8Array;
  * draws the terrain itself, exactly as it does with no pack. A failure switches the pack off until the player chooses it again, and a start
  * that never finished (the page or the game stopped in the middle of it) is noticed on the next start and the pack is left off.</p>
  *
- * <p>What this does not do yet is in docs/shader-packs.md: entities, the hand, particles, weather, the sky and clouds are the game's, shadows
- * are not drawn, normals and block ids are not fed.</p>
+ * <p>What this does not do yet is in docs/shader-packs.md: entities, the hand, particles, weather and clouds are the game's, the sky is the
+ * pack's own (its sky program, no sun, moon or stars quads yet), normals and block ids are not fed.</p>
  */
 public final class VBVShaderPack {
     private VBVShaderPack() {}
@@ -62,6 +62,8 @@ public final class VBVShaderPack {
     private static final String KEY_DEBUG = "shaderpack.debug";
     /** "0" when the player switched the shadow maps off (anything else, or nothing stored, is on). */
     private static final String KEY_SHADOWS = "shaderpack.shadows";
+    /** "0" when the player switched the pack's own sky off (anything else, or nothing stored, is on). */
+    private static final String KEY_SKY = "shaderpack.sky";
     /** Set while a start is in progress and until the first picture has been drawn. */
     private static final String KEY_GUARD = "shaderpack.guard";
     private static final String[] RUNTIME_FILES = {"math.js", "expr.js", "runtime.js", "game.js", "hook.js"};
@@ -71,6 +73,7 @@ public final class VBVShaderPack {
     private static String selected = "";
     private static String debugView = "";
     private static boolean shadowsOn = true;
+    private static boolean skyOn = true;
     /** How far the pack's shadow maps reach in blocks, from the page (0 when it has no shadow program); read once the pack is built. */
     private static int pageShadowRange;
     private static State state = State.OFF;
@@ -93,6 +96,7 @@ public final class VBVShaderPack {
         selected = VBVConfigStore.readString(KEY_NAME, "");
         debugView = VBVConfigStore.readString(KEY_DEBUG, "");
         shadowsOn = !"0".equals(VBVConfigStore.readString(KEY_SHADOWS, "1"));
+        skyOn = !"0".equals(VBVConfigStore.readString(KEY_SKY, "1"));
         if (!selected.isEmpty() && "1".equals(VBVConfigStore.readString(KEY_GUARD, "0"))) {
             // the last start of this pack did not get as far as drawing: the game or the page stopped in the middle of it
             failure = "'" + selected + "' was switched off: the game stopped while it was starting the last time. Choose it again to retry.";
@@ -141,6 +145,19 @@ public final class VBVShaderPack {
         shadowsOn = !shadowsOn;
         VBVConfigStore.writeString(KEY_SHADOWS, shadowsOn ? "1" : "0");
         applyShadowRange();
+    }
+
+    /** Whether the pack draws its own sky (through its sky program, or a plain one when it has none). On unless the player switched it off. */
+    public static boolean skyEnabled() {
+        readConfig();
+        return skyOn;
+    }
+
+    /** Switches the pack's own sky on or off. Off leaves the sky to the game, as before the sky was drawn through the pack. */
+    public static void toggleSky() {
+        readConfig();
+        skyOn = !skyOn;
+        VBVConfigStore.writeString(KEY_SKY, skyOn ? "1" : "0");
     }
 
     /** Tells the game-side capture how far to look for shadow casters: the pack's reach when shadows are on, else nothing. */
@@ -421,6 +438,7 @@ public final class VBVShaderPack {
         header[FrameBlob.TILE] = 16;
         header[FrameBlob.ATLAS_MIP] = atlasView.texture().getMipLevels() > 1 ? 1 : 0;
         header[FrameBlob.SHADOW_FROM] = VBVShaderPackFeed.shadowFrom();
+        header[FrameBlob.SKY] = skyOn ? 1 : 0;
 
         byte[] block = FrameBlob.encode(header, n, VBVShaderPackFeed.outInts(), VBVShaderPackFeed.outFloats());
         String result;

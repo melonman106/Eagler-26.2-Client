@@ -1,16 +1,16 @@
 # OptiFine shader packs
 
-> **Status: in progress. The game side is written but has never been run in the game.** Six stages exist: S1 (the pack reader), S2
+> **Status: in progress. The game side is written but has never been run in the game.** Seven stages exist: S1 (the pack reader), S2
 > (the GLSL translator), S3 (the pass plan and a stand-alone test runner), S4a (the in-page runtime and the terrain feed), S4b (the
-> hook in the game's renderer, a Shader Packs screen and the glue between them) and S5 (the shadow pass). S1 to S4a are covered by tests
-> that run without the game, S2 to S4a also in a headless browser. S4b and S5 are checked by compiling them against the game's real
+> hook in the game's renderer, a Shader Packs screen and the glue between them), S5 (the shadow pass) and S6a (the pack's own sky). S1 to S4a
+> are covered by tests that run without the game, S2 to S4a also in a headless browser. S4b, S5 and S6a are checked by compiling them against the game's real
 > source, by applying their patch to the generated game, by plain-JVM tests of the parts that need no game classes, and by running their
 > page side in a headless browser. **Nothing has been seen in the running game**, so whether a pack actually shows up there is not known yet.
 
 The goal is to load a normal OptiFine/Iris-style shader pack, with **Complementary Reimagined r5.10** as the reference, on the
 WebGL2 backend. The stages are S1 reader, S2 GLSL translator, S3 pass plan and runner, S4 first game hook (S4a runtime and
-terrain feed, S4b the Java side and the patch), S5 shadow pass (built, below), S6 entities and the rest, S7 block ids and normals from the chunk mesher,
-S8 screens. This page describes what is built.
+terrain feed, S4b the Java side and the patch), S5 shadow pass (built, below), S6 the rest of the picture (S6a the pack's own sky is built, below; entities, the hand, particles,
+weather and clouds follow as S6b onwards), S7 block ids and normals from the chunk mesher, S8 screens. This page describes what is built.
 
 ## Licence: the pack stays out of the repository
 
@@ -309,7 +309,7 @@ With the alpha references at 0 the refactored runner gives the same pictures as 
 **What S4a does not do, and what is wrong with it on purpose.** There is no shadow pass in S4a (the maps are cleared, so nothing is in
 shadow; S5, below, adds it). Normals are a constant pointing up and `mc_Entity`, `mc_midTexCoord`, `at_tangent` and `at_midBlock` are zero until the
 chunk mesher supplies them (S7); a pack that treats blocks differently by id (foliage, water, emissive blocks) draws them all alike.
-Entities, the hand, particles, weather, clouds and the sky are the game's own, drawn on top. `depthtex1` (no translucent terrain) is
+Entities, the hand, particles, weather, clouds and the sky are the game's own, drawn on top (S6a, below, then makes the sky the pack's). `depthtex1` (no translucent terrain) is
 what the game's later draws are tested against, so an entity under water is visible but not tinted. The runtime does not know the
 game; the Java side that feeds it is S4b, below.
 
@@ -475,10 +475,70 @@ that the shared vertex and index buffers can be drawn from by the pack's shadow 
 the game thread with a large `shadowDistance`; and whether the shadow maps, drawn from one frame's section list, lag the picture when sections
 are rebuilt (they are read again every frame, so they should not).
 
+## S6a: the pack's own sky (compiled and tested, never run in the game)
+
+Until S6a the sky in the pack's picture was the game's flat sky colour, and the pack's fog, ambient light and reflections were working with
+a sky they had never drawn. Complementary Reimagined (like most packs) computes its sky in its `gbuffers_skybasic` program: it works the
+view direction out from the pixel position and the inverse projection and writes the whole gradient, horizon haze and procedural clouds
+itself. So the pack's sky needs no vanilla sky geometry, only something that covers the screen.
+
+**What the page does** (`game.js`). When the game says so (a new header field, `FrameBlob.SKY`, index 28), the pack has a
+`gbuffers_skybasic` program (its own, or the program it falls back to when the pack has `gbuffers_basic`) and the sky is on, the page draws a
+unit sphere around the camera, scaled to 80% of the far plane, through that program before the terrain: no depth test, no depth write, no culling,
+the camera's turning but not its position, the vertex colour set to the sky colour (`gl_Color`, which such programs read for the base
+sky). The terrain then draws over it with the depth test as before, and the compose step copies the **whole** picture into the game's main
+target instead of only the pixels where terrain was drawn; the pixels where nothing was drawn get the game's far depth, so the
+things the game draws afterwards (entities, particles, weather, clouds) still sort against the pack's picture. With no sky program in the pack, or
+Sky off, nothing changes from S5: the game's own sky stays wherever the pack draws no terrain.
+
+**The player's side.** **Sky: On/Off** on the Shader Packs screen (the bottom row is now Shadows, Sky and Done; kept in the client's
+settings as `shaderpack.sky`, on by default; it takes effect on the next frame).
+
+**Limits, on purpose.**
+
+* Only the sky program is drawn. The sun and moon quads (`gbuffers_skytextured`) and the vanilla stars are not: a pack in its textured sun and moon
+  mode (Complementary's profile-dependent default is sometimes this one) shows no sun or moon disc until a later stage; the procedural
+  sun and moon that Complementary draws inside the sky program do appear.
+* The moon is always full: the header does not carry the moon phase yet (`moonPhase` is 0).
+* The game's clouds are still drawn by the game, over the pack's sky and without the pack's lighting; Complementary's own procedural
+  clouds are part of its sky and do appear.
+* With the pack sky drawn, the game's own sky is not used anywhere in the picture, so **the far-terrain (LOD) draw is covered where the pack's
+  picture has no terrain**. (The LOD draw is already not shown in the game at the moment for an unrelated reason: its gate compares the
+  fog type against `ATMOSPHERIC`, which the camera's fluid check never returns. That is a separate, existing bug and is not touched here.)
+* The colour a sky program gets as its vertex colour is the game's own sky colour for the moment (the same one the header already carries as
+  `skyColor`); a pack that wants the vanilla sky's own vertex colours (stars, a gradient in the mesh) does not get them.
+* Nothing was seen in the game.
+
+### How S6a is checked
+
+* The patch chain applies to a freshly generated workspace, and `javac` against the game's real source reports no error in `VBVShaderPack`,
+  `VBVShaderPackScreen`, `FrameBlob` or the other shader pack classes (a deliberately wrong call to the new toggle and a wrong field name were
+  rejected, so they are type-checked).
+* `FrameBlobTests` (16 checks) and the node `blob_test.js` (61) cover the new header field and its place in the layout the page reads.
+* `run-shaderpack-scene.sh --game` has a new sky check (it runs when the pack has a sky program): the same frame is rendered with the sky on
+  and off; the sky must be drawn exactly when asked, at least 5% of the picture must be sky, 98% of those pixels must change, the sky must
+  vary (a luma range of at least 8, so a flat colour fails), and no more than 5% of the terrain pixels may change by more than 48/255 (a sky
+  drawn over the terrain would change nearly all of them; a pack's fog and ambient light legitimately tint a part of the terrain by a little). The
+  colour check was adapted: sky pixels must now be the pack's picture instead of the game's clear colour. Making the page not draw the sky
+  makes the check fail (two problems); drawing the dome after the terrain, over it, makes it fail too (62,315 of 62,659 terrain pixels).
+* The `vbv_demo_shadows` pack now also has a small `gbuffers_skybasic` (8 passes), so the check runs in CI (workflow 07) with no pack
+  from outside. Result: 66,942 sky pixels, all of them change, luma 62 to 238, no terrain pixel changes. With Complementary Reimagined r5.10 (not
+  in the repository): the sky shows its gradient, horizon haze and clouds, 66,942 of 66,942 sky pixels change, luma 157 to 221, 21,408 of 62,658
+  terrain pixels change a little (fog, ambient light) and none by more than 48/255. A pack with no sky program (`vbv_demo_shaders`) behaves as
+  before (the sky pixels are the game's), and the hook path with the block built as Java builds it again gives the direct picture byte for
+  byte. Software rendering, so nothing here is a speed figure.
+
+### What has not been checked, and what may be wrong
+
+Everything in the running game, plus: that the real depth the game clears to (0 in the harness, as the game does) lets the entities and
+particles sort against the sky-covered picture as described; that the `gbuffers_skybasic` programs of other packs also work from a sphere of
+vertices with only positions (a pack that reads a texture coordinate or its own vertex attributes in the sky program would see zeros); and
+how the full-screen copy interacts with the game's own post-processing (outline, transparency chain) in the real engine.
+
 ## What the pack does not draw yet
 
-Entities, the hand, particles, weather, the sky and the clouds stay the game's own, drawn on top without the pack's lighting, and they cast no
-shadows. Terrain that the game has not built yet casts none either. Normals are a constant and the block ids, `at_midBlock` and `mc_Entity`
+Entities, the hand, particles, weather and the clouds stay the game's own, drawn on top without the pack's lighting, and they cast no
+shadows. The sky is the pack's own (S6a) but without sun and moon quads, stars or moon phases. Terrain that the game has not built yet casts none either. Normals are a constant and the block ids, `at_midBlock` and `mc_Entity`
 are zero until S7, so a pack that treats blocks differently by id draws them alike. Options are the pack's defaults; the options screen is S8. Only
 the Overworld. The sun's direction is derived from the time of day instead of the game's own sun angle. The `velocity` uniform has no source yet.
 A pack whose last pass writes five buffers is cut on a context with four draw buffers.

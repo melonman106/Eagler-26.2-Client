@@ -52,6 +52,8 @@ public final class FrameBlob {
     public static final int ATLAS_MIP = 26;
     /** Index of the first draw that is only for the shadow maps: the draws before it also go into the picture. */
     public static final int SHADOW_FROM = 27;
+    /** 1 when the pack's own sky should be drawn (the pack's sky program over a dome around the camera), 0 to keep the game's sky. */
+    public static final int SKY = 28;
     /** 16 numbers: the view matrix with the camera's bobbing in it (rotation only), column-major. */
     public static final int VIEW = 32;
     /** 16 numbers: the game's projection (depth reversed), column-major, without the bobbing. */
@@ -111,9 +113,9 @@ public final class FrameBlob {
     public static String layoutJson() {
         String[] names = {"camX", "camY", "camZ", "fov", "near", "far", "dayTime", "rain", "thunder", "wetness", "skyR", "skyG", "skyB",
             "fogR", "fogG", "fogB", "eyeBlock", "eyeSky", "width", "height", "frame", "dt", "count", "atlasW", "atlasH", "tile", "atlasMip",
-            "shadowFrom", "view", "gameProj"};
+            "shadowFrom", "sky", "view", "gameProj"};
         int[] values = {CAM_X, CAM_Y, CAM_Z, FOV, NEAR, FAR, DAY_TIME, RAIN, THUNDER, WETNESS, SKY_R, SKY_G, SKY_B, FOG_R, FOG_G, FOG_B,
-            EYE_BLOCK, EYE_SKY, WIDTH, HEIGHT, FRAME, DT, COUNT, ATLAS_W, ATLAS_H, TILE, ATLAS_MIP, SHADOW_FROM, VIEW, GAME_PROJ};
+            EYE_BLOCK, EYE_SKY, WIDTH, HEIGHT, FRAME, DT, COUNT, ATLAS_W, ATLAS_H, TILE, ATLAS_MIP, SHADOW_FROM, SKY, VIEW, GAME_PROJ};
         StringBuilder sb = new StringBuilder("{\"header\":").append(HEADER).append(",\"drawInts\":").append(DRAW_INTS)
             .append(",\"drawFloats\":").append(DRAW_FLOATS).append(",\"indexes\":{");
         for (int i = 0; i < names.length; i++) {
