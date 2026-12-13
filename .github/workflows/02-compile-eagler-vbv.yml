@@ -504,8 +504,12 @@ jobs:
           if text.count(early) != 1:
               raise SystemExit(f"Expected exactly one early WASM cleanup injection; found {text.count(early)}")
           text = text.replace(early, "", 1)
-          if "__eagReleaseInlineWasm();" in text:
-              raise SystemExit("An early WASM release call remains in the packager")
+          # The VBV write hook owns exactly one guarded release call, made after
+          # the on-demand server compile. A second call means an early release
+          # path came back.
+          calls = text.count("__eagReleaseInlineWasm();")
+          if calls != 1:
+              raise SystemExit(f"Expected exactly one guarded WASM release call in the packager hook; found {calls}")
           path.write_text(text, encoding="utf-8")
           print("Removed the premature WASM cleanup call from the packager")
           PY
@@ -530,7 +534,6 @@ jobs:
           path.write_text(text, encoding="utf-8")
           print("Moved inline WASM cleanup to the successful post-instantiation path")
           PY
-          ! grep -q 'window.__eagReleaseInlineWasm();' wasm-toolchain/build-single-html.js
           grep -q 'window.__eagReleaseInlineWasm();' target_teavm_wasm_gc/src/web/index.html
           grep -q 'window.__loaded = true;' target_teavm_wasm_gc/src/web/index.html
           grep -q 'if (withMusic && !fs.existsSync(musicSource))' wasm-toolchain/build-single-html.js
