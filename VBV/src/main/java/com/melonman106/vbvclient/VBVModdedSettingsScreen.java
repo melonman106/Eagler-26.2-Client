@@ -57,6 +57,7 @@ public final class VBVModdedSettingsScreen extends Screen {
     private PageTab toolsTab;
     private Button doneButton;
 
+    private Button menuStyleButton;
     private Button lodButton;
     private Button cullingButton;
     private Button meterButton;
@@ -238,6 +239,11 @@ public final class VBVModdedSettingsScreen extends Screen {
     }
 
     private void buildInterface(PageTab tab) {
+        menuStyleButton = addButton(tab, menuStyleLabel(), button -> {
+            VBVMenuStyle.cycle();
+            VBVConfigStore.saveAll();
+            refreshLabels();
+        });
         addButton(tab, "Menu Colour...", button ->
             VBVNav.open(new VBVLauncherScreen(this, VBVLauncherScreen.Tab.APPEARANCE)));
         addButton(tab, "Keybinds...", button -> VBVNav.open(new VBVKeybindConfigScreen(this)));
@@ -260,6 +266,7 @@ public final class VBVModdedSettingsScreen extends Screen {
 
     /** Keeps every switch's label in step when a profile changes more than one setting. */
     private void refreshLabels() {
+        if (menuStyleButton != null) menuStyleButton.setMessage(menuStyleLabel());
         if (lodButton != null) lodButton.setMessage(lodLabel());
         if (cullingButton != null) cullingButton.setMessage(cullingLabel());
         if (meterButton != null) meterButton.setMessage(meterLabel());
@@ -291,6 +298,10 @@ public final class VBVModdedSettingsScreen extends Screen {
 
     private static Component lodLabel() {
         return Component.literal("Level of Detail (LOD): " + VBVLod.name());
+    }
+
+    private static Component menuStyleLabel() {
+        return Component.literal("Menu Style: " + VBVMenuStyle.name());
     }
 
     // ---------------------------------------------------------------- layout
@@ -364,6 +375,7 @@ public final class VBVModdedSettingsScreen extends Screen {
                     + "no entities, shadows or weather."
             };
             case UI -> new String[] {
+                "Menu Style switches the main menu between the normal VBV menu and the Bedrock-style one.",
                 "Menu Colour sets the accent used by the VBV menus.",
                 "Keybinds rebinds the VBV hotkeys (Mods, World Map, voice chat)."
             };

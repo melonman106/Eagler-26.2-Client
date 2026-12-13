@@ -35,6 +35,7 @@ The intended workflow is to port one small mod feature at a time, add only the A
 
 - Native mod viewer and mod details screens, available from the main menu and the in-game Escape menu. The Mods screen turns a mod off and on again from a square button beside Config; a turned-off mod cannot open its Config page, and the button flips the same switch the config page does.
 - Options > Modded Settings uses the Create World tab bar: transparent Performance, Visuals, UI and Tools tabs over a header separator, with the selected tab joined to the page below.
+- Options > Modded Settings > UI > **Menu Style** switches the main menu between the normal VBV menu and a Bedrock-style one: light grey buttons on the left (Play, Settings, Mods, Extras), the player on the right, Social and Dressing Room in the corners, and the same panorama behind both. Play opens a small Singleplayer/Multiplayer chooser so both stay one click away.
 - `V` opens the Mods screen; `M` opens the explored-chunk world map.
 - Uku's Armor HUD, Simple HUD Enhanced, AppleSkin-style hunger information, Gamma Utils, Zoomify, and other native client features.
 - Better Advancements: the advancement screen uses the whole window, with a tab column on each side, drag and Ctrl+wheel zoom, a saved scroll position per tab, and a requirement list with completed and missing criteria in each tooltip. `R` puts the tree back in the middle. The Mods page can turn it off, which opens the vanilla screen instead.

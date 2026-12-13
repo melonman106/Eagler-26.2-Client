@@ -17,6 +17,9 @@ import net.minecraft.network.chat.Component;
  * The first time the menu is reached after launch, {@link VBVSplashScreen} ("press any button to
  * begin") is shown on top of the same panorama and opens this screen once a key is pressed.
  * Hero, Party, Storage, Panoramas and Appearance live in {@link VBVLauncherScreen}, the Extras screen.
+ * {@link VBVBedrockTitleScreen} is the optional console-style layout; when someone picks it in
+ * Options &gt; Modded Settings &gt; UI &gt; Menu Style, this screen redirects there, and the
+ * Bedrock screen redirects back when Normal is picked again. Both draw the same panorama.
  *
  * The backdrop is drawn by {@code Screen.extractPanorama()}: the selected stored frame replaces the
  * 3D camera panorama, or the vanilla one is used when "Minecraft" is selected. Everything here is
@@ -25,7 +28,7 @@ import net.minecraft.network.chat.Component;
  * about 1.9%, wordmark capitals about 5%) whatever the window size or GUI scale, and the scale is
  * snapped to whole screen pixels per font pixel so the text stays crisp.
  */
-public final class VBVDungeonsTitleScreen extends TitleScreen {
+public class VBVDungeonsTitleScreen extends TitleScreen {
     /**
      * Set only while the last-resort startup path opens the plain vanilla title screen, so the
      * generated screen hook does not swap it straight back to this class after it failed.
@@ -73,7 +76,13 @@ public final class VBVDungeonsTitleScreen extends TitleScreen {
     public VBVDungeonsTitleScreen() { super(); }
 
     @Override protected void init() {
+        // VBVClient.init() loads the saved settings, so the style is only known after it runs.
         VBVClient.init();
+        if (VBVMenuStyle.isBedrock()) {
+            // The title-screen hook always opens this class first; the saved style picks the layout.
+            VBVNav.open(new VBVBedrockTitleScreen());
+            return;
+        }
         VBVBoot.menuReached();
         if (!VBVSplashScreen.isDone()) {
             // First visit this launch: show "press any button to begin" first. Pressing a button
@@ -141,6 +150,27 @@ public final class VBVDungeonsTitleScreen extends TitleScreen {
 
         layoutWidth = width;
         layoutHeight = height;
+    }
+
+    /**
+     * {@code super.init()} for {@link VBVBedrockTitleScreen}: a subclass cannot skip this class's
+     * init to reach {@code TitleScreen.init()}, so it calls this instead.
+     */
+    final void initTitleScreen() {
+        super.init();
+    }
+
+    /**
+     * {@code super.extractRenderState(...)} for {@link VBVBedrockTitleScreen}, which draws its own
+     * layout instead of this screen's rows.
+     */
+    final void extractTitleScreen(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    }
+
+    /** {@code super.keyPressed(...)} for {@link VBVBedrockTitleScreen}. */
+    final boolean titleKeyPressed(KeyEvent event) {
+        return super.keyPressed(event);
     }
 
     /** Real screen pixels per GUI pixel (1 when it cannot be read). */

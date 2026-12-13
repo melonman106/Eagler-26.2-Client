@@ -214,6 +214,7 @@ public final class VBVConfigStore {
         VBVAppleSkin.setFoodPreview(bool("appleskin.preview", true));
         VBVTheme.load(integer("theme.preset", 0, 0, VBVTheme.CUSTOM_INDEX),
             integer("theme.custom", 0xA66BFF, 0, 0xFFFFFF));
+        VBVMenuStyle.load(integer("menu.style", VBVMenuStyle.NORMAL, VBVMenuStyle.NORMAL, VBVMenuStyle.BEDROCK));
         VBVLod.load(integer("lod.level", VBVLod.OFF, VBVLod.OFF, VBVLod.FULL));
         VBVEntityCulling.setEnabled(bool("entityCulling.enabled", true));
         VBVPerf.setMeter(bool("perf.meter", false));
@@ -496,6 +497,7 @@ public final class VBVConfigStore {
         write("appleskin.preview", VBVAppleSkin.isFoodPreview());
         write("theme.preset", VBVTheme.getPreset());
         write("theme.custom", VBVTheme.getCustomRgb());
+        write("menu.style", VBVMenuStyle.get());
         write("lod.level", VBVLod.getLevel());
         write("entityCulling.enabled", VBVEntityCulling.isEnabled());
         write("perf.meter", VBVPerf.isMeter());
