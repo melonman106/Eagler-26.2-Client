@@ -48,6 +48,7 @@ for (const shift of [0, 3]) {
   const d = hook.decode(bytes);
   const tag = ' (offset ' + shift + ')';
   check(d.count === expected.count, 'count' + tag);
+  check(d.shadowFrom === 3, 'the first draw only for shadows' + tag);
   let headerOk = true;
   for (let i = 0; i < hook.FRAME_HEADER; i++) if (!Object.is(d.h[i], expected.header[i]) && d.h[i] !== expected.header[i]) { headerOk = false; console.log('header ' + i + ': ' + d.h[i] + ' vs ' + expected.header[i]); }
   check(headerOk, 'the header' + tag);
@@ -62,6 +63,16 @@ for (const shift of [0, 3]) {
   check(f.width === 1920 && f.height === 1080 && f.atlasSize[0] === 1024 && f.atlasSize[1] === 512 && f.atlasMip === true, 'sizes and atlas' + tag);
   check(f.worldTime === 23999.5 && f.rain === 0.75 && f.thunder === 0.25 && f.wetness === 0.5, 'time and weather' + tag);
   check(f.eyeBrightness[0] === 15 && f.eyeBrightness[1] === 240, 'eye brightness' + tag);
+}
+
+// the split is kept inside the table whatever the header says
+{
+  const copy = Uint8Array.from(blob);
+  const h = new Float64Array(copy.buffer, 0, hook.FRAME_HEADER);
+  h[hook.H.shadowFrom] = 99999;
+  check(hook.decode(copy).shadowFrom === expected.count, 'a split past the end is cut to the count');
+  h[hook.H.shadowFrom] = -4;
+  check(hook.decode(copy).shadowFrom === 0, 'a negative split is cut to zero');
 }
 
 console.log(checks + ' checks, ' + failures + ' failed');

@@ -55,11 +55,13 @@ public final class VBVShaderPack {
     public enum State { OFF, LOADING, COMPILING, RUNNING, FAILED }
 
     /** What the debug view can show instead of the pack's final picture ("" is the final picture). */
-    public static final String[] DEBUG_VIEWS = {"", "colortex0", "colortex1", "colortex2", "colortex3", "depth"};
+    public static final String[] DEBUG_VIEWS = {"", "colortex0", "colortex1", "colortex2", "colortex3", "depth", "shadowcolor0", "shadowdepth"};
 
     private static final String PACK_FOLDER = "shaderpacks";
     private static final String KEY_NAME = "shaderpack.name";
     private static final String KEY_DEBUG = "shaderpack.debug";
+    /** "0" when the player switched the shadow maps off (anything else, or nothing stored, is on). */
+    private static final String KEY_SHADOWS = "shaderpack.shadows";
     /** Set while a start is in progress and until the first picture has been drawn. */
     private static final String KEY_GUARD = "shaderpack.guard";
     private static final String[] RUNTIME_FILES = {"math.js", "expr.js", "runtime.js", "game.js", "hook.js"};
@@ -68,6 +70,9 @@ public final class VBVShaderPack {
     private static boolean configRead;
     private static String selected = "";
     private static String debugView = "";
+    private static boolean shadowsOn = true;
+    /** How far the pack's shadow maps reach in blocks, from the page (0 when it has no shadow program); read once the pack is built. */
+    private static int pageShadowRange;
     private static State state = State.OFF;
     private static String failure = "";
     private static String lastSkip = "";
@@ -87,6 +92,7 @@ public final class VBVShaderPack {
         configRead = true;
         selected = VBVConfigStore.readString(KEY_NAME, "");
         debugView = VBVConfigStore.readString(KEY_DEBUG, "");
+        shadowsOn = !"0".equals(VBVConfigStore.readString(KEY_SHADOWS, "1"));
         if (!selected.isEmpty() && "1".equals(VBVConfigStore.readString(KEY_GUARD, "0"))) {
             // the last start of this pack did not get as far as drawing: the game or the page stopped in the middle of it
             failure = "'" + selected + "' was switched off: the game stopped while it was starting the last time. Choose it again to retry.";
@@ -123,6 +129,25 @@ public final class VBVShaderPack {
         VBVConfigStore.writeString(KEY_DEBUG, debugView);
     }
 
+    /** Whether the shadow maps are drawn (the pack's own shadow program, when it has one). On unless the player switched them off. */
+    public static boolean shadowsEnabled() {
+        readConfig();
+        return shadowsOn;
+    }
+
+    /** Switches the shadow maps on or off. Off saves the (large) cost of drawing the terrain a second time; the pack then sees no shadows. */
+    public static void toggleShadows() {
+        readConfig();
+        shadowsOn = !shadowsOn;
+        VBVConfigStore.writeString(KEY_SHADOWS, shadowsOn ? "1" : "0");
+        applyShadowRange();
+    }
+
+    /** Tells the game-side capture how far to look for shadow casters: the pack's reach when shadows are on, else nothing. */
+    private static void applyShadowRange() {
+        VBVShaderPackFeed.setShadowRange(shadowsOn && state != State.OFF && state != State.FAILED && state != State.LOADING ? pageShadowRange : 0);
+    }
+
     private static void reset() {
         if (state != State.OFF) {
             try {
@@ -139,6 +164,8 @@ public final class VBVShaderPack {
         lastSummary = "";
         drewThisFrame = false;
         guardCleared = true;
+        pageShadowRange = 0;
+        applyShadowRange();
     }
 
     // ------------------------------------------------------------------------------------------------ storage
@@ -283,14 +310,30 @@ public final class VBVShaderPack {
         }
     }
 
+    /** A frame the pack may draw: a world is showing (not the panorama), it is the Overworld, and the camera is in air (not water, lava or snow). */
+    private static boolean isPackFrame(ClientLevel level, CameraRenderState cam) {
+        if (level == null || !cam.initialized || cam.isPanoramicMode) return false;
+        // the pack is the overworld's; the other dimensions, and the camera in water, lava or snow, are the game's for now
+        if (level.dimension() != Level.OVERWORLD) return false;
+        return cam.fogType == net.minecraft.world.level.material.FogType.NONE;
+    }
+
+    /**
+     * How far from the camera (blocks) the game should report shadow casters this frame; 0 unless the pack is running with a shadow
+     * program, Shadows is on, and this is a frame the pack would draw (so the other dimensions and the water do not pay for the scan).
+     * Called by the patched level renderer.
+     */
+    public static int shadowRange(LevelRenderState levelState) {
+        int range = VBVShaderPackFeed.shadowRange();
+        if (range <= 0) return 0;
+        return isPackFrame(Minecraft.getInstance().level, levelState.cameraRenderState) ? range : 0;
+    }
+
     private static boolean drive(LevelRenderState levelState, ChunkSectionsToRender sections) {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         CameraRenderState cam = levelState.cameraRenderState;
-        if (level == null || !cam.initialized || cam.isPanoramicMode) return false;
-        // the pack is the overworld's; the other dimensions, and the camera in water, lava or snow, are the game's for now
-        if (level.dimension() != Level.OVERWORLD) return false;
-        if (cam.fogType != net.minecraft.world.level.material.FogType.NONE) return false;
+        if (!isPackFrame(level, cam)) return false;
         if (!advance()) return false;
         if (VBVShaderPackFeed.unsupportedFormat()) {
             fail("the game's terrain vertices are not the kind the pack runtime reads");
@@ -315,9 +358,11 @@ public final class VBVShaderPack {
 
         GpuBuffer defaultIndexBuffer = null;
         IndexType defaultIndexType = null;
-        if (sections.maxIndicesRequired() > 0) {
+        // the shadow draws can reach sections the picture does not, so the shared quad indices must be long enough for those too
+        int indicesNeeded = Math.max(sections.maxIndicesRequired(), VBVShaderPackFeed.maxDefaultIndices());
+        if (indicesNeeded > 0) {
             RenderSystem.AutoStorageIndexBuffer quads = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
-            defaultIndexBuffer = quads.getBuffer(sections.maxIndicesRequired());
+            defaultIndexBuffer = quads.getBuffer(indicesNeeded);
             defaultIndexType = quads.type();
         }
         int n = VBVShaderPackFeed.build(bridge, defaultIndexBuffer, defaultIndexType, cam.pos.x, cam.pos.y, cam.pos.z);
@@ -375,6 +420,7 @@ public final class VBVShaderPack {
         header[FrameBlob.ATLAS_H] = atlasView.texture().getHeight(0);
         header[FrameBlob.TILE] = 16;
         header[FrameBlob.ATLAS_MIP] = atlasView.texture().getMipLevels() > 1 ? 1 : 0;
+        header[FrameBlob.SHADOW_FROM] = VBVShaderPackFeed.shadowFrom();
 
         byte[] block = FrameBlob.encode(header, n, VBVShaderPackFeed.outInts(), VBVShaderPackFeed.outFloats());
         String result;
@@ -391,6 +437,7 @@ public final class VBVShaderPack {
                 VBVConfigStore.writeString(KEY_GUARD, "0");
             }
             lastSummary = VBVShaderPackJs.summary();
+            if (VBVShaderPackFeed.shadowsTruncated()) lastSummary += " (the farthest shadow casters were left out: too many)";
             lastSkip = "";
             drewThisFrame = true;
             return true;
@@ -420,8 +467,13 @@ public final class VBVShaderPack {
                     String error = VBVShaderPackJs.build();
                     // making the runtime changes a good deal of the context's state
                     bridge.engineStateChanged();
-                    if (!error.isEmpty()) fail(error);
-                    else state = State.COMPILING;
+                    if (!error.isEmpty()) {
+                        fail(error);
+                    } else {
+                        state = State.COMPILING;
+                        pageShadowRange = VBVShaderPackJs.shadowRange();
+                        applyShadowRange();
+                    }
                 }
                 return false;
             }
@@ -492,6 +544,8 @@ public final class VBVShaderPack {
         state = State.FAILED;
         drewThisFrame = false;
         guardCleared = true;
+        pageShadowRange = 0;
+        applyShadowRange();
         VBVConfigStore.writeString(KEY_GUARD, "0");
         try {
             VBVShaderPackJs.dispose();

@@ -76,7 +76,16 @@ public final class VBVShaderPackScreen extends Screen {
             VBVShaderPack.cycleDebugView();
             button.setMessage(debugLabel());
         }).bounds(left + half + 4, y, half, btnH).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose()).bounds(cx - 100, height - 27, 200, btnH).build());
+        // the bottom row keeps its width: the shadow switch shares it with Done, so the rows above and the status lines do not move
+        addRenderableWidget(Button.builder(shadowsLabel(), button -> {
+            VBVShaderPack.toggleShadows();
+            button.setMessage(shadowsLabel());
+        }).bounds(cx - 100, height - 27, 98, btnH).build());
+        addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose()).bounds(cx + 2, height - 27, 98, btnH).build());
+    }
+
+    private static Component shadowsLabel() {
+        return Component.literal("Shadows: " + (VBVShaderPack.shadowsEnabled() ? "On" : "Off"));
     }
 
     private static String label(String text, boolean on) {

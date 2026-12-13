@@ -26,6 +26,9 @@ const INTS = 8, FLOATS = 4;
  *   index buffer, 5 index type (0 unsigned short, 1 unsigned int), 6 layer (0 solid, 1 cutout, 2 translucent), 7 spare.
  * floats of draw i (at i * 4): 0..2 the position of the section's origin minus the camera position, 3 spare.
  * Vertex positions are relative to that origin, so the model view of a draw is the camera's rotation times a translation by it.
+ * Optionally table.shadowFrom: the draws before it are the ones to draw into the picture (what the game has in view); the draws from
+ * it on are only for the shadow maps (every section the game has built within the pack's shadow distance, in view or not). Without
+ * it every draw is a picture draw and there are no shadow draws.
  */
 
 /** The game's projection has near and far the other way round (depth 1 at the near plane): the same matrix with the two swapped. */
@@ -49,13 +52,14 @@ uniform sampler2D uColor;
 uniform sampler2D uDepth;
 uniform mat4 uPackProjInv;
 uniform mat4 uGameProj;
-uniform int uMode;      // 0 colour, 1 depth picture
+uniform int uMode;      // 0 colour, 1 depth picture, 2 the depth texture as it is (the shadow map's)
 uniform int uShowAll;   // 1: also where the pack drew nothing
 in vec2 vUv;
 out vec4 fragColor;
 void main() {
   float d = texture(uDepth, vUv).r;
   if (uShowAll == 0 && d >= 1.0) discard;
+  if (uMode == 2) { fragColor = vec4(vec3(d), 1.0); gl_FragDepth = 0.0; return; }
   vec4 ndc = vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
   vec4 v = uPackProjInv * ndc;
   v /= v.w;
@@ -67,8 +71,8 @@ void main() {
 
 function createGame(rt, optsIn) {
   const gl = rt.gl;
-  const opts = Object.assign({ alphaRefCutout: 0.5, alphaRefTranslucent: 0.1, compileBudgetMs: 8, shadows: false }, optsIn || {});
-  const status = { problems: [], draws: 0, frames: 0, lastMs: 0, ready: false };
+  const opts = Object.assign({ alphaRefCutout: 0.5, alphaRefTranslucent: 0.1, compileBudgetMs: 8, shadows: true }, optsIn || {});
+  const status = { problems: [], draws: 0, shadowDraws: 0, frames: 0, lastMs: 0, ready: false };
   const problem = (s) => { if (!status.problems.includes(s)) status.problems.push(s); };
 
   // ---------------------------------------------------------------- the terrain
@@ -78,15 +82,17 @@ function createGame(rt, optsIn) {
   gl.bindVertexArray(null);
   const noVao = gl.createVertexArray();
 
-  /** One item per layer: the runtime calls draw() once, and it draws every section of the layer. */
-  function layerItem(table, layer, view) {
+  /** One item per layer: the runtime calls draw() once, and it draws every section of the layer among the draws from..to of the table. */
+  function layerItem(table, layer, view, from, to) {
+    const first = from === undefined ? 0 : from;
+    const last = to === undefined ? table.count : to;
     const item = {
       draws: 0, vertices: 0,
       draw(ctx) {
         const ints = table.ints, floats = table.floats;
         let n = 0, verts = 0, vboNow = -1, iboNow = -1;
         gl.bindVertexArray(vao);
-        for (let i = 0; i < table.count; i++) {
+        for (let i = first; i < last; i++) {
           const o = i * INTS;
           if (ints[o + 6] !== layer) continue;
           const f = i * FLOATS;
@@ -156,14 +162,18 @@ function createGame(rt, optsIn) {
     gl.useProgram(c.prog);
     let colorTex = rt.screen.tex;
     let mode = 0;
+    let depthTex = rt.depth[1].tex;
     const m = /^colortex(\d+)$/.exec(debug || '');
     if (m && rt.buffer(+m[1])) colorTex = rt.buffer(+m[1]).main;
     if (debug === 'depth') mode = 1;
+    const sm = /^shadowcolor([01])$/.exec(debug || '');
+    if (sm) colorTex = rt.shadow.color[+sm[1]].tex;
+    if (debug === 'shadowdepth') { mode = 2; depthTex = rt.shadow.depth0.tex; }
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, colorTex);
     gl.bindSampler(0, nearest);
     gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, rt.depth[1].tex);
+    gl.bindTexture(gl.TEXTURE_2D, depthTex);
     gl.bindSampler(1, nearest);
     gl.uniform1i(c.u.uColor, 0);
     gl.uniform1i(c.u.uDepth, 1);
@@ -187,23 +197,36 @@ function createGame(rt, optsIn) {
    *   width, height     the size of the game's main target (the pack's buffers follow it)
    *   gameProj          the game's projection matrix (16 numbers, column-major, depth reversed)
    *   target            { fbo } the framebuffer to put the picture in (null: the canvas)
-   *   debug             optional: 'colortexN' or 'depth' instead of the pack's final picture
-   * Returns {ran, reason?, left?, draws, ms}; ran is false while the programs are still compiling, or when there is no terrain.
+   *   debug             optional: 'colortexN', 'depth', 'shadowcolor0'/'shadowcolor1' or 'shadowdepth' instead of the pack's final picture
+   * Returns {ran, reason?, left?, draws, shadowDraws, ms}; ran is false while the programs are still compiling, or when there is no terrain.
    */
   function render(frame, table) {
     const t0 = performance.now();
-    if (!table || table.count === 0) return { ran: false, reason: 'no terrain', draws: 0, ms: 0 };
+    const mainEnd = table && table.shadowFrom !== undefined ? Math.min(table.shadowFrom, table.count) : (table ? table.count : 0);
+    if (!table || mainEnd === 0) return { ran: false, reason: 'no terrain', draws: 0, ms: 0 };
     const left = rt.compileStep(opts.compileBudgetMs);
     if (left > 0) return { ran: false, reason: 'compiling', left, draws: 0, ms: Math.round(performance.now() - t0) };
     status.ready = true;
     if (frame.width !== rt.width || frame.height !== rt.height) rt.resize(frame.width, frame.height);
     rt.beginFrame(frame);
-    if (!opts.shadows) rt.clearShadow(); // until the shadow pass is drawn from the game's terrain: nothing is in shadow
+    // The shadow maps first: every section the game has built within the shadow distance, not only the ones in view (a mountain behind
+    // the player still shades what is in front of them). Without such draws, or without a shadow program, nothing is in shadow.
+    let shadowDraws = 0;
+    if (opts.shadows && rt.hasShadowPass() && table.count > mainEnd) {
+      const shadowItem = (layer, ref) => {
+        const item = layerItem(table, layer, rt.state.shadowView, mainEnd, table.count);
+        item.alphaRef = ref;
+        return item;
+      };
+      const solid = shadowItem(LAYER.SOLID, 0), cutout = shadowItem(LAYER.CUTOUT, opts.alphaRefCutout), water = shadowItem(LAYER.TRANSLUCENT, opts.alphaRefTranslucent);
+      if (!rt.drawShadow([solid, cutout], [water], 'terrain (sections in shadow range)')) problem('the shadow pass did not run');
+      shadowDraws = solid.draws + cutout.draws + water.draws;
+    } else rt.clearShadow();
     rt.runPrepare();
     const view = rt.state.view;
     let draws = 0;
     const geo = (name, layer, o) => {
-      const item = layerItem(table, layer, view);
+      const item = layerItem(table, layer, view, 0, mainEnd);
       const ran = rt.drawGeometry(name, [item], Object.assign({ depthTest: true, depthWrite: true }, o));
       if (!ran) problem(name + ' did not run');
       draws += item.draws;
@@ -217,8 +240,9 @@ function createGame(rt, optsIn) {
     const ok = composeInto(frame, frame.debug);
     status.frames++;
     status.draws = draws;
+    status.shadowDraws = shadowDraws;
     status.lastMs = Math.round(performance.now() - t0);
-    return { ran: ok, reason: ok ? undefined : 'compose failed', draws, ms: status.lastMs };
+    return { ran: ok, reason: ok ? undefined : 'compose failed', draws, shadowDraws, ms: status.lastMs };
   }
 
   return { render, status, layerItem, composeInto, runtime: rt, LAYER };
