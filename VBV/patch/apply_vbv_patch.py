@@ -60,6 +60,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_shaderpack_hooks.py",
     "patch_cloud_rendering.py",
     "patch_advancement_enchdesc_hooks.py",
+    "patch_social_hook.py",
 )
 missing_scripts = [name for name in REQUIRED_PATCH_SCRIPTS if not (PATCH_DIR / name).is_file()]
 if missing_scripts:
@@ -107,6 +108,7 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(mods_hooks)",
     "subprocess.run([sys.executable, str(shaderpack_hooks)",
     "subprocess.run([sys.executable, str(advancement_enchdesc_hooks)",
+    "subprocess.run([sys.executable, str(social_hook)",
     "subprocess.run([sys.executable, str(js_long_checker)",
 )
 execution_start = runner_source.find("\n_materialize_eagler_overlay()\n")
@@ -674,6 +676,12 @@ if shaderpack_hooks.is_file():
 advancement_enchdesc_hooks = PATCH_DIR / "patch_advancement_enchdesc_hooks.py"
 if advancement_enchdesc_hooks.is_file():
     subprocess.run([sys.executable, str(advancement_enchdesc_hooks), *sys.argv[1:]], check=True)
+
+# Social: the pause menu gets a Social button that opens the native Friends screen. With the
+# Friends service not set up the screen still opens and offers to create an account.
+social_hook = PATCH_DIR / "patch_social_hook.py"
+if social_hook.is_file():
+    subprocess.run([sys.executable, str(social_hook), *sys.argv[1:]], check=True)
 
 # Scan both VBV sources and the fully patched generated workspace. This runs
 # after every source-injection stage and before Gradle/TeaVM compilation.

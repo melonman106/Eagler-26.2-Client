@@ -3,60 +3,62 @@ package com.melonman106.vbvclient;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 /**
- * Friends: add players by name, answer requests, see who is online and start or join a voice call.
+ * Social: the friends list, requests and voice chat, opened from Extras &gt; Friends and from the
+ * Social button on the pause menu.
  *
- * <p>The screen is one column: the account line, the add row, a voice strip and the list. The voice strip
- * is pinned above the list so a call stays reachable however far the list is scrolled, and the list is
- * split into requests, friends and sent requests. Only friends change with the filter chips, so the
- * sections above and below keep their place.</p>
- *
- * <p>Rows are drawn and hit-tested by hand instead of being widgets, so the list can filter, hover and
- * scroll without rebuilding the screen: a rebuild would drop the keyboard focus and the text being typed.
- * The only widgets are the text boxes. All network work stays in {@link VBVFriends} and {@link VBVVoice};
- * this screen only reads their state and calls them.</p>
+ * <p>The layout follows the console-style Social screen: a profile band with your own head, a row of
+ * translucent breadcrumb tabs (Friends, Requests, Add Friend) and one card under them. On a wide
+ * screen the friend list shares the card with a details pane for the selected friend; on a narrow
+ * screen the list takes the full width and keeps its row buttons. Rows are drawn and hit-tested by
+ * hand so the list can scroll and filter without rebuilding the screen, which would drop the text
+ * being typed. The only widgets are the text boxes.</p>
  */
 public final class VBVFriendsScreen extends Screen {
     private static final int ONLINE = 0xFF63E08A;
     private static final int OFFLINE = 0xFF6E6A63;
-    private static final int EDGE = 0x33FFFFFF;
+    private static final int LINE = 0x2EFFFFFF;
+    private static final int ROW_H = 30;
+    private static final int NOTE_H = 22;
 
-    private static final int HEADER_H = 18;
-    private static final int ROW_H = 34;
-    private static final int NOTE_H = 24;
+    private enum Kind { NOTE, REQUEST, FRIEND, SENT }
 
-    private enum Kind { HEADER, NOTE, REQUEST, FRIEND, SENT }
+    private enum Tab { FRIENDS, REQUESTS, ADD }
 
-    /** A line of the list; {@code id} doubles as the section key on section headers. */
+    private enum Filter { ALL, ONLINE, CALL }
+
     private record Row(Kind kind, String id, String name, boolean online, String server, int voice, String room) {
-        static Row header(String section, String label) {
-            return new Row(Kind.HEADER, section, label, false, "", 0, "");
-        }
-
         static Row note(String text) {
             return new Row(Kind.NOTE, "", text, false, "", 0, "");
         }
     }
 
-    private enum Filter { ALL, ONLINE, CALL }
-
     /** A clickable rectangle of the last frame and what clicking it does. */
     private record Hot(int x, int y, int w, int h, Runnable action) {}
 
     private final Screen parent;
-    private final List<Row> rows = new ArrayList<>();
+    private final List<Row> incoming = new ArrayList<>();
+    private final List<Row> friends = new ArrayList<>();
+    private final List<Row> sent = new ArrayList<>();
+    private final List<Row> friendView = new ArrayList<>();
+    private final List<Row> requestView = new ArrayList<>();
     private final List<Hot> hots = new ArrayList<>();
+
     private EditBox addBox;
     private EditBox nameBox;
     private EditBox keyBox;
     private EditBox apiBox;
+
+    private Tab tab = Tab.FRIENDS;
     private Filter filter = Filter.ALL;
     private int cachedVersion = -1;
     private boolean signedInAtInit;
@@ -64,29 +66,39 @@ public final class VBVFriendsScreen extends Screen {
     private String typedName = "";
     private String typedKey = "";
     private String typedApi = "";
+    private String selectedId = "";
 
-    // Layout, recomputed from the current width and height.
-    private int panelLeft;
-    private int panelW;
-    private int titleY;
-    private int subtitleY;
-    private int addY;
-    private int voiceTop;
-    private int voiceH;
-    private int listCardTop;
-    private int listTop;
-    private int listBottom;
-    private int listCardBottom;
-    private int statusY;
-    private int footerY;
-    private int scrollPx;
-    private int mx;
-    private int my;
-
-    // Counts of the cached rows, for the header and the chips.
     private int countOnline;
     private int countCall;
     private int countAll;
+
+    // Layout, recomputed from the current size.
+    private int pageLeft;
+    private int pageW;
+    private int titleY;
+    private int tabsTop;
+    private int tabsH;
+    private int cardTop;
+    private int cardBottom;
+    private int headerH;
+    private int contentTop;
+    private int listTop;
+    private int listBottom;
+    private int voiceTop;
+    private int voiceH;
+    private int footerY;
+    private int statusY;
+    private int paneX;
+    private int paneW;
+    private int detailX;
+    private int detailW;
+    private int addX;
+    private int addY;
+    private int addW;
+    private boolean wide;
+    private int scrollPx;
+    private int mx;
+    private int my;
 
     private String confirmId = "";
     private long confirmAt;
@@ -94,12 +106,12 @@ public final class VBVFriendsScreen extends Screen {
     private long signOutAt;
 
     public VBVFriendsScreen(Screen parent) {
-        super(Component.literal("Friends"));
+        super(Component.literal("Social"));
         this.parent = parent;
         VBVFriends.initialize();
         VBVVoice.initialize();
-        // Once per visit, here and not in init(): init() also runs on every resize, and a refresh changes
-        // the bridge's version, which would rebuild the screen again, over and over.
+        // Once per visit, here and not in init(): init() also runs on every resize, and a refresh
+        // changes the bridge's version, which would rebuild the screen again, over and over.
         VBVFriends.watch(true);
         VBVFriends.refresh();
     }
@@ -120,80 +132,98 @@ public final class VBVFriendsScreen extends Screen {
 
     // ------------------------------------------------------------------- layout
 
-    /** Computes every y position from the current GUI size; also used by the renderer. */
+    /** Every position for the current GUI size; the renderer uses the same values. */
     private void layout() {
-        boolean compact = height < 300;
-        panelW = Math.min(width - 24, 380);
-        panelLeft = width / 2 - panelW / 2;
-        titleY = compact ? 8 : 12;
-        subtitleY = titleY + 14;
-        addY = compact ? 28 : 42;
-        voiceTop = addY + 26;
-        voiceH = VBVVoice.inCall() ? 50 : 28;
-        listCardTop = voiceTop + voiceH + 6;
-        footerY = height - 28;
-        statusY = footerY - 14;
-        listCardBottom = statusY - 6;
-        listTop = listCardTop + 42;
-        listBottom = listCardBottom - 8;
+        boolean tiny = height < 210;
+        boolean signedIn = VBVFriends.signedIn();
+        pageW = Math.min(width - 12, 620);
+        pageLeft = width / 2 - pageW / 2;
+        titleY = tiny ? 4 : 8;
+        tabsH = signedIn ? (tiny ? 14 : 18) : 0;
+        tabsTop = titleY + (tiny ? 11 : 15);
+        cardTop = tabsTop + tabsH;
+        cardBottom = height - 6;
+        int footerH = tiny ? 14 : 18;
+        footerY = cardBottom - footerH - 4;
+        statusY = footerY - (tiny ? 9 : 11);
+        headerH = signedIn ? (tiny ? 24 : 30) : 0;
+        contentTop = cardTop + headerH;
+        voiceH = signedIn ? (tiny ? 14 : 18) : 0;
+        voiceTop = statusY - (voiceH > 0 ? voiceH + 4 : 0);
+        listTop = contentTop + 21;
+        listBottom = (voiceH > 0 ? voiceTop - 4 : statusY - 2);
+        wide = signedIn && pageW >= 430 && height >= 220;
+        detailW = wide ? Math.min(200, pageW * 36 / 100) : 0;
+        paneX = pageLeft + 2;
+        paneW = pageW - 4 - (wide ? detailW : 0);
+        detailX = pageLeft + pageW - detailW;
+
+        addW = Math.max(80, Math.min(210, contentW() - 100));
+        addX = pageLeft + pageW / 2 - (addW + 60) / 2;
+        // Keep the name box above the voice strip on very short screens.
+        addY = Math.min(contentTop + (tiny ? 50 : 60), listBottom - 24);
+        addY = Math.max(addY, contentTop + 32);
+    }
+
+    private int contentW() {
+        return pageW - 20;
     }
 
     private void buildSignedIn() {
-        addBox = new EditBox(font, panelLeft, addY, panelW - 70, 20, Component.literal("Add a friend"));
+        addBox = null;
+        if (tab != Tab.ADD) {
+            return;
+        }
+        addBox = new EditBox(font, addX, addY, addW, 18, Component.literal("Add a friend"));
         addBox.setMaxLength(16);
-        addBox.setHint(Component.literal("Add a friend by name"));
+        addBox.setHint(Component.literal("Friends name"));
         addBox.setValue(typedAdd);
         addBox.setResponder(value -> typedAdd = value);
         addRenderableWidget(addBox);
     }
 
     private void buildSignedOut() {
-        boolean compact = height < 300;
-        int x = panelLeft + 8;
-        int w = panelW - 16;
-        int nameLabelY = compact ? 26 : 46;
-        int nameY = nameLabelY + 12;
-        int createY = nameY + 24;
-        int keyLabelY = createY + 26;
-        int keyY = keyLabelY + 12;
-        int signInY = keyY + 24;
+        boolean tiny = height < 210;
+        int x = pageLeft + 12;
+        int w = pageW - 24;
+        int nameLabelY = cardTop + (tiny ? 20 : 26);
+        int nameY = nameLabelY + 11;
+        int keyLabelY = nameY + (tiny ? 22 : 24);
+        int keyY = keyLabelY + 11;
 
-        nameBox = new EditBox(font, x, nameY, w, 20, Component.literal("Friends name"));
+        nameBox = new EditBox(font, x, nameY, w, 18, Component.literal("Friends name"));
         nameBox.setMaxLength(16);
         nameBox.setHint(Component.literal("Letters, numbers and _"));
         nameBox.setValue(typedName.isEmpty() ? VBVProfile.name() : typedName);
         nameBox.setResponder(value -> typedName = value);
         addRenderableWidget(nameBox);
 
-        keyBox = new EditBox(font, x, keyY, w, 20, Component.literal("Account key"));
+        keyBox = new EditBox(font, x, keyY, w, 18, Component.literal("Account key"));
         keyBox.setMaxLength(64);
         keyBox.setHint(Component.literal("Account key from your other browser"));
         keyBox.setValue(typedKey);
         keyBox.setResponder(value -> typedKey = value);
         addRenderableWidget(keyBox);
 
-        int addressY = footerY - 26;
-        apiBox = new EditBox(font, x, addressY, w - 54, 18, Component.literal("Service address"));
-        apiBox.setMaxLength(200);
-        apiBox.setValue(typedApi.isEmpty() ? VBVFriends.api() : typedApi);
-        apiBox.setResponder(value -> typedApi = value);
-        addRenderableWidget(apiBox);
+        if (height >= 220) {
+            apiBox = new EditBox(font, x, footerY - 18, w - 56, 16, Component.literal("Service address"));
+            apiBox.setMaxLength(200);
+            apiBox.setValue(typedApi.isEmpty() ? VBVFriends.api() : typedApi);
+            apiBox.setResponder(value -> typedApi = value);
+            addRenderableWidget(apiBox);
+        }
     }
 
     // --------------------------------------------------------------------- data
 
     private void fillRows() {
-        rows.clear();
-        String[] requests = VBVFriends.incomingRows();
-        if (requests.length > 0) {
-            rows.add(Row.header("requests", "REQUESTS (" + requests.length + ")"));
-            for (String raw : requests) {
-                String[] f = raw.split("\\t", -1);
-                rows.add(new Row(Kind.REQUEST, f[0], f.length > 1 ? f[1] : "?", false, "", 0, ""));
-            }
+        incoming.clear();
+        friends.clear();
+        sent.clear();
+        for (String raw : VBVFriends.incomingRows()) {
+            String[] f = raw.split("\\t", -1);
+            incoming.add(new Row(Kind.REQUEST, f[0], f.length > 1 ? f[1] : "?", false, "", 0, ""));
         }
-
-        List<Row> friends = new ArrayList<>();
         for (String raw : VBVFriends.friendRows()) {
             String[] f = raw.split("\\t", -1);
             int voice = 0;
@@ -220,63 +250,49 @@ public final class VBVFriendsScreen extends Screen {
             if (row.online()) countOnline++;
             if (row.voice() > 0) countCall++;
         }
-        rows.add(Row.header("friends", "FRIENDS"));
-        rows.addAll(friends);
-
-        String[] sent = VBVFriends.outgoingRows();
-        if (sent.length > 0) {
-            rows.add(Row.header("sent", "SENT REQUESTS (" + sent.length + ")"));
-            for (String raw : sent) {
-                String[] f = raw.split("\\t", -1);
-                rows.add(new Row(Kind.SENT, f[0], f.length > 1 ? f[1] : "?", false, "", 0, ""));
-            }
+        for (String raw : VBVFriends.outgoingRows()) {
+            String[] f = raw.split("\\t", -1);
+            sent.add(new Row(Kind.SENT, f[0], f.length > 1 ? f[1] : "?", false, "", 0, ""));
+        }
+        if (findFriend(selectedId) == null) {
+            selectedId = friends.isEmpty() ? "" : friends.get(0).id();
+        }
+        rebuildFriendView();
+        requestView.clear();
+        if (incoming.isEmpty()) {
+            requestView.add(Row.note("No new requests. Friends who add you show up here."));
+        } else {
+            requestView.addAll(incoming);
+        }
+        requestView.add(new Row(Kind.NOTE, "sent", "", false, "", 0, ""));
+        if (sent.isEmpty()) {
+            requestView.add(Row.note("You have not sent any requests."));
+        } else {
+            requestView.addAll(sent);
         }
     }
 
-    /** The rows as drawn: requests, then the friends that pass the filter, then sent requests. */
-    private List<Row> view() {
-        List<Row> out = new ArrayList<>();
-        List<Row> friends = new ArrayList<>();
-        for (Row row : rows) {
-            if (row.kind() == Kind.FRIEND) friends.add(row);
+    /** Applies the filter chips to the list; the network rows themselves never change. */
+    private void rebuildFriendView() {
+        friendView.clear();
+        for (Row row : friends) {
+            if (filter == Filter.ONLINE && !row.online()) continue;
+            if (filter == Filter.CALL && row.voice() <= 0) continue;
+            friendView.add(row);
         }
-        for (Row row : rows) {
-            if (row.kind() != Kind.FRIEND && !"friends".equals(row.id())) {
-                out.add(row);
-                continue;
-            }
-            if (row.kind() == Kind.FRIEND) continue;
-            switch (filter) {
-                case ALL -> {
-                    out.add(Row.header("friends", "FRIENDS  " + countOnline + " of " + countAll + " online"));
-                    out.addAll(friends);
-                    if (friends.isEmpty()) out.add(Row.note("No friends yet. Type a name above and press ADD."));
-                }
-                case ONLINE -> {
-                    out.add(Row.header("friends", "ONLINE  " + countOnline));
-                    int added = 0;
-                    for (Row friend : friends) {
-                        if (friend.online()) {
-                            out.add(friend);
-                            added++;
-                        }
-                    }
-                    if (added == 0) out.add(Row.note("None of your friends is online right now."));
-                }
-                case CALL -> {
-                    out.add(Row.header("friends", "IN A CALL  " + countCall));
-                    int added = 0;
-                    for (Row friend : friends) {
-                        if (friend.voice() > 0) {
-                            out.add(friend);
-                            added++;
-                        }
-                    }
-                    if (added == 0) out.add(Row.note("Nobody on your list is in a voice chat right now."));
-                }
-            }
+    }
+
+    private void setFilter(Filter next) {
+        filter = next;
+        scrollPx = 0;
+        rebuildFriendView();
+    }
+
+    private Row findFriend(String id) {
+        for (Row row : friends) {
+            if (row.id().equals(id)) return row;
         }
-        return out;
+        return null;
     }
 
     // ------------------------------------------------------------------- render
@@ -287,332 +303,543 @@ public final class VBVFriendsScreen extends Screen {
         my = mouseY;
         hots.clear();
         layout();
-        renderHeading(graphics);
-        if (VBVFriends.signedIn()) {
-            renderSignedIn(graphics);
+
+        boolean signedIn = VBVFriends.signedIn();
+        boolean tiny = height < 210;
+        String title = "SOCIAL";
+        graphics.text(font, title, pageLeft, titleY, 0xFFFFFFFF, true);
+        graphics.fill(pageLeft, titleY + 11, pageLeft + font.width(title) + 2, titleY + 12, VBVTheme.accent());
+
+        String sub = signedIn
+            ? VBVFriends.name() + "  ·  " + countOnline + " of " + countAll + " online"
+            : "Friends and voice chat";
+        String shown = VBVUi.fit(font, sub, pageW - font.width(title) - 16);
+        if (!tiny) {
+            graphics.text(font, shown, pageLeft + pageW - font.width(shown), titleY, VBVUi.TEXT_DIM, false);
+        }
+
+        // The translucent page, joined by the selected breadcrumb above it.
+        graphics.fill(pageLeft, cardTop, pageLeft + pageW, cardBottom, VBVTheme.panel(0xDC));
+        graphics.fill(pageLeft, cardTop, pageLeft + pageW, cardTop + 1, VBVTheme.accentAlpha(0x88));
+        graphics.outline(pageLeft, cardTop, pageW, cardBottom - cardTop, 0x33FFFFFF);
+
+        if (signedIn) {
+            renderProfile(graphics);
+            renderTabs(graphics);
+            switch (tab) {
+                case FRIENDS -> renderFriends(graphics);
+                case REQUESTS -> renderRequests(graphics);
+                case ADD -> renderAdd(graphics);
+            }
+            renderVoice(graphics);
+            renderFooter(graphics);
         } else {
             renderSignedOut(graphics);
         }
+
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
 
-    private void renderHeading(GuiGraphicsExtractor graphics) {
-        String title = "FRIENDS";
-        int tx = width / 2 - font.width(title) / 2;
-        graphics.text(font, title, tx, titleY, 0xFFFFFFFF, true);
-        graphics.fill(width / 2 - 22, titleY + 11, width / 2 + 22, titleY + 12, VBVTheme.accent());
-
-        if (height < 300) return;
-        String subtitle;
-        if (VBVFriends.signedIn()) {
-            subtitle = "Signed in as " + VBVFriends.name() + "  ·  " + countOnline + " of " + countAll + " online";
+    /** Your own head, name and online count, like the profile tile of the console Social screen. */
+    private void renderProfile(GuiGraphicsExtractor graphics) {
+        int head = headerH - 8;
+        int x = pageLeft + 10;
+        EaglerProfile.readIfNeeded();
+        Identifier skin = EaglerProfile.getActiveSkinResourceLocation();
+        if (skin != null) {
+            VBVUi.head(graphics, skin, x, cardTop + 4, head);
         } else {
-            subtitle = "Create an account, or sign in with the key from another browser.";
+            avatar(graphics, x, cardTop + 4, head, VBVFriends.name(), true);
         }
-        String shown = VBVUi.fit(font, subtitle, width - 20);
-        graphics.text(font, shown, width / 2 - font.width(shown) / 2, subtitleY, VBVUi.TEXT_DIM, false);
+        String name = VBVFriends.name().isEmpty() ? "Player" : VBVFriends.name();
+        int tx = x + head + 8;
+        String online = countOnline + " / " + countAll + " online";
+        int nameRoom = pageLeft + pageW - 10 - font.width(online) - 12 - tx;
+        graphics.text(font, VBVUi.fit(font, name, nameRoom), tx, cardTop + 6, 0xFFFFFFFF, true);
+        graphics.text(font, online, pageLeft + pageW - 10 - font.width(online), cardTop + 6, ONLINE, false);
+        if (headerH >= 30) {
+            String line = VBVFriends.hidden() ? "Hidden from friends" : "Signed in on this browser";
+            graphics.text(font, VBVUi.fit(font, line, pageW / 2), tx, cardTop + 17, VBVUi.TEXT_DIM, false);
+            if (VBVFriends.busy()) {
+                String busy = "working...";
+                graphics.text(font, busy, pageLeft + pageW - 10 - font.width(busy), cardTop + 17,
+                    VBVUi.TEXT_DIM, false);
+            }
+        }
+        graphics.fill(pageLeft + 2, cardTop + headerH, pageLeft + pageW - 1, cardTop + headerH + 1, LINE);
     }
 
-    private void renderSignedIn(GuiGraphicsExtractor graphics) {
-        // Add row: the box is a widget, the button sits next to it.
-        drawButton(graphics, panelLeft + panelW - 64, addY, 64, 20, "ADD", true, this::submitAdd);
-
-        renderVoice(graphics);
-        renderList(graphics);
-
-        String status = VBVFriends.status();
-        if (status.isEmpty()) {
-            status = "Requests, presence and calls refresh automatically.";
+    /** The breadcrumb tabs, in the same translucent style as Modded Settings. */
+    private void renderTabs(GuiGraphicsExtractor graphics) {
+        Tab[] tabs = Tab.values();
+        int gap = 2;
+        int tabW = Math.max(24, (pageW - gap * (tabs.length - 1)) / tabs.length);
+        int x = pageLeft;
+        for (Tab t : tabs) {
+            boolean active = t == tab;
+            boolean over = mx >= x && mx < x + tabW && my >= tabsTop && my < tabsTop + tabsH;
+            int fill = active ? VBVTheme.panel(0xDC) : (over ? VBVTheme.panel(0x9A) : VBVTheme.panel(0x5E));
+            graphics.fill(x, tabsTop, x + tabW, tabsTop + tabsH, fill);
+            graphics.outline(x, tabsTop, tabW, tabsH, active ? 0x55FFFFFF : 0x2AFFFFFF);
+            if (active) {
+                graphics.fill(x, tabsTop, x + tabW, tabsTop + 1, VBVTheme.accent());
+                // Cover the page's top edge so the selected tab joins it without a seam.
+                graphics.fill(x + 1, cardTop, x + tabW - 1, cardTop + 1, fill);
+            }
+            String label = tabLabel(t);
+            float scale = Math.min(1.0F, (tabW - 6) / (float) Math.max(1, font.width(label)));
+            int lw = Math.round(font.width(label) * scale);
+            int lh = Math.round(font.lineHeight * scale);
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(x + (tabW - lw) / 2, tabsTop + (tabsH - lh) / 2);
+            graphics.pose().scale(scale, scale);
+            graphics.text(font, label, 0, 0, active || over ? 0xFFFFFFFF : VBVUi.TEXT_DIM, true);
+            graphics.pose().popMatrix();
+            final Tab target = t;
+            hots.add(new Hot(x, tabsTop, tabW, tabsH, () -> switchTab(target)));
+            x += tabW + gap;
         }
-        String line = VBVUi.fit(font, status, panelW);
-        graphics.text(font, line, panelLeft, statusY, VBVUi.TEXT_DIM, false);
-
-        int bw = (panelW - 18) / 4;
-        drawButton(graphics, panelLeft, footerY, bw, 20, hiddenLabel(), false, () -> {
-            VBVFriends.setHidden(!VBVFriends.hidden());
-        });
-        drawButton(graphics, panelLeft + bw + 6, footerY, bw, 20, "COPY KEY", false, VBVFriends::copyKey);
-        drawButton(graphics, panelLeft + 2 * (bw + 6), footerY, bw, 20,
-            signOutArmed && System.currentTimeMillis() < signOutAt ? "SURE?" : "SIGN OUT", false, () -> {
-                if (signOutArmed && System.currentTimeMillis() < signOutAt) {
-                    signOutArmed = false;
-                    VBVFriends.signOut();
-                } else {
-                    signOutArmed = true;
-                    signOutAt = System.currentTimeMillis() + 4000L;
-                }
-            });
-        drawButton(graphics, panelLeft + 3 * (bw + 6), footerY, panelW - 3 * (bw + 6), 20, "BACK", false, this::onClose);
     }
 
-    /** The pinned voice strip: state, actions, and who is in the call with you. */
-    private void renderVoice(GuiGraphicsExtractor graphics) {
-        String phase = VBVVoice.phase();
-        boolean inCall = !"idle".equals(phase);
-        String[] members = inCall ? VBVVoice.memberRows() : new String[0];
-        List<String> names = new ArrayList<>();
-        List<Boolean> talking = new ArrayList<>();
-        for (String raw : members) {
-            String[] f = raw.split("\\t", -1);
-            if (f.length < 4) continue;
-            talking.add("1".equals(f[2]));
-            names.add("you".equals(f[3]) ? f[1] + " (you)" : f[1]);
-        }
-
-        graphics.fill(panelLeft, voiceTop, panelLeft + panelW, voiceTop + voiceH, VBVTheme.panel(0xE6));
-        graphics.fill(panelLeft, voiceTop, panelLeft + 3, voiceTop + voiceH, VBVTheme.accent());
-
-        int lineY = voiceTop + (inCall ? 7 : (voiceH - font.lineHeight) / 2);
-        dot(graphics, panelLeft + 12, lineY + 2, inCall ? (VBVVoice.isMuted() ? OFFLINE : ONLINE) : OFFLINE);
-        graphics.text(font, "VOICE CHAT", panelLeft + 22, lineY, 0xFFFFFFFF, true);
-        String state = switch (phase) {
-            case "starting" -> "connecting...";
-            case "live" -> names.size() + " in the call" + (VBVVoice.isMuted() ? "  ·  muted" : "");
-            default -> "not in a call";
+    private String tabLabel(Tab t) {
+        return switch (t) {
+            case FRIENDS -> "FRIENDS";
+            case REQUESTS -> incoming.isEmpty() ? "REQUESTS" : "REQUESTS " + incoming.size();
+            case ADD -> "ADD FRIEND";
         };
-        int stateX = panelLeft + 22 + font.width("VOICE CHAT") + 8;
-        graphics.text(font, VBVUi.fit(font, "·  " + state, panelLeft + panelW - 130 - stateX), stateX, lineY,
-            VBVUi.TEXT_DIM, false);
-
-        if (!inCall) {
-            drawButton(graphics, panelLeft + panelW - 64, voiceTop + 5, 56, 18, "START", true, VBVVoice::start);
-            return;
-        }
-        drawButton(graphics, panelLeft + panelW - 122, voiceTop + 5, 56, 18, VBVVoice.isMuted() ? "UNMUTE" : "MUTE",
-            false, VBVVoice::toggleMute);
-        drawButton(graphics, panelLeft + panelW - 62, voiceTop + 5, 54, 18, "LEAVE", false, VBVVoice::leave);
-        if (voiceH < 40) return;
-
-        int x = panelLeft + 12;
-        int right = panelLeft + panelW - 12;
-        int y = voiceTop + 28;
-        int drawn = 0;
-        for (int i = 0; i < names.size(); i++) {
-            int need = 12 + font.width(names.get(i)) + 10;
-            if (x + need > right) break;
-            dot(graphics, x, y + 2, talking.get(i) ? ONLINE : OFFLINE);
-            graphics.text(font, names.get(i), x + 8, y, talking.get(i) ? 0xFFFFFFFF : VBVUi.TEXT_DIM, false);
-            x += need;
-            drawn++;
-        }
-        if (drawn < names.size()) {
-            graphics.text(font, "+" + (names.size() - drawn), x, y, VBVUi.TEXT_DIM, false);
-        }
-        if (drawn == 0) {
-            graphics.text(font, VBVUi.fit(font, "Waiting for the others to connect...", panelW - 24), panelLeft + 12, y,
-                VBVUi.TEXT_DIM, false);
-        }
-        String message = VBVVoice.message();
-        if (!message.isEmpty() && height >= 300) {
-            graphics.text(font, VBVUi.fit(font, message, panelW - 24), panelLeft + 12, y + 12, VBVUi.TEXT_DIM, false);
-        }
     }
 
-    private void renderList(GuiGraphicsExtractor graphics) {
-        int cardH = Math.max(24, listCardBottom - listCardTop);
-        VBVUi.panel(graphics, panelLeft, listCardTop, panelW, cardH);
+    private void switchTab(Tab next) {
+        if (next == tab) return;
+        tab = next;
+        scrollPx = 0;
+        rebuildWidgets();
+    }
 
-        graphics.text(font, "FRIENDS", panelLeft + 10, listCardTop + 7, 0xFFFFFFFF, true);
-        String count = countOnline + " / " + countAll + " online";
-        graphics.text(font, count, panelLeft + panelW - 10 - font.width(count), listCardTop + 7, VBVUi.TEXT_DIM, false);
+    // ------------------------------------------------------------------ friends
 
-        int chipX = panelLeft + 10;
-        chipX += chip(graphics, chipX, listCardTop + 22, "ALL " + countAll, filter == Filter.ALL, () -> filter = Filter.ALL) + 5;
-        chipX += chip(graphics, chipX, listCardTop + 22, "ONLINE " + countOnline, filter == Filter.ONLINE,
-            () -> filter = Filter.ONLINE) + 5;
-        chip(graphics, chipX, listCardTop + 22, "IN CALL " + countCall, filter == Filter.CALL, () -> filter = Filter.CALL);
-        drawButton(graphics, panelLeft + panelW - 66, listCardTop + 21, 58, 15, "REFRESH", false, VBVFriends::refresh);
+    private void renderFriends(GuiGraphicsExtractor graphics) {
+        int chipX = paneX + 6;
+        chipX += chip(graphics, chipX, contentTop + 2, "ALL " + countAll, filter == Filter.ALL,
+            () -> setFilter(Filter.ALL)) + 4;
+        chipX += chip(graphics, chipX, contentTop + 2, "ONLINE " + countOnline, filter == Filter.ONLINE,
+            () -> setFilter(Filter.ONLINE)) + 4;
+        chip(graphics, chipX, contentTop + 2, "IN CALL " + countCall, filter == Filter.CALL,
+            () -> setFilter(Filter.CALL));
 
-        List<Row> view = view();
-        int contentH = 0;
-        for (Row row : view) contentH += rowHeight(row);
-        if (listBottom <= listTop) {
-            return;
-        }
-        int viewport = listBottom - listTop;
+        List<Row> rows = friendView;
+        int contentH = rows.isEmpty() ? NOTE_H : rows.size() * ROW_H;
+        int viewport = Math.max(0, listBottom - listTop);
         int maxScroll = Math.max(0, contentH - viewport);
         scrollPx = Math.max(0, Math.min(maxScroll, scrollPx));
 
-        graphics.enableScissor(panelLeft + 4, listTop, panelLeft + panelW - 4, listBottom);
+        graphics.enableScissor(paneX, listTop, paneX + paneW, listBottom);
+        if (rows.isEmpty()) {
+            String note = switch (filter) {
+                case ALL -> "No friends yet. Open Add Friend to send a request.";
+                case ONLINE -> "None of your friends is online right now.";
+                case CALL -> "Nobody on your list is in a voice chat right now.";
+            };
+            graphics.text(font, VBVUi.fit(font, note, paneW - 12), paneX + 6, listTop + 6, VBVUi.TEXT_DIM, false);
+        }
         int y = listTop - scrollPx;
-        for (Row row : view) {
-            int h = rowHeight(row);
+        for (Row row : rows) {
+            if (y + ROW_H > listTop && y < listBottom) {
+                boolean whole = y >= listTop && y + ROW_H <= listBottom;
+                renderFriendRow(graphics, row, y, row.id().equals(selectedId), whole);
+            }
+            y += ROW_H;
+        }
+        graphics.disableScissor();
+
+        if (maxScroll > 0) {
+            int barX = paneX + paneW - 4;
+            int thumbH = Math.max(14, viewport * viewport / contentH);
+            int thumbY = listTop + (viewport - thumbH) * scrollPx / maxScroll;
+            graphics.fill(barX, listTop, barX + 2, listBottom, 0x33FFFFFF);
+            graphics.fill(barX, thumbY, barX + 2, thumbY + thumbH, VBVTheme.accent());
+        }
+        if (wide) {
+            renderDetail(graphics);
+        }
+    }
+
+    private void renderFriendRow(GuiGraphicsExtractor graphics, Row row, int y, boolean selected, boolean whole) {
+        int x = paneX + 2;
+        int w = paneW - 4;
+        boolean over = whole && mx >= x && mx < x + w && my >= y && my < y + ROW_H;
+        if (selected) {
+            graphics.fill(x, y + 1, x + w, y + ROW_H - 1, VBVTheme.accentAlpha(0x2A));
+            graphics.fill(x, y + 1, x + 2, y + ROW_H - 1, VBVTheme.accent());
+        } else if (over) {
+            graphics.fill(x, y + 1, x + w, y + ROW_H - 1, 0x1AFFFFFF);
+        }
+        if (mx >= x && mx < x + w && my >= y && my < y + ROW_H) {
+            hots.add(new Hot(x, y, w, ROW_H, () -> selectedId = row.id()));
+        }
+
+        int actionRoom = wide ? 0 : (row.voice() > 0 && !VBVVoice.inCall() ? 106 : 62);
+        avatar(graphics, x + 5, y + 6, 18, row.name(), row.online());
+        int textRight = x + w - actionRoom;
+        graphics.text(font, VBVUi.fit(font, row.name(), textRight - (x + 28)), x + 28, y + 5,
+            row.online() ? 0xFFFFFFFF : VBVUi.TEXT_DIM, true);
+        String where = presence(row);
+        graphics.text(font, VBVUi.fit(font, where, Math.max(24, textRight - (x + 28))), x + 28, y + 16,
+            row.voice() > 0 ? VBVTheme.accentLight() : (row.online() ? ONLINE : OFFLINE), false);
+
+        if (wide) {
+            return;
+        }
+        int bx = x + w - 58;
+        boolean arming = confirmId.equals(row.id()) && System.currentTimeMillis() < confirmAt;
+        drawButton(graphics, bx, y + 6, 54, 18, arming ? "SURE?" : "REMOVE", false, whole, () -> {
+            if (confirmId.equals(row.id()) && System.currentTimeMillis() < confirmAt) {
+                confirmId = "";
+                VBVFriends.remove(row.id());
+            } else {
+                confirmId = row.id();
+                confirmAt = System.currentTimeMillis() + 4000L;
+            }
+        });
+        if (row.voice() > 0 && !VBVVoice.inCall()) {
+            drawButton(graphics, bx - 46, y + 6, 42, 18, "JOIN", true, whole, () -> VBVVoice.join(row.id()));
+        }
+    }
+
+    private String presence(Row row) {
+        if (row.voice() > 0) return "in a voice chat";
+        if (!row.online()) return "offline";
+        if (!row.server().isEmpty()) return "playing " + row.server();
+        return "online";
+    }
+
+    /** The selected friend's profile and actions; only on a wide screen. */
+    private void renderDetail(GuiGraphicsExtractor graphics) {
+        graphics.fill(detailX, contentTop, pageLeft + pageW - 1, listBottom, 0x14000000);
+        graphics.fill(detailX, contentTop, detailX + 1, listBottom, LINE);
+        int x = detailX + 12;
+        int w = detailW - 24;
+        Row row = findFriend(selectedId);
+        if (row == null) {
+            graphics.text(font, "NO FRIEND CHOSEN", x, contentTop + 12, 0xFFFFFFFF, true);
+            wrapText(graphics, "Pick someone from the list to see their profile and actions.",
+                x, contentTop + 26, w, VBVUi.TEXT_DIM);
+            bodyLine(graphics, "Your Friends name", VBVFriends.name(), contentTop + 62, x, w);
+            if (incoming.size() > 0) {
+                String pending = incoming.size() + " request" + (incoming.size() == 1 ? "" : "s") + " waiting";
+                graphics.text(font, VBVUi.fit(font, pending, w), x, contentTop + 84, VBVTheme.accentLight(), false);
+            }
+            return;
+        }
+
+        avatar(graphics, x, contentTop + 10, 30, row.name(), row.online());
+        graphics.text(font, VBVUi.fit(font, row.name(), w - 40), x + 38, contentTop + 12, 0xFFFFFFFF, true);
+        int dotColor = row.voice() > 0 ? VBVTheme.accent() : (row.online() ? ONLINE : OFFLINE);
+        graphics.fill(x + 38, contentTop + 25, x + 43, contentTop + 30, dotColor);
+        String where = presence(row);
+        graphics.text(font, VBVUi.fit(font, where, w - 50), x + 47, contentTop + 23,
+            row.online() ? ONLINE : OFFLINE, false);
+
+        String roomLine = row.voice() > 0
+            ? (VBVVoice.inCall() ? "You are in a voice call" : "In a voice chat - join to talk")
+            : "Not in a voice chat";
+        graphics.text(font, VBVUi.fit(font, roomLine, w), x, contentTop + 46, VBVUi.TEXT_DIM, false);
+
+        int by = listBottom - 24;
+        boolean arming = confirmId.equals(row.id()) && System.currentTimeMillis() < confirmAt;
+        drawButton(graphics, x, by, w, 18, arming ? "SURE? REMOVE" : "REMOVE FRIEND", false, true, () -> {
+            if (confirmId.equals(row.id()) && System.currentTimeMillis() < confirmAt) {
+                confirmId = "";
+                VBVFriends.remove(row.id());
+            } else {
+                confirmId = row.id();
+                confirmAt = System.currentTimeMillis() + 4000L;
+            }
+        });
+        if (row.voice() > 0 && !VBVVoice.inCall()) {
+            drawButton(graphics, x, by - 22, w, 18, "JOIN VOICE CHAT", true, true, () -> VBVVoice.join(row.id()));
+        }
+    }
+
+    // ----------------------------------------------------------------- requests
+
+    private void renderRequests(GuiGraphicsExtractor graphics) {
+        sectionLabel(graphics, "REQUESTS", paneX + 6, contentTop + 3);
+        String count = incoming.size() + " waiting";
+        graphics.text(font, count, paneX + paneW - 8 - font.width(count), contentTop + 3, VBVUi.TEXT_DIM, false);
+
+        List<Row> rows = requestView;
+        int contentH = 0;
+        for (Row row : rows) contentH += row.kind() == Kind.NOTE ? NOTE_H : ROW_H;
+        int viewport = Math.max(0, listBottom - listTop);
+        int maxScroll = Math.max(0, contentH - viewport);
+        scrollPx = Math.max(0, Math.min(maxScroll, scrollPx));
+
+        graphics.enableScissor(pageLeft + 2, listTop, pageLeft + pageW - 2, listBottom);
+        int y = listTop - scrollPx;
+        for (Row row : rows) {
+            int h = row.kind() == Kind.NOTE ? NOTE_H : ROW_H;
             if (y + h > listTop && y < listBottom) {
                 boolean whole = y >= listTop && y + h <= listBottom;
-                renderRow(graphics, row, y, whole);
+                if (row.kind() == Kind.NOTE) {
+                    if ("sent".equals(row.id())) {
+                        graphics.text(font, "SENT REQUESTS", paneX + 6, y + 5, VBVUi.TEXT_DIM, true);
+                        graphics.fill(paneX + 90, y + 9, pageLeft + pageW - 10, y + 10, LINE);
+                    } else {
+                        graphics.text(font, VBVUi.fit(font, row.name(), paneW - 12), paneX + 8, y + 5,
+                            VBVUi.TEXT_DIM, false);
+                    }
+                } else {
+                    renderRequestRow(graphics, row, y, whole);
+                }
             }
             y += h;
         }
         graphics.disableScissor();
 
-        if (contentH > viewport) {
-            int trackTop = listTop;
-            int trackH = viewport;
-            int thumbH = Math.max(16, trackH * viewport / contentH);
-            int thumbY = trackTop + (trackH - thumbH) * scrollPx / Math.max(1, maxScroll);
-            graphics.fill(panelLeft + panelW - 4, trackTop, panelLeft + panelW - 2, trackTop + trackH, 0x33FFFFFF);
-            graphics.fill(panelLeft + panelW - 4, thumbY, panelLeft + panelW - 2, thumbY + thumbH, VBVTheme.accent());
+        if (maxScroll > 0) {
+            int thumbH = Math.max(14, viewport * viewport / contentH);
+            int thumbY = listTop + (viewport - thumbH) * scrollPx / maxScroll;
+            graphics.fill(pageLeft + pageW - 5, listTop, pageLeft + pageW - 3, listBottom, 0x33FFFFFF);
+            graphics.fill(pageLeft + pageW - 5, thumbY, pageLeft + pageW - 3, thumbY + thumbH, VBVTheme.accent());
         }
     }
 
-    private static int rowHeight(Row row) {
-        return switch (row.kind()) {
-            case HEADER -> HEADER_H;
-            case NOTE -> NOTE_H;
-            default -> ROW_H;
-        };
-    }
-
-    private void renderRow(GuiGraphicsExtractor graphics, Row row, int y, boolean whole) {
-        int left = panelLeft + 10;
-        int right = panelLeft + panelW - 10;
-        switch (row.kind()) {
-            case HEADER -> {
-                graphics.text(font, row.name(), left, y + 5, 0xFFFFFFFF, true);
-                int lineX = left + font.width(row.name()) + 8;
-                if (lineX < right - 4) {
-                    graphics.fill(lineX, y + 9, right, y + 10, EDGE);
-                }
-            }
-            case NOTE -> graphics.text(font, VBVUi.fit(font, row.name(), right - left), left + 2, y + 7,
-                VBVUi.TEXT_DIM, false);
-            case REQUEST -> {
-                int room = Math.max(24, right - 128 - (left + 28));
-                avatar(graphics, left, y + 7, 20, row.name(), true);
-                graphics.text(font, VBVUi.fit(font, row.name(), room), left + 28, y + 8, 0xFFFFFFFF, true);
-                graphics.text(font, VBVUi.fit(font, "wants to be your friend", room), left + 28, y + 19,
-                    VBVUi.TEXT_DIM, false);
-                int bx = right - 58;
-                drawRowButton(graphics, bx, y + 8, 58, 18, "DECLINE", false, whole, () -> VBVFriends.decline(row.id()));
-                bx -= 62;
-                drawRowButton(graphics, bx, y + 8, 58, 18, "ACCEPT", true, whole, () -> VBVFriends.accept(row.id()));
-            }
-            case SENT -> {
-                int room = Math.max(24, right - 66 - (left + 28));
-                avatar(graphics, left, y + 7, 20, row.name(), false);
-                graphics.text(font, VBVUi.fit(font, row.name(), room), left + 28, y + 8, VBVUi.TEXT, true);
-                graphics.text(font, VBVUi.fit(font, "Waiting for an answer", room), left + 28, y + 19,
-                    VBVUi.TEXT_DIM, false);
-                drawRowButton(graphics, right - 58, y + 8, 58, 18, "CANCEL", false, whole,
-                    () -> VBVFriends.decline(row.id()));
-            }
-            case FRIEND -> {
-                // Registered first, so the buttons added below are found first by the reverse click scan.
-                if (whole && my >= y && my < y + ROW_H && row.voice() > 0 && !VBVVoice.inCall()) {
-                    hots.add(new Hot(left - 4, y, right - left + 8, ROW_H, () -> VBVVoice.join(row.id())));
-                }
-                avatar(graphics, left, y + 7, 20, row.name(), row.online());
-                int textRight = right - (row.voice() > 0 && !VBVVoice.inCall() ? 108 : 62);
-                graphics.text(font, VBVUi.fit(font, row.name(), textRight - (left + 28)), left + 28, y + 8,
-                    row.online() ? 0xFFFFFFFF : VBVUi.TEXT_DIM, true);
-                String where;
-                if (row.voice() > 0) {
-                    where = "in a voice chat";
-                } else if (!row.online()) {
-                    where = "offline";
-                } else if (!row.server().isEmpty()) {
-                    where = "playing " + row.server();
-                } else {
-                    where = "online";
-                }
-                graphics.text(font, VBVUi.fit(font, where, Math.max(24, textRight - (left + 28))), left + 28, y + 19,
-                    row.voice() > 0 || row.online() ? (row.voice() > 0 ? VBVTheme.accentLight() : ONLINE) : OFFLINE, false);
-
-                int bx = right - 58;
-                boolean arming = confirmId.equals(row.id()) && System.currentTimeMillis() < confirmAt;
-                drawRowButton(graphics, bx, y + 8, 58, 18, arming ? "SURE?" : "REMOVE", false, whole, () -> {
-                    if (confirmId.equals(row.id()) && System.currentTimeMillis() < confirmAt) {
-                        confirmId = "";
-                        VBVFriends.remove(row.id());
-                    } else {
-                        confirmId = row.id();
-                        confirmAt = System.currentTimeMillis() + 4000L;
-                    }
-                });
-                if (row.voice() > 0 && !VBVVoice.inCall()) {
-                    bx -= 46;
-                    drawRowButton(graphics, bx, y + 8, 42, 18, "JOIN", true, whole, () -> VBVVoice.join(row.id()));
-                }
-            }
+    private void renderRequestRow(GuiGraphicsExtractor graphics, Row row, int y, boolean whole) {
+        int x = paneX + 2;
+        int w = paneW - 4;
+        avatar(graphics, x + 5, y + 6, 18, row.name(), true);
+        int room = Math.max(24, w - 132 - 28);
+        graphics.text(font, VBVUi.fit(font, row.name(), room), x + 28, y + 5, 0xFFFFFFFF, true);
+        String line = row.kind() == Kind.REQUEST ? "wants to be your friend" : "waiting for an answer";
+        graphics.text(font, VBVUi.fit(font, line, room), x + 28, y + 16, VBVUi.TEXT_DIM, false);
+        int bx = x + w - 58;
+        if (row.kind() == Kind.REQUEST) {
+            drawButton(graphics, bx, y + 6, 54, 18, "DECLINE", false, whole, () -> VBVFriends.decline(row.id()));
+            drawButton(graphics, bx - 62, y + 6, 58, 18, "ACCEPT", true, whole, () -> VBVFriends.accept(row.id()));
+        } else {
+            drawButton(graphics, bx, y + 6, 54, 18, "CANCEL", false, whole, () -> VBVFriends.decline(row.id()));
         }
     }
+
+    // ---------------------------------------------------------------------- add
+
+    private void renderAdd(GuiGraphicsExtractor graphics) {
+        boolean tiny = height < 210;
+        sectionLabel(graphics, "ADD A FRIEND", pageLeft + 10, contentTop + 3);
+        int cardW2 = Math.min(contentW(), 330);
+        int cardX = pageLeft + pageW / 2 - cardW2 / 2;
+        int top = contentTop + (tiny ? 16 : 18);
+        int h = Math.max(60, listBottom - top - 4);
+        graphics.fill(cardX, top, cardX + cardW2, top + h, 0x33000000);
+        graphics.outline(cardX, top, cardW2, h, LINE);
+        graphics.fill(cardX, top, cardX + 2, top + h, VBVTheme.accent());
+
+        graphics.text(font, "TYPE THEIR FRIENDS NAME", cardX + 12, top + 10, 0xFFFFFFFF, true);
+        graphics.text(font, VBVUi.fit(font, "They must accept your request first.", cardW2 - 24),
+            cardX + 12, top + 25, VBVUi.TEXT_DIM, false);
+
+        drawButton(graphics, addX + addW + 6, addY, 54, 18, "ADD", true, true, this::submitAdd);
+        if (incoming.size() > 0 && addY + 34 < listBottom) {
+            String pending = incoming.size() + " request" + (incoming.size() == 1 ? "" : "s")
+                + " waiting in the Requests tab.";
+            graphics.text(font, VBVUi.fit(font, pending, cardW2 - 24), cardX + 12, addY + 26,
+                VBVTheme.accentLight(), false);
+        }
+    }
+
+    // -------------------------------------------------------------------- voice
+
+    /** The pinned voice strip: state, actions and the call's member count. */
+    private void renderVoice(GuiGraphicsExtractor graphics) {
+        if (voiceH <= 0) return;
+        String phase = VBVVoice.phase();
+        boolean inCall = !"idle".equals(phase);
+        int x = pageLeft + 2;
+        int w = pageW - 4;
+        graphics.fill(x, voiceTop, x + w, voiceTop + voiceH, 0x33000000);
+        graphics.fill(x, voiceTop, x + 2, voiceTop + voiceH, VBVTheme.accent());
+
+        int lineY = voiceTop + (voiceH - font.lineHeight) / 2;
+        graphics.fill(x + 10, lineY + 2, x + 15, lineY + 7, inCall ? (VBVVoice.isMuted() ? OFFLINE : ONLINE) : OFFLINE);
+        graphics.text(font, "VOICE", x + 20, lineY, 0xFFFFFFFF, true);
+        String message = VBVVoice.message();
+        StringBuilder names = new StringBuilder();
+        int others = 0;
+        for (String raw : VBVVoice.memberRows()) {
+            String[] f = raw.split("\\t", -1);
+            if (f.length < 2 || (f.length > 3 && "you".equals(f[3]))) continue;
+            if (others < 3) {
+                if (others > 0) names.append(", ");
+                names.append(f[1]);
+            }
+            others++;
+        }
+        String state;
+        if ("live".equals(phase)) {
+            state = others == 0
+                ? "waiting for others"
+                : "with " + names + (others > 3 ? " +" + (others - 3) : "");
+            if (VBVVoice.isMuted()) state += "  ·  muted";
+        } else if ("starting".equals(phase)) {
+            state = "connecting...";
+        } else if (!message.isEmpty()) {
+            state = message;
+        } else {
+            state = "not in a call";
+        }
+        int stateX = x + 20 + font.width("VOICE") + 8;
+        graphics.text(font, VBVUi.fit(font, "·  " + state, w - (stateX - x) - 70), stateX, lineY,
+            VBVUi.TEXT_DIM, false);
+
+        int by = voiceTop + (voiceH - 16) / 2;
+        if (!inCall) {
+            drawButton(graphics, x + w - 60, by, 54, 16, "START", true, true, VBVVoice::start);
+            return;
+        }
+        drawButton(graphics, x + w - 116, by, 54, 16, VBVVoice.isMuted() ? "UNMUTE" : "MUTE", false, true,
+            VBVVoice::toggleMute);
+        drawButton(graphics, x + w - 58, by, 52, 16, "LEAVE", false, true, VBVVoice::leave);
+    }
+
+    // ------------------------------------------------------------------- footer
+
+    private void renderFooter(GuiGraphicsExtractor graphics) {
+        String status = VBVFriends.status();
+        if (status.isEmpty()) {
+            status = "Requests and presence refresh automatically.";
+        }
+        graphics.text(font, VBVUi.fit(font, status, pageW - 8), pageLeft + 2, statusY, VBVUi.TEXT_DIM, false);
+
+        int gap = 4;
+        int bw = Math.max(50, (pageW - 4 - gap * 3) / 4);
+        int x = pageLeft + 2;
+        drawButton(graphics, x, footerY, bw, 18, VBVFriends.hidden() ? "APPEAR ON" : "APPEAR OFF", false, true, () -> {
+            VBVFriends.setHidden(!VBVFriends.hidden());
+        });
+        x += bw + gap;
+        drawButton(graphics, x, footerY, bw, 18, "COPY KEY", false, true, VBVFriends::copyKey);
+        x += bw + gap;
+        boolean arming = signOutArmed && System.currentTimeMillis() < signOutAt;
+        drawButton(graphics, x, footerY, bw, 18, arming ? "SURE?" : "SIGN OUT", false, true, () -> {
+            if (signOutArmed && System.currentTimeMillis() < signOutAt) {
+                signOutArmed = false;
+                VBVFriends.signOut();
+            } else {
+                signOutArmed = true;
+                signOutAt = System.currentTimeMillis() + 4000L;
+            }
+        });
+        x += bw + gap;
+        drawButton(graphics, x, footerY, pageLeft + pageW - 2 - x, 18, "BACK", false, true, this::onClose);
+    }
+
+    // --------------------------------------------------------------- signed out
 
     private void renderSignedOut(GuiGraphicsExtractor graphics) {
-        boolean compact = height < 300;
-        int x = panelLeft;
-        int w = panelW;
-        int nameLabelY = compact ? 26 : 46;
-        int nameY = nameLabelY + 12;
-        int createY = nameY + 24;
-        int keyLabelY = createY + 26;
-        int keyY = keyLabelY + 12;
-        int signInY = keyY + 24;
-        int cardTop = nameLabelY - 6;
-        int cardBottom = signInY + 26;
+        boolean tiny = height < 210;
+        int x = pageLeft + 12;
+        int w = pageW - 24;
+        int nameLabelY = cardTop + (tiny ? 20 : 26);
+        int nameY = nameLabelY + 11;
+        int keyLabelY = nameY + (tiny ? 22 : 24);
+        int keyY = keyLabelY + 11;
+        int btnY = keyY + 22;
 
-        VBVUi.panelBackground(graphics, x, cardTop, w, cardBottom - cardTop);
-        graphics.fill(x, cardTop, x + 3, cardBottom, VBVTheme.accent());
+        String intro = "One account for your friends list and voice chat.";
+        graphics.text(font, VBVUi.fit(font, intro, w), x, cardTop + 6, VBVUi.TEXT_DIM, false);
 
-        int padX = x + 8;
-        int contentW = w - 16;
-        graphics.text(font, "YOUR NAME", padX, nameLabelY, 0xFFFFFFFF, true);
-        graphics.text(font, VBVUi.fit(font, "Friends add you by this name.", contentW), padX + 74, nameLabelY,
-            VBVUi.TEXT_DIM, false);
-        drawButton(graphics, padX, createY, contentW, 20, "CREATE ACCOUNT", true, this::createAccount);
+        graphics.text(font, "YOUR NAME", x, nameLabelY, 0xFFFFFFFF, true);
+        String nameHint = "Your friends add you by this name.";
+        graphics.text(font, VBVUi.fit(font, nameHint, w - 76), x + 76, nameLabelY, VBVUi.TEXT_DIM, false);
 
-        graphics.text(font, "OR SIGN IN WITH A KEY", padX, keyLabelY, 0xFFFFFFFF, true);
-        graphics.text(font, VBVUi.fit(font, "From the browser you already use.", contentW), padX + 128, keyLabelY,
-            VBVUi.TEXT_DIM, false);
-        drawButton(graphics, padX, signInY, contentW, 20, "SIGN IN", false, this::signIn);
+        graphics.text(font, "ACCOUNT KEY", x, keyLabelY, 0xFFFFFFFF, true);
+        String keyHint = "Only when you return from another browser.";
+        graphics.text(font, VBVUi.fit(font, keyHint, w - 88), x + 88, keyLabelY, VBVUi.TEXT_DIM, false);
 
-        int addressY = footerY - 26;
-        graphics.text(font, "SERVICE ADDRESS", x, addressY - 11, VBVUi.TEXT_DIM, false);
-        drawButton(graphics, x + w - 50, addressY, 50, 18, "SAVE", false,
-            () -> VBVFriends.setApi(apiBox == null ? "" : apiBox.getValue()));
+        int half = (w - 4) / 2;
+        drawButton(graphics, x, btnY, half, 20, "CREATE ACCOUNT", true, true, this::createAccount);
+        drawButton(graphics, x + half + 4, btnY, w - half - 4, 20, "SIGN IN", false, true, this::signIn);
 
         String status = VBVFriends.status();
         if (!status.isEmpty()) {
-            // Above the service address, which owns the bottom of the screen when it is shown.
-            graphics.text(font, VBVUi.fit(font, status, panelW), x, Math.min(statusY, cardBottom + 6), VBVUi.TEXT_DIM, false);
+            graphics.text(font, VBVUi.fit(font, status, w), x, btnY + 26, VBVUi.TEXT_DIM, false);
         }
-        drawButton(graphics, width / 2 - 50, footerY, 100, 20, "BACK", false, this::onClose);
+
+        if (apiBox != null) {
+            graphics.text(font, "SERVICE ADDRESS", x, footerY - 29, VBVUi.TEXT_DIM, false);
+            drawButton(graphics, pageLeft + pageW - 62, footerY - 18, 50, 16, "SAVE", false, true,
+                () -> VBVFriends.setApi(apiBox == null ? "" : apiBox.getValue()));
+        }
+        int bw = Math.min(140, pageW - 16);
+        drawButton(graphics, pageLeft + pageW / 2 - bw / 2, footerY, bw, 16, "BACK", false, true, this::onClose);
     }
 
     // ------------------------------------------------------------- small drawing
 
-    /** A button drawn by hand; {@code action} also makes it clickable. */
+    /** A themed button drawn by hand; {@code action} also makes it clickable. */
     private void drawButton(GuiGraphicsExtractor graphics, int x, int y, int w, int h, String label, boolean primary,
-                            Runnable action) {
+                            boolean active, Runnable action) {
         boolean over = mx >= x && mx < x + w && my >= y && my < y + h;
         int fill = primary
             ? (over ? VBVTheme.accentLight() : VBVTheme.accent())
-            : (over ? 0xFF3B3B42 : 0xD917171B);
-        int border = primary ? VBVTheme.accentLight() : (over ? 0x99FFFFFF : 0x44FFFFFF);
+            : (over ? 0x38FFFFFF : 0x1CFFFFFF);
+        int border = primary ? VBVTheme.accentLight() : (over ? 0x66FFFFFF : 0x33FFFFFF);
         int textColor = primary ? VBVTheme.onAccent() : (over ? 0xFFFFFFFF : VBVUi.TEXT_DIM);
         graphics.fill(x, y, x + w, y + h, fill);
         graphics.outline(x, y, w, h, border);
         String shown = VBVUi.fit(font, label, w - 6);
         graphics.text(font, shown, x + (w - font.width(shown)) / 2, y + (h - font.lineHeight) / 2, textColor, false);
-        if (action != null) {
+        if (action != null && active) {
             hots.add(new Hot(x, y, w, h, action));
         }
-    }
-
-    /** A row action; only fully visible rows register it, so clipped buttons cannot be clicked. */
-    private void drawRowButton(GuiGraphicsExtractor graphics, int x, int y, int w, int h, String label, boolean primary,
-                               boolean whole, Runnable action) {
-        drawButton(graphics, x, y, w, h, label, primary, whole ? action : null);
     }
 
     /** A filter chip; returns the width it used. */
     private int chip(GuiGraphicsExtractor graphics, int x, int y, String label, boolean active, Runnable action) {
         int w = font.width(label) + 12;
         boolean over = mx >= x && mx < x + w && my >= y && my < y + 14;
-        graphics.fill(x, y, x + w, y + 14, active ? VBVTheme.accentDark() : (over ? 0x33FFFFFF : 0x26000000));
-        graphics.outline(x, y, w, 14, active ? VBVTheme.accent() : 0x33FFFFFF);
+        graphics.fill(x, y, x + w, y + 14, active ? VBVTheme.accentAlpha(0x3A) : (over ? 0x2AFFFFFF : 0x14000000));
+        graphics.outline(x, y, w, 14, active ? VBVTheme.accent() : 0x2AFFFFFF);
         graphics.text(font, label, x + 6, y + 3, active ? 0xFFFFFFFF : VBVUi.TEXT_DIM, false);
         hots.add(new Hot(x, y, w, 14, action));
         return w;
+    }
+
+    private void sectionLabel(GuiGraphicsExtractor graphics, String text, int x, int y) {
+        graphics.text(font, text, x, y, VBVTheme.accentLight(), true);
+        graphics.fill(x, y + 10, x + font.width(text), y + 11, VBVTheme.accentAlpha(0x88));
+    }
+
+    private void bodyLine(GuiGraphicsExtractor graphics, String label, String value, int y, int x, int w) {
+        graphics.text(font, label, x, y, VBVUi.TEXT_DIM, false);
+        graphics.text(font, VBVUi.fit(font, value, w), x, y + 11, 0xFFFFFFFF, false);
+    }
+
+    /** Draws wrapped dim text and returns the y after the last line. */
+    private int wrapText(GuiGraphicsExtractor graphics, String text, int x, int y, int w, int color) {
+        int lineY = y;
+        for (String line : wrap(text, w)) {
+            graphics.text(font, line, x, lineY, color, false);
+            lineY += font.lineHeight + 1;
+        }
+        return lineY;
+    }
+
+    private List<String> wrap(String text, int maxWidth) {
+        List<String> out = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split(" ")) {
+            String candidate = line.length() == 0 ? word : line + " " + word;
+            if (font.width(candidate) > maxWidth && line.length() > 0) {
+                out.add(line.toString());
+                line = new StringBuilder(word);
+            } else {
+                line = new StringBuilder(candidate);
+            }
+        }
+        if (line.length() > 0) out.add(line.toString());
+        return out;
     }
 
     private void avatar(GuiGraphicsExtractor graphics, int x, int y, int size, String name, boolean online) {
@@ -621,14 +848,11 @@ public final class VBVFriendsScreen extends Screen {
         String initial = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT);
         graphics.text(font, initial, x + (size - font.width(initial)) / 2, y + (size - font.lineHeight) / 2,
             online ? 0xFFFFFFFF : VBVUi.TEXT_DIM, false);
-        int d = 5;
-        graphics.fill(x + size - d, y + size - d, x + size, y + size, online ? ONLINE : OFFLINE);
-        graphics.outline(x + size - d, y + size - d, d, d, 0xFF101013);
-    }
-
-    private void dot(GuiGraphicsExtractor graphics, int x, int y, int color) {
-        graphics.fill(x, y, x + 5, y + 5, color);
-        graphics.outline(x, y, 5, 5, 0x66000000);
+        if (size >= 18) {
+            int d = 5;
+            graphics.fill(x + size - d, y + size - d, x + size, y + size, online ? ONLINE : OFFLINE);
+            graphics.outline(x + size - d, y + size - d, d, d, 0xFF101013);
+        }
     }
 
     // -------------------------------------------------------------------- input
@@ -700,10 +924,10 @@ public final class VBVFriendsScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (VBVFriends.signedIn() && scrollY != 0.0
-            && mouseX >= panelLeft && mouseX < panelLeft + panelW
-            && mouseY >= listCardTop && mouseY < listCardBottom) {
-            scrollPx -= (int) Math.round(scrollY * 34.0);
+        boolean overList = mouseX >= pageLeft && mouseX < pageLeft + pageW
+            && mouseY >= listTop && mouseY < listBottom;
+        if (VBVFriends.signedIn() && overList && scrollY != 0.0) {
+            scrollPx -= (int) Math.round(scrollY * 30.0);
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -730,10 +954,5 @@ public final class VBVFriendsScreen extends Screen {
     @Override
     public void onClose() {
         VBVNav.open(parent);
-    }
-
-    /** Labelled as the action a click takes: go visible while hidden, hide while visible. */
-    private static String hiddenLabel() {
-        return VBVFriends.hidden() ? "APPEAR ON" : "APPEAR OFF";
     }
 }

@@ -188,20 +188,29 @@ function vbvPatchStandaloneHtml(source) {
       "console.info(\"[VBV runtime] worker mode:\", enableWorkers ? \"mesh + server workers\" : (window.location.search.indexOf(\"singlethread\") < 0 ? \"server worker only (singleplayer)\" : \"single-threaded (no singleplayer)\"));\n" +
       meshExpr + " : Promise.resolve(null);" + meshBlock.slice(meshSemicolon + 1) +
       serverExpr + " : Promise.resolve(null);" + serverBlock.slice(serverSemicolon + 1) +
-      // Singleplayer without ?workers: compile the server module in the background after the client
-      // has instantiated, so boot is not slowed and the two compiles never overlap. The title screen
-      // and world list take far longer than this to reach, so it is ready before a world is opened.
+      // Singleplayer without ?workers: compile the server module on the first world launch, not
+      // during boot. Two WebAssembly modules in one renderer, plus a second base64 decode, was the
+      // boot-time peak that killed small tabs. The worker URL resolves before the module exists,
+      // and the worker bootstrap queues its role messages until the compile finishes (the Java
+      // side is patched in post_vbv_fixes.py). Releasing the decoded Wasm bytes right after the
+      // compile gives back the largest temporary copy the page holds.
       "if (!enableWorkers && window.location.search.indexOf(\"singlethread\") < 0) {\n" +
-      "  const vbvServerWait = setInterval(() => {\n" +
-      "    if (window.__loaded !== true) return;\n" +
-      "    clearInterval(vbvServerWait);\n" +
-      "    setTimeout(() => {\n" +
-      "      vbvStartServerModule().then((serverModule) => {\n" +
-      "        if (serverModule) window.__eaglerServerWasmModule = serverModule;\n" +
-      "        console.info(\"[VBV runtime] integrated-server worker module:\", serverModule ? \"ready\" : \"unavailable\");\n" +
-      "      }).catch((error) => console.error(\"[VBV runtime] integrated-server worker module failed to compile:\", error));\n" +
-      "    }, 1500);\n" +
-      "  }, 400);\n" +
+      "  let vbvServerModulePromise = null;\n" +
+      "  window.__vbvStartServerModule = () => {\n" +
+      "    if (vbvServerModulePromise) return vbvServerModulePromise;\n" +
+      "    console.info(\"[VBV runtime] compiling the integrated-server worker module on demand\");\n" +
+      "    vbvServerModulePromise = vbvStartServerModule().then((serverModule) => {\n" +
+      "      if (serverModule) window.__eaglerServerWasmModule = serverModule;\n" +
+      "      if (typeof window.__eagReleaseInlineWasm === \"function\") window.__eagReleaseInlineWasm();\n" +
+      "      console.info(\"[VBV runtime] integrated-server worker module:\", serverModule ? \"ready\" : \"unavailable\");\n" +
+      "      return serverModule;\n" +
+      "    }).catch((error) => {\n" +
+      "      console.error(\"[VBV runtime] integrated-server worker module failed to compile:\", error);\n" +
+      "      throw error;\n" +
+      "    });\n" +
+      "    window.__vbvServerModulePromise = vbvServerModulePromise;\n" +
+      "    return vbvServerModulePromise;\n" +
+      "  };\n" +
       "}\n" +
       "const workerModules = enableWorkers ? await Promise.all([meshModulePromise, serverModulePromise]) : [null, null];";
 
@@ -229,6 +238,7 @@ function vbvPatchStandaloneHtml(source) {
   const requiredRuntime = [
     "const enableWorkers = window.location.search.indexOf(\"workers\") >= 0 && window.location.search.indexOf(\"singlethread\") < 0;",
     "/* VBV low-memory worker bootstrap */",
+    "window.__vbvStartServerModule",
     "const workerModules = enableWorkers ? await Promise.all([meshModulePromise, serverModulePromise]) : [null, null];",
     "VBV_STORAGE_MANAGER_V1",
     "VBV_WASM_GC_ASYNC_I64_BRIDGE",
@@ -269,4 +279,4 @@ fs.writeFileSync = function(file, data, ...args) {
 else:
     print(f"[VBV runtime] standalone packager hook already installed: {PACKAGER}")
 
-print("[VBV runtime] worker startup patch installed; the integrated-server worker is on by default (compiled after boot), mesh workers are opt-in with ?workers, ?singlethread turns every worker off.")
+print("[VBV runtime] worker startup patch installed; the integrated-server worker is on by default (compiled on the first world launch), mesh workers are opt-in with ?workers, ?singlethread turns every worker off.")

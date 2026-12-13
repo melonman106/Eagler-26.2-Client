@@ -42,6 +42,8 @@ function diag() {
         finished: finished === true,
         loaded: window.__loaded === true,
         stage: short(stageText(), 300),
+        heapMb: heapUsedMb(),
+        limitMb: heapLimitMb(),
         errors: errors.slice(-3)
       }));
       if (finished === true) { localStorage.setItem(JOURNAL_KEY + ".failures", "0"); }
@@ -60,6 +62,43 @@ function diag() {
   }, true);
   window.addEventListener("unhandledrejection", function(e) { note(errors, "REJECTED " + errText(e.reason)); });
 
+  // A lost WebGL context leaves the canvas as a dead grey rectangle with no message.
+  // preventDefault keeps the context restorable; the panel explains what happened and
+  // offers the only reliable recovery, because the game does not rebuild its textures.
+  var glPanel = null;
+  function glNote(kind, detail) {
+    note(errors, kind + " " + detail);
+    try {
+      if (glPanel && glPanel.isConnected) return;
+      glPanel = document.createElement("div");
+      glPanel.id = "vbv-webgl-guard";
+      glPanel.style.cssText = "position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.9);color:#fff;font:14px/1.5 'Trebuchet MS','Segoe UI',sans-serif;text-align:center;padding:24px";
+      var panel = document.createElement("div");
+      panel.style.cssText = "max-width:560px";
+      var title = document.createElement("strong");
+      title.textContent = "The graphics context was lost";
+      title.style.cssText = "display:block;font-size:18px;margin-bottom:10px;color:#ffe97a";
+      var body = document.createElement("div");
+      body.textContent = detail + " The game stopped drawing. Reload to continue; progress since the last save may be lost.";
+      var button = document.createElement("button");
+      button.textContent = "Reload";
+      button.style.cssText = "margin-top:16px;padding:10px 22px;font:600 13px/1 'Trebuchet MS',sans-serif;cursor:pointer";
+      button.onclick = function () { location.reload(); };
+      panel.appendChild(title); panel.appendChild(body); panel.appendChild(button);
+      glPanel.appendChild(panel);
+      (document.body || document.documentElement).appendChild(glPanel);
+    } catch (e) {}
+  }
+  window.addEventListener("webglcontextlost", function (event) {
+    try { event.preventDefault(); } catch (e) {}
+    glNote("WEBGL-LOST", window.__loaded === true
+      ? "The browser or graphics driver dropped the page's WebGL context (grey screen)."
+      : "The browser dropped the WebGL context during start-up.");
+  }, true);
+  window.addEventListener("webglcontextcreationerror", function (event) {
+    glNote("WEBGL-CREATE-ERROR", (event && event.statusMessage) || "The browser could not create a WebGL context.");
+  }, true);
+
   function capabilities() {
     var c = [];
     try { c.push("WasmGC=" + WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,95,1,120,0]))); } catch(e) { c.push("WasmGC=?"); }
@@ -70,9 +109,17 @@ function diag() {
     c.push("cores=" + (navigator.hardwareConcurrency || "?"));
     return c.join("  ");
   }
+  function heapUsedMb() {
+    try { if (performance && performance.memory) return Math.round(performance.memory.usedJSHeapSize / 1048576); } catch(e) {}
+    return -1;
+  }
+  function heapLimitMb() {
+    try { if (performance && performance.memory) return Math.round(performance.memory.jsHeapSizeLimit / 1048576); } catch(e) {}
+    return -1;
+  }
   function memory() {
-    try { if (performance && performance.memory) return "jsHeap " + Math.round(performance.memory.usedJSHeapSize / 1048576) + " MB used / limit " + Math.round(performance.memory.jsHeapSizeLimit / 1048576) + " MB"; } catch(e) {}
-    return "jsHeap n/a";
+    var used = heapUsedMb(), limit = heapLimitMb();
+    return used >= 0 ? "jsHeap " + used + " MB used / limit " + limit + " MB" : "jsHeap n/a";
   }
   function report() {
     var out = [], status = "", stage = "?";
@@ -88,6 +135,7 @@ function diag() {
     if (previous && previous.finished !== true) {
       out.push("last launch : stopped at " + short(previous.stage || "(no stage recorded)", 160)
         + " after " + secs(Math.max(0, (previous.at || 0) - (previous.started || 0)))
+        + (previous.heapMb >= 0 ? " at jsHeap " + previous.heapMb + " MB" : "")
         + (previous.errors && previous.errors.length ? " :: " + short(previous.errors[previous.errors.length - 1], 200) : ""));
     }
     out.push("--- loader log ---");

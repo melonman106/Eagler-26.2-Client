@@ -78,6 +78,11 @@ public final class VBVWorldMap {
      */
     private static final Map<String, Map<Integer, Map<Long, int[]>>> CAVE_TERRAIN = new HashMap<>();
     private static final int CAVE_LAYER_LIMIT = 8;
+    /**
+     * Serialized "T:" lines are a save-time cache. They are cheap to rebuild, so keep only the most
+     * recently written ones instead of holding a second text copy of every explored chunk forever.
+     */
+    private static final int MAX_SERIALIZED_CHUNKS = 4096;
     /** A column with no block at the cave layer: open air, drawn dark so it reads as a cave. */
     private static final int CAVE_AIR = 0xFF16161C;
 
@@ -673,11 +678,22 @@ public final class VBVWorldMap {
 
     public static boolean storageWriteFailed() { return storageWriteFailed || VBVStorage.writeFailed(); }
 
+    /** Most recently serialized chunks for one world, capped so a long session cannot grow forever. */
+    private static Map<Long, SerializedChunk> serializedCache(String world) {
+        return SERIALIZED.computeIfAbsent(world,
+            ignored -> new java.util.LinkedHashMap<Long, SerializedChunk>(256, 0.75F, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<Long, SerializedChunk> eldest) {
+                    return size() > MAX_SERIALIZED_CHUNKS;
+                }
+            });
+    }
+
     private static String serializeWorld(String world) {
         StringBuilder output = new StringBuilder(TERRAIN_VERSION).append('\n');
         Set<Long> explored = exploredSet(world, false);
         Map<Long, int[]> terrain = TERRAIN.getOrDefault(world, Collections.emptyMap());
-        Map<Long, SerializedChunk> cache = SERIALIZED.computeIfAbsent(world, ignored -> new HashMap<>());
+        Map<Long, SerializedChunk> cache = serializedCache(world);
         for (long chunk : explored) {
             output.append("E:").append(chunk).append('\n');
             int[] colors = terrain.get(chunk);

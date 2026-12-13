@@ -7,12 +7,14 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 /**
- * VBV Extras: the hub behind the EXTRAS button on the main menu, a tab sidebar with
+ * VBV Extras: the hub behind the EXTRAS button on the main menu, with a row of
+ * translucent breadcrumb tabs at the top that open each page:
  *
  * <ul>
  *   <li><b>Panoramas</b> - pick the animated backdrop for the menus (or the vanilla one).</li>
@@ -49,12 +51,23 @@ public final class VBVLauncherScreen extends Screen {
     private final Screen parent;
     private Tab tab;
 
-    private int sideX;
-    private int sideW;
+    // Frame: the breadcrumb bar and the translucent page under it.
+    private int cardLeft;
+    private int pageW;
+    private int cardTop;
+    private int cardBottom;
+    private int tabsTop;
+    private int tabsH;
     private int contentX;
     private int contentY;
     private int contentW;
     private int contentBottom;
+    private int mx;
+    private int my;
+    private final List<Hot> hots = new ArrayList<>();
+
+    /** A clickable rectangle of the last frame and what clicking it does (the breadcrumb tabs). */
+    private record Hot(int x, int y, int w, int h, Runnable action) {}
 
     // Panoramas state
     private final List<PanoramaCard> cards = new ArrayList<>();
@@ -85,12 +98,19 @@ public final class VBVLauncherScreen extends Screen {
     // ---------------------------------------------------------------- layout
 
     private void computeLayout() {
-        sideX = 8;
-        sideW = Math.max(86, Math.min(128, width / 5));
-        contentX = sideX + sideW + 12;
-        contentY = 34;
-        contentW = Math.max(120, width - contentX - 12);
-        contentBottom = height - 12;
+        int margin = width < 300 ? 4 : 8;
+        boolean tiny = height < 210;
+        int titleY = tiny ? 4 : 6;
+        tabsTop = titleY + (tiny ? 11 : 14);
+        tabsH = tiny ? 14 : 18;
+        cardLeft = margin;
+        pageW = Math.max(120, width - margin * 2);
+        cardTop = tabsTop + tabsH;
+        cardBottom = height - 6;
+        contentX = cardLeft + 8;
+        contentW = Math.max(80, pageW - 16);
+        contentY = cardTop + (tiny ? 20 : 26);
+        contentBottom = cardBottom - (tiny ? 14 : 18) - 10;
     }
 
     @Override
@@ -104,7 +124,7 @@ public final class VBVLauncherScreen extends Screen {
         hints.clear();
         cards.clear();
 
-        buildSidebar();
+        buildFrame();
         switch (tab) {
             case PANORAMAS -> buildPanoramas();
             case HERO -> buildHero();
@@ -125,18 +145,24 @@ public final class VBVLauncherScreen extends Screen {
         rebuildWidgets();
     }
 
-    private void buildSidebar() {
-        Tab[] tabs = Tab.values();
-        int tabH = Math.max(14, Math.min(20, (height - 28 - 40) / tabs.length - 3));
-        int y = 28;
-        for (Tab t : tabs) {
-            final Tab target = t;
-            addRenderableWidget(new VBVUi.ThemedButton(sideX + 4, y, sideW - 8, tabH, t.label,
-                VBVUi.Style.TAB, b -> switchTab(target)).selected(t == tab));
-            y += tabH + 3;
-        }
-        addRenderableWidget(new VBVUi.ThemedButton(sideX + 4, height - 12 - 20, sideW - 8, 20, "< BACK",
-            VBVUi.Style.SMALL, b -> VBVNav.open(parent)));
+    /** The only widget in the frame: a plain Back button under the page, as on Modded Settings. */
+    private void buildFrame() {
+        int bh = height < 210 ? 14 : 18;
+        int bw = Math.min(160, pageW - 16);
+        addRenderableWidget(Button.builder(Component.literal("Back"), b -> VBVNav.open(parent))
+            .bounds(cardLeft + cardW / 2 - bw / 2, cardBottom - bh - 4, bw, bh).build());
+    }
+
+    /** One line under the breadcrumbs that says what the open page is for. */
+    private static String sectionHint(Tab tab) {
+        return switch (tab) {
+            case PANORAMAS -> "Pick the animated backdrop behind the menus.";
+            case HERO -> "Your name, skin and cape.";
+            case FRIENDS -> "Add friends, answer requests and talk in voice chat.";
+            case PARTY -> "Your party and its invite code.";
+            case STORAGE -> "The folder on your computer that VBV uses.";
+            case APPEARANCE -> "The accent colour used by the VBV menus.";
+        };
     }
 
     // ------------------------------------------------------------ panoramas
@@ -151,6 +177,13 @@ public final class VBVLauncherScreen extends Screen {
         thumbH = cardW * 9 / 16;
         cardH = thumbH + 16;
         cardsTop = contentY + 34;
+        // Keep the cards inside the page: on a short screen a full 16:9 card would cover the Back
+        // button and draw past the page bottom.
+        int cardsRoom = Math.max(40, contentBottom - cardsTop);
+        if (cardH > cardsRoom) {
+            cardH = cardsRoom;
+            thumbH = Math.max(18, cardH - 16);
+        }
         visibleRows = Math.max(1, (contentBottom - cardsTop + cardGap) / (cardH + cardGap));
         int totalRows = (total + perRow - 1) / perRow;
         scrollRow = Math.max(0, Math.min(scrollRow, Math.max(0, totalRows - visibleRows)));
@@ -239,8 +272,8 @@ public final class VBVLauncherScreen extends Screen {
         if (totalRows > visibleRows) {
             graphics.text(font, "Scroll for more", contentX, contentBottom - 8, VBVUi.TEXT_DISABLED, false);
         } else if (VBVPanoramaOverlay.count() == 0) {
-            graphics.text(font, "No panoramas yet. Add videos to the panorama folder.", contentX, cardsTop + cardH + 6,
-                VBVUi.TEXT_DIM, false);
+            graphics.text(font, VBVUi.fit(font, "No panoramas yet. Add videos to the panorama folder.", contentW),
+                contentX, cardsTop + cardH + 6, VBVUi.TEXT_DIM, false);
         }
     }
 
@@ -263,7 +296,7 @@ public final class VBVLauncherScreen extends Screen {
             int x = this.getX();
             int y = this.getY();
             int w = this.getWidth();
-            int th = w * 9 / 16;
+            int th = Math.min(Math.max(18, this.getHeight() - 16), w * 9 / 16);
             boolean active = VBVPanoramaOverlay.selectedIndex() == panorama;
             boolean lit = this.isHoveredOrFocused();
 
@@ -313,7 +346,7 @@ public final class VBVLauncherScreen extends Screen {
         if (name == null || name.isEmpty()) name = "Player";
         Identifier skin = EaglerProfile.getActiveSkinResourceLocation();
         int cardH2 = height >= 240 ? 70 : 50;
-        VBVUi.panel(graphics, contentX, contentY, Math.min(contentW, 300), cardH2);
+        innerCard(graphics, contentX, contentY, Math.min(contentW, 300), cardH2);
         int head = cardH2 - 16;
         VBVUi.head(graphics, skin, contentX + 8, contentY + 8, head);
         int tx = contentX + 8 + head + 10;
@@ -336,7 +369,7 @@ public final class VBVLauncherScreen extends Screen {
 
     private void renderFriends(GuiGraphicsExtractor graphics) {
         int panelW = Math.min(contentW, 300);
-        VBVUi.panel(graphics, contentX, contentY, panelW, 56);
+        innerCard(graphics, contentX, contentY, panelW, 56);
         graphics.text(font, "FRIENDS", contentX + 8, contentY + 8, 0xFFFFFFFF, true);
         if (!VBVFriends.signedIn()) {
             graphics.text(font, "No Friends account yet.", contentX + 8, contentY + 24, VBVUi.TEXT_DIM, false);
@@ -366,7 +399,7 @@ public final class VBVLauncherScreen extends Screen {
         int panelW = Math.min(contentW, 300);
         int shown = Math.max(1, Math.min(players.length, Math.max(1, (contentBottom - 60 - contentY - 26) / 14)));
         int panelH = 24 + shown * 14 + 4;
-        VBVUi.panel(graphics, contentX, contentY, panelW, panelH);
+        innerCard(graphics, contentX, contentY, panelW, panelH);
         graphics.text(font, "PARTY MEMBERS", contentX + 8, contentY + 8, 0xFFFFFFFF, true);
         if (players.length == 0) {
             graphics.text(font, "You are not in a party.", contentX + 8, contentY + 24, VBVUi.TEXT_DIM, false);
@@ -409,8 +442,23 @@ public final class VBVLauncherScreen extends Screen {
 
     // ----------------------------------------------------------- appearance
 
+    private int appearanceSwatchSize() {
+        return height < 210 ? 16 : 22;
+    }
+
+    private int appearanceSwatchRows() {
+        int size = appearanceSwatchSize();
+        int perRow = Math.max(1, (contentW + 6) / (size + 6));
+        return (VBVTheme.presetCount() + perRow - 1) / perRow;
+    }
+
+    private int appearanceCustomY() {
+        return contentY + 16 + appearanceSwatchRows() * (appearanceSwatchSize() + 6)
+            + (height < 210 ? 8 : 18);
+    }
+
     private void buildAppearance() {
-        int size = 22;
+        int size = appearanceSwatchSize();
         int gap = 6;
         int perRow = Math.max(1, (contentW + gap) / (size + gap));
         int count = VBVTheme.presetCount();
@@ -427,26 +475,27 @@ public final class VBVLauncherScreen extends Screen {
                 }).swatch(0xFF000000 | VBVTheme.rgbOf(i)).selected(VBVTheme.getPreset() == i);
             addRenderableWidget(swatch);
         }
-        int swatchRows = (count + perRow - 1) / perRow;
-        int customY = y + swatchRows * (size + gap) + 18;
+        int customY = appearanceCustomY();
 
         String[] channel = {"R", "G", "B"};
-        int rowH = Math.max(20, Math.min(24, (contentBottom - customY - 50) / 3));
+        int room = Math.max(42, contentBottom - customY);
+        int rowH = Math.max(14, Math.min(24, room / 3));
+        int btnH = Math.min(18, rowH - 1);
         for (int c = 0; c < 3; c++) {
             final int ch = c;
             int ry = customY + c * rowH;
             int shift = 16 - 8 * c;
             int value = (VBVTheme.getCustomRgb() >> shift) & 0xFF;
-            addRenderableWidget(new VBVUi.ThemedButton(contentX, ry, 26, 18, "-16", VBVUi.Style.SMALL, b -> {
+            addRenderableWidget(new VBVUi.ThemedButton(contentX, ry, 26, btnH, "-16", VBVUi.Style.SMALL, b -> {
                 VBVTheme.nudgeCustom(ch, -16);
                 VBVConfigStore.saveAll();
                 rebuildWidgets();
             }));
-            VBVUi.ThemedButton label = new VBVUi.ThemedButton(contentX + 30, ry, 70, 18,
+            VBVUi.ThemedButton label = new VBVUi.ThemedButton(contentX + 30, ry, 70, btnH,
                 channel[c] + ": " + value, VBVUi.Style.SMALL, b -> { });
             label.active = false;
             addRenderableWidget(label);
-            addRenderableWidget(new VBVUi.ThemedButton(contentX + 104, ry, 26, 18, "+16", VBVUi.Style.SMALL, b -> {
+            addRenderableWidget(new VBVUi.ThemedButton(contentX + 104, ry, 26, btnH, "+16", VBVUi.Style.SMALL, b -> {
                 VBVTheme.nudgeCustom(ch, 16);
                 VBVConfigStore.saveAll();
                 rebuildWidgets();
@@ -455,7 +504,7 @@ public final class VBVLauncherScreen extends Screen {
 
         int previewX = contentX + 144;
         int previewW = Math.min(contentW - 144, 190);
-        if (previewW >= 90) {
+        if (previewW >= 90 && room >= 84) {
             addRenderableWidget(new VBVUi.ThemedButton(previewX, customY, previewW, 26, "PLAY", VBVUi.Style.PRIMARY, b -> { }));
             addRenderableWidget(new VBVUi.ThemedButton(previewX, customY + 30, previewW, 20, "OPTIONS", VBVUi.Style.MENU, b -> { }));
         }
@@ -464,29 +513,32 @@ public final class VBVLauncherScreen extends Screen {
     private void renderAppearance(GuiGraphicsExtractor graphics) {
         graphics.text(font, "ACCENT COLOR  -  " + VBVTheme.presetName(), contentX, contentY + 2,
             0xFFFFFFFF, true);
-        int size = 22;
-        int gap = 6;
-        int perRow = Math.max(1, (contentW + gap) / (size + gap));
-        int swatchRows = (VBVTheme.presetCount() + perRow - 1) / perRow;
-        int customY = contentY + 16 + swatchRows * (size + gap) + 18;
-        graphics.text(font, "CUSTOM COLOR", contentX, customY - 12, VBVUi.TEXT_DIM, false);
+        graphics.text(font, "CUSTOM COLOR", contentX, appearanceCustomY() - 10, VBVUi.TEXT_DIM, false);
     }
 
     // ------------------------------------------------------------- generic
+
+    /** A translucent inner card in the page, so the menu background still shows through. */
+    private static void innerCard(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
+        graphics.fill(x, y, x + w, y + h, 0x2E000000);
+        graphics.outline(x, y, w, h, 0x22FFFFFF);
+    }
 
     /** Stacks action buttons (with optional hint lines) and flows into two columns if needed. */
     private void addActions(int startY, List<Action> actions) {
         int n = actions.size();
         if (n == 0) return;
         int availH = Math.max(24, contentBottom - startY);
-        int btnH = 22;
         int hintH = 11;
-        int rowWithHint = btnH + hintH + 5;
-        boolean twoCols = contentW >= 330 && n * rowWithHint > availH && n > 1;
+        int rowWithHint = 22 + hintH + 5;
+        // Two columns as soon as one column would run past the content band, so a stack of actions
+        // can never cover the Back button below it.
+        int maxRows = Math.max(1, availH / 18);
+        boolean twoCols = n > maxRows && n > 1 && contentW >= 160;
         int perCol = twoCols ? (n + 1) / 2 : n;
         boolean showHints = perCol * rowWithHint <= availH;
-        int rowH = showHints ? rowWithHint : Math.max(22, Math.min(26, availH / perCol));
-        if (rowH < 24) btnH = 20;
+        int rowH = showHints ? rowWithHint : Math.max(16, Math.min(26, availH / perCol));
+        int btnH = showHints ? 22 : Math.max(14, Math.min(22, rowH - 2));
         int colW = twoCols ? (contentW - 8) / 2 : Math.min(contentW, 300);
 
         for (int i = 0; i < n; i++) {
@@ -510,17 +562,30 @@ public final class VBVLauncherScreen extends Screen {
             // Browser fullscreen can change the canvas without a window event; re-layout now.
             resize(graphics.guiWidth(), graphics.guiHeight());
         }
-        VBVUi.panel(graphics, sideX, 6, sideW, height - 12);
-        VBVUi.panel(graphics, contentX - 8, 6, width - contentX - 4, height - 12);
+        mx = mouseX;
+        my = mouseY;
+        hots.clear();
 
-        graphics.text(font, "VBV", sideX + 9, 12, 0xFFFFFFFF, true);
-        graphics.text(font, "EXTRAS", sideX + 9 + font.width("VBV "), 12, VBVUi.TEXT, true);
-
+        boolean tiny = height < 210;
+        int titleY = tiny ? 4 : 6;
         graphics.pose().pushMatrix();
-        graphics.pose().translate(contentX, 12);
-        graphics.pose().scale(1.5F, 1.5F);
-        graphics.text(font, tab.label, 0, 0, 0xFFFFFFFF, true);
+        graphics.pose().translate(cardLeft + 1, titleY);
+        graphics.pose().scale(tiny ? 1.0F : 1.5F, tiny ? 1.0F : 1.5F);
+        graphics.text(font, "VBV", 0, 0, 0xFFFFFFFF, true);
+        graphics.text(font, "EXTRAS", font.width("VBV "), 0, VBVTheme.accentLight(), true);
         graphics.pose().popMatrix();
+
+        // Translucent themed page: the menu background stays visible under it, and the selected
+        // breadcrumb joins its top edge instead of sitting behind a separate header bar.
+        graphics.fill(cardLeft, cardTop, cardLeft + pageW, cardBottom, VBVTheme.panel(0xD8));
+        graphics.fill(cardLeft, cardTop, cardLeft + pageW, cardTop + 1, VBVTheme.accentAlpha(0x88));
+        graphics.outline(cardLeft, cardTop, pageW, cardBottom - cardTop, 0x33FFFFFF);
+        graphics.text(font, VBVUi.fit(font, sectionHint(tab), contentW), contentX, cardTop + 7,
+            VBVUi.TEXT_DIM, false);
+        int ruleY = cardTop + (tiny ? 15 : 17);
+        graphics.fill(contentX, ruleY, cardLeft + pageW - 6, ruleY + 1, 0x22FFFFFF);
+
+        renderTabs(graphics);
 
         switch (tab) {
             case PANORAMAS -> renderPanoramasHeader(graphics);
@@ -535,6 +600,54 @@ public final class VBVLauncherScreen extends Screen {
         }
 
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    }
+
+    /** The semi-transparent breadcrumb tabs; the selected one is joined to the page below. */
+    private void renderTabs(GuiGraphicsExtractor graphics) {
+        Tab[] tabs = Tab.values();
+        int gap = 2;
+        int tabW = Math.max(24, (pageW - gap * (tabs.length - 1)) / tabs.length);
+        int x = cardLeft;
+        for (Tab t : tabs) {
+            boolean active = t == tab;
+            boolean over = mx >= x && mx < x + tabW && my >= tabsTop && my < tabsTop + tabsH;
+            int fill = active ? VBVTheme.panel(0xD8) : (over ? VBVTheme.panel(0x9A) : VBVTheme.panel(0x5E));
+            graphics.fill(x, tabsTop, x + tabW, tabsTop + tabsH, fill);
+            graphics.outline(x, tabsTop, tabW, tabsH, active ? 0x55FFFFFF : 0x2AFFFFFF);
+            if (active) {
+                graphics.fill(x, tabsTop, x + tabW, tabsTop + 1, VBVTheme.accent());
+                // Cover the page's top edge so the selected tab joins it without a seam.
+                graphics.fill(x + 1, cardTop, x + tabW - 1, cardTop + 1, fill);
+            }
+            String label = t.label;
+            float scale = Math.min(1.0F, (tabW - 6) / (float) Math.max(1, font.width(label)));
+            int lw = Math.round(font.width(label) * scale);
+            int lh = Math.round(font.lineHeight * scale);
+            int color = active || over ? 0xFFFFFFFF : VBVUi.TEXT_DIM;
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(x + (tabW - lw) / 2, tabsTop + (tabsH - lh) / 2);
+            graphics.pose().scale(scale, scale);
+            graphics.text(font, label, 0, 0, color, true);
+            graphics.pose().popMatrix();
+            final Tab target = t;
+            hots.add(new Hot(x, tabsTop, tabW, tabsH, () -> switchTab(target)));
+            x += tabW + gap;
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (event.button() == 0) {
+            for (int i = hots.size() - 1; i >= 0; i--) {
+                Hot hot = hots.get(i);
+                if (event.x() >= hot.x() && event.x() < hot.x() + hot.w()
+                    && event.y() >= hot.y() && event.y() < hot.y() + hot.h()) {
+                    hot.action().run();
+                    return true;
+                }
+            }
+        }
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override

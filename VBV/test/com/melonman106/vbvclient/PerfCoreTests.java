@@ -135,6 +135,12 @@ public final class PerfCoreTests {
         check(VBVMemoryPolicy.reducedDistance(8, 1) == 7, "the first trim drops one chunk");
         check(VBVMemoryPolicy.reducedDistance(8, 2) == 6, "a later trim drops two chunks");
         check(VBVMemoryPolicy.reducedDistance(2, 9) == 2, "the trim never goes below two chunks");
+        check(VBVMemoryPolicy.effectiveLimitMb(4096, false) == 2048, "a 4 GB report is capped at the 2 GB tab budget");
+        check(VBVMemoryPolicy.effectiveLimitMb(4096, true) == 1664, "singleplayer reserves 384 MB for the server worker");
+        check(VBVMemoryPolicy.effectiveLimitMb(1536, false) == 1536, "a 1.5 GB report is used as-is");
+        check(VBVMemoryPolicy.effectiveLimitMb(1536, true) == 1152, "the worker reserve also applies below 2 GB");
+        check(VBVMemoryPolicy.effectiveLimitMb(0, false) == 0, "no reported cap has no budget");
+        check(VBVMemoryPolicy.effectiveLimitMb(300, true) == 256, "a tiny report never falls below the minimum budget");
     }
 
     static void configText() {

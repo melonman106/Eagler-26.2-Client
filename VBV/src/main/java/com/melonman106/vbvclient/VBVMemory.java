@@ -14,8 +14,9 @@ import net.minecraft.client.Minecraft;
  * constant-folds that to a meaningless donor value, so the watchdog asks the Eagler runtime for the
  * real figures first ({@code EaglerHosted.webHeapStats}, wired to Chromium's
  * {@code performance.memory}) and only falls back to {@code Runtime} when the browser does not
- * expose them. Measuring against the real limit is what lets the client use the whole heap before
- * it sheds anything, instead of behaving as if a much smaller cap applied.</p>
+ * expose them. The reported limit is then reduced to a 2 GB tab budget (and 384 MB less while the
+ * integrated server runs), because compiled Wasm code and the server worker's heap are outside the
+ * counter but inside the same renderer.</p>
  *
  * <p>While the heap is nearly full the watchdog drops the far half of the remembered LOD terrain:
  * it is the largest cache the client owns and the cheapest one to lose, because it fills back in as
@@ -40,6 +41,7 @@ public final class VBVMemory {
     private static long lastShedMs;
     private static int usedMb;
     private static int maxMb;
+    private static int browserLimitMb;
     private static float pressure = -1.0F;
     private static boolean browserStats;
     private static int sheds;
@@ -68,14 +70,53 @@ public final class VBVMemory {
         return usedMb;
     }
 
-    /** Heap limit in MB, or 0 when the runtime does not report one. */
+    /**
+     * Heap budget in MB after the 2 GB tab cap and the server-worker reserve, or 0 when the
+     * runtime does not report a limit.
+     */
     public static int maxMb() {
         return maxMb;
+    }
+
+    /** The browser's own heap limit in MB, before the tab cap and the worker reserve. */
+    public static int browserLimitMb() {
+        return browserLimitMb;
     }
 
     /** True when the figures above come from the browser's own heap counters. */
     public static boolean usingBrowserStats() {
         return browserStats;
+    }
+
+    /**
+     * Reads the browser heap counters once without running the emergency policy. The boot timer
+     * uses it before the first HUD frame, and on a boot that may never reach one.
+     */
+    public static void sampleNow() {
+        long[] stats = readBrowserHeap();
+        if (stats == null) {
+            return;
+        }
+        usedMb = (int) (stats[0] / MB);
+        browserLimitMb = (int) (stats[2] / MB);
+        maxMb = (int) VBVMemoryPolicy.effectiveLimitMb(browserLimitMb, false);
+        browserStats = true;
+        pressure = maxMb > 0 ? (float) usedMb / (float) maxMb : -1.0F;
+    }
+
+    /** The browser's heap counters, or null when this runtime does not expose them. Never throws. */
+    private static long[] readBrowserHeap() {
+        try {
+            return webHeapStats();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** One short heap line for the boot timer, or "heap n/a" when the browser hides the counters. */
+    public static String heapNote() {
+        sampleNow();
+        return maxMb > 0 ? "heap " + usedMb + "/" + maxMb + " MB" : "heap n/a";
     }
 
     /** Called from the FPS meter; cheap because it only does work every couple of seconds. */
@@ -92,15 +133,11 @@ public final class VBVMemory {
         long used = 0L;
         long max = 0L;
         browserStats = false;
-        try {
-            long[] stats = webHeapStats();
-            if (stats != null) {
-                used = stats[0];
-                max = stats[2];
-                browserStats = true;
-            }
-        } catch (Throwable ignored) {
-            browserStats = false;
+        long[] stats = readBrowserHeap();
+        if (stats != null) {
+            used = stats[0];
+            max = stats[2];
+            browserStats = true;
         }
         if (!browserStats) {
             try {
@@ -116,11 +153,19 @@ public final class VBVMemory {
             }
         }
         usedMb = (int) (used / MB);
-        maxMb = (int) (max / MB);
-        if (max > 0L) {
-            pressure = (float) used / (float) max;
+        browserLimitMb = (int) (max / MB);
+        boolean integratedServer = false;
+        try {
+            Minecraft server = Minecraft.getInstance();
+            integratedServer = server != null && server.isLocalServer();
+        } catch (Throwable ignored) {
+            // Before a client exists there is no server worker to reserve for.
         }
-        long freeMb = max > 0L ? Math.max(0L, (max - used) / MB) : -1L;
+        maxMb = (int) VBVMemoryPolicy.effectiveLimitMb(browserLimitMb, integratedServer);
+        if (maxMb > 0) {
+            pressure = (float) usedMb / (float) maxMb;
+        }
+        long freeMb = maxMb > 0 ? Math.max(0L, (long) maxMb - usedMb) : -1L;
         // Only the browser's own counters are trusted. TeaVM's Runtime.maxMemory() is a donor
         // value with no relation to this tab, and the new emergency trim is too invasive to run
         // on a made-up limit.
@@ -205,9 +250,12 @@ public final class VBVMemory {
     public static String reportLine() {
         StringBuilder out = new StringBuilder("Memory: ");
         if (maxMb > 0) {
-            out.append(usedMb).append(" / ").append(maxMb).append(" MB (")
+            out.append(usedMb).append(" / ").append(maxMb).append(" MB budget (")
                 .append(Math.round(pressure * 100.0F)).append("%, ")
                 .append(Math.max(0, maxMb - usedMb)).append(" MB free)");
+            if (browserLimitMb > maxMb) {
+                out.append(" | browser limit ").append(browserLimitMb).append(" MB");
+            }
         } else {
             out.append(usedMb).append(" MB used (heap cap not reported by this runtime)");
         }

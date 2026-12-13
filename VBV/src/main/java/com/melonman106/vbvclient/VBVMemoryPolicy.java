@@ -20,6 +20,16 @@ public final class VBVMemoryPolicy {
     public static final long CRITICAL_HEADROOM_MB = 128L;
     /** The smallest render distance the client uses; the engine's FAST preset starts at 4. */
     public static final int MIN_RENDER_DISTANCE = 2;
+    /**
+     * The most heap the watchdog plans for, even when the browser reports a larger V8 limit.
+     * Chromium can kill the whole renderer before that limit: compiled Wasm code space and the
+     * integrated-server worker's heap are outside {@code performance.memory} but inside the tab.
+     */
+    public static final long TAB_BUDGET_MB = 2048L;
+    /** Kept aside while singleplayer runs, because the server worker's heap is never reported. */
+    public static final long SERVER_WORKER_RESERVE_MB = 384L;
+    /** The smallest budget the policy will use, so a tiny report still leaves a usable number. */
+    public static final long MIN_BUDGET_MB = 256L;
 
     private VBVMemoryPolicy() {}
 
@@ -38,6 +48,21 @@ public final class VBVMemoryPolicy {
     public static boolean critical(float pressure, long freeMb, boolean reported) {
         if (!heapKnown(pressure, reported)) return false;
         return pressure >= CRITICAL_PRESSURE || (freeMb >= 0L && freeMb < CRITICAL_HEADROOM_MB);
+    }
+
+    /**
+     * The usable heap budget in MB after the browser's own cap and the worker reserve.
+     *
+     * @param reportedMb       the browser's heap limit in MB, or 0 when it reports none
+     * @param integratedServer true while the integrated server (and its worker) is running
+     * @return the budget in MB, or 0 when no cap was reported
+     */
+    public static long effectiveLimitMb(long reportedMb, boolean integratedServer) {
+        if (reportedMb <= 0L) return 0L;
+        long budget = Math.min(reportedMb, TAB_BUDGET_MB);
+        if (integratedServer) budget -= SERVER_WORKER_RESERVE_MB;
+        budget = Math.max(MIN_BUDGET_MB, budget);
+        return Math.min(reportedMb, budget);
     }
 
     /**

@@ -36,6 +36,11 @@ for source in SRC.rglob("*.java"):
   continue
  target=dest/source.relative_to(SRC);target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source,target)
 icon_root=CLIENT/"PackIcons";icon_dst=RES/"assets/vbvclient/textures/mods";icon_dst.mkdir(parents=True,exist_ok=True)
+# The two native ports ship with uploaded icons; those files are part of the build, not an optional
+# extra. Fail the patch stage if one disappears instead of shipping a blank button.
+for required_icon in ("BetterAdvancements.png", "EnchantmentDescriptions.png"):
+    if not (icon_root / required_icon).is_file():
+        raise RuntimeError(f"Required mod icon is missing: {icon_root / required_icon}")
 try:
  from PIL import Image
 except ImportError:
@@ -312,6 +317,72 @@ if sp_text.count(sp_marker) != 2 or re.search(broken_gate, sp_text):
     raise RuntimeError("Server-worker opt-in gate did not normalize to two valid Java expressions")
 
 
+# The page used to compile the dedicated server Wasm 1.5 s after __loaded. That second compile
+# (and its base64 decode) ran while the title screen loaded textures, which is exactly when a
+# small tab runs out of memory. The page now exposes __vbvStartServerModule and compiles on the
+# first singleplayer launch. This patch lets the worker URL resolve before the module exists and
+# makes spawnWasmWorker wait for the compile before posting the boot payload; the worker queues
+# the role messages it receives in the meantime.
+wwb_path = ROOT / "platform-teavm/src/main/java/net/lax1dude/eaglercraft/v1_8/internal/teavm/WasmWorkerBootstrap.java"
+if not wwb_path.is_file():
+    raise RuntimeError("WasmWorkerBootstrap.java not found for the lazy server-Wasm patch")
+wwb_text = wwb_path.read_text(encoding="utf-8")
+if "VBV_LAZY_SERVER_WASM" not in wwb_text:
+    lazy_resolve = r'''public static String resolveServerBootstrapURL() {
+        return resolveServerBootstrapURLJS();
+    }
+
+    // VBV_LAZY_SERVER_WASM: start the on-demand compile and allow the worker URL before it finishes.
+    @JSBody(params = {}, script = "try {"
+            + " if (typeof window !== \"undefined\" && typeof window.__vbvStartServerModule === \"function\") {"
+            + "   window.__vbvStartServerModule();"
+            + "   if (typeof window.__eaglerWasmServerWorkerBootstrapURL === \"string\")"
+            + "     return window.__eaglerWasmServerWorkerBootstrapURL;"
+            + " }"
+            + " if (typeof window !== \"undefined\" && window.__eaglerServerWasmModule) {"
+            + "   if (typeof window.__eaglerWasmServerWorkerBootstrapURL === \"string\")"
+            + "     return window.__eaglerWasmServerWorkerBootstrapURL;"
+            + "   if (typeof window.__eaglerWasmWorkerBootstrapURL === \"string\")"
+            + "     return window.__eaglerWasmWorkerBootstrapURL;"
+            + " }"
+            + " return null; } catch(e) { return null; }")
+    private static native String resolveServerBootstrapURLJS();'''
+    lazy_post = r'''// VBV_LAZY_SERVER_WASM: post the boot payload when the on-demand compile is ready.
+    @JSBody(params = { "w" }, script = "var vbvPostBoot = function () { w.postMessage({ eaglerWasmBoot: {"
+            + " module: window.__eaglerServerWasmModule,"
+            + " runtime: (typeof window.__eaglerWasmRuntimeURL === \"string\") ? window.__eaglerWasmRuntimeURL : null,"
+            + " args: [\"_worker_process_\"],"
+            + " perfDebug: window.__eaglerPerfEnabled === true,"
+            + " chunkUnloadHardCap: window.__eaglerChunkUnloadHardCap === true,"
+            + " logForward: !!(typeof location !== \"undefined\" && location.search"
+            + "   && location.search.indexOf(\"workerlog\") >= 0)"
+            + " } }); };"
+            + " if (window.__vbvServerModulePromise && typeof window.__vbvServerModulePromise.then === \"function\") {"
+            + "   window.__vbvServerModulePromise.then(vbvPostBoot, vbvPostBoot);"
+            + " } else { vbvPostBoot(); }")
+    private static native void postWasmBoot(Worker w);'''
+    resolve_pattern = re.compile(
+        r"public static String resolveServerBootstrapURL\(\) \{.*?private static native String resolveServerBootstrapURLJS\(\);",
+        re.S,
+    )
+    post_pattern = re.compile(
+        r'@JSBody\(params = \{ "w" \}, script = "w\.postMessage\(\{ eaglerWasmBoot: \{".*?private static native void postWasmBoot\(Worker w\);',
+        re.S,
+    )
+    if len(resolve_pattern.findall(wwb_text)) != 1 or len(post_pattern.findall(wwb_text)) != 1:
+        raise RuntimeError("WasmWorkerBootstrap.java lazy-boot anchors did not match exactly once")
+    wwb_text = resolve_pattern.sub(lambda match: lazy_resolve, wwb_text, count=1)
+    wwb_text = post_pattern.sub(lambda match: lazy_post, wwb_text, count=1)
+    if wwb_text.count("VBV_LAZY_SERVER_WASM") != 2:
+        raise RuntimeError("WasmWorkerBootstrap.java lazy-boot marker count is not two")
+    print("[VBV singleplayer] the dedicated server Wasm compiles on the first world launch, not at boot.")
+else:
+    print("[VBV singleplayer] lazy server-Wasm compile already installed.")
+if wwb_text.count("VBV_LAZY_SERVER_WASM") != 2 or "window.__vbvServerModulePromise.then(vbvPostBoot, vbvPostBoot);" not in wwb_text:
+    raise RuntimeError("WasmWorkerBootstrap.java has a partial lazy-boot patch")
+wwb_path.write_text(wwb_text, encoding="utf-8")
+
+
 # Fail fast instead of waiting forever. On Wasm-GC, Minecraft.doWorldLoad only calls
 # launchLocalServerWorker(): it hands the world to the server worker and has no same-thread
 # fallback (the integrated-server classes are stripped from the page image). If the worker is off
@@ -496,4 +567,4 @@ if minecraft_candidates:
                 "refusing to ship a build without the boot-splash guard"
             )
 
-print("Post-VBV fixes complete: icons, client cap, HUD, storage, upstream async sleep callback, and explicit singleplayer worker opt-in.")
+print("Post-VBV fixes complete: icons, client cap, HUD, storage, upstream async sleep callback, lazy server Wasm, and explicit singleplayer worker opt-in.")

@@ -42,7 +42,7 @@ public final class VBVBoot {
         }
         reloadStart = now();
         lastListenerEnd = reloadStart;
-        System.out.println(LOG + "resource reload started, " + reloadStart + " ms after the browser clock started");
+        System.out.println(LOG + "resource reload started, " + reloadStart + " ms after the browser clock started, " + VBVMemory.heapNote());
     }
 
     /** A reload listener's pending result; called once per listener when the reload is set up. */
@@ -72,7 +72,7 @@ public final class VBVBoot {
         lastListenerEnd = t;
         NAMES.add(name);
         STEPS.add(step);
-        System.out.println(LOG + name + ": " + step + " ms");
+        System.out.println(LOG + name + ": " + step + " ms, " + VBVMemory.heapNote());
     }
 
     /** All listeners are done (called just before the loading overlay hands over). */
@@ -81,7 +81,7 @@ public final class VBVBoot {
             return;
         }
         reloadEnd = now();
-        System.out.println(LOG + "resource reload finished in " + (reloadEnd - Math.max(0L, reloadStart)) + " ms");
+        System.out.println(LOG + "resource reload finished in " + (reloadEnd - Math.max(0L, reloadStart)) + " ms, " + VBVMemory.heapNote());
     }
 
     /** The first menu screen is up. */
@@ -90,7 +90,7 @@ public final class VBVBoot {
             return;
         }
         menuAt = now();
-        System.out.println(LOG + "first menu shown at " + menuAt + " ms (browser clock)");
+        System.out.println(LOG + "first menu shown at " + menuAt + " ms (browser clock), " + VBVMemory.heapNote());
     }
 
     public static synchronized boolean hasData() {
