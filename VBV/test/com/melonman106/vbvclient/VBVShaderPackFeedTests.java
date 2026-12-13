@@ -97,6 +97,12 @@ public final class VBVShaderPackFeedTests {
         growth();
         nextFrameStartsClean();
         projectionIsKept();
+        shadowFrame();
+        shadowRangeGating();
+        shadowOnlyIsNotUsable();
+        shadowLimit();
+        shadowsRestartEachFrame();
+        shadowBufferProblems();
 
         System.out.println(checks + " checks, " + failures + " failed");
         if (failures != 0) System.exit(1);
@@ -250,5 +256,137 @@ public final class VBVShaderPackFeedTests {
         check(kept != null && kept.v[0] == 1.5F && kept.v[15] == 7F, "the reported projection is kept");
         m.v[0] = 9F;
         check(VBVShaderPackFeed.levelProjection().v[0] == 1.5F, "as a copy, not the game's own matrix");
+    }
+
+    /** Visible sections first (as before), then the shadow draws in the order they were reported, after the split. */
+    private static void shadowFrame() {
+        VBVShaderPack.wanted = true;
+        VBVShaderPackFeed.setShadowRange(192);
+        Buf big = new Buf("shared vertex buffer");
+        Buf own = new Buf("own index buffer");
+        Buf quads = new Buf("default quad indices");
+        VBVShaderPackFeed.beginDraws();
+        VBVShaderPackFeed.note(ChunkSectionLayer.SOLID, big, null, null, 0, 600, 0, 28, 32, 64, -16);
+        VBVShaderPackFeed.note(ChunkSectionLayer.TRANSLUCENT, big, null, null, 0, 12, 400, 28, 48, 64, -16);
+        VBVShaderPackFeed.note(ChunkSectionLayer.CUTOUT, big, own, IndexType.INT, 10, 90, 7, 28, 0, 80, 0);
+        // the shadow draws: a translucent first (it must stay where it was reported, not move to the end), then solid and cutout
+        check(VBVShaderPackFeed.noteShadow(ChunkSectionLayer.TRANSLUCENT, big, null, null, 0, 36, 800, 28, -64, 64, 0), "a shadow draw is accepted");
+        check(VBVShaderPackFeed.noteShadow(ChunkSectionLayer.SOLID, big, null, null, 0, 1500, 900, 28, -80, 64, 0), "a second shadow draw is accepted");
+        check(VBVShaderPackFeed.noteShadow(ChunkSectionLayer.CUTOUT, big, own, IndexType.SHORT, 4, 18, 950, 28, -96, 64, 16), "a shadow draw with its own indices");
+        check(VBVShaderPackFeed.noteShadow(ChunkSectionLayer.SOLID, big, null, null, 6, 24, 960, 28, -96, 48, 16), "a shadow draw starting inside the default indices");
+        check(VBVShaderPackFeed.captured() == 3, "the visible draws are still counted alone");
+        check(VBVShaderPackFeed.capturedForShadows() == 4, "four shadow draws kept");
+        check(VBVShaderPackFeed.maxDefaultIndices() == 1500, "the shared quad indices have to reach the longest draw on them, shadow ones included (600, 12, 36, 1500, 30)");
+        check(VBVShaderPackFeed.usable(), "visible draws make the frame usable");
+
+        int n = VBVShaderPackFeed.build(new Bridge(), quads, IndexType.SHORT, 30.5, 70.25, -10.5);
+        check(n == 7, "visible and shadow draws are all in the table: " + n);
+        check(VBVShaderPackFeed.shadowFrom() == 3, "the shadow draws start after the three visible ones");
+        check(at(0, FrameBlob.I_INDEX_COUNT) == 600 && at(1, FrameBlob.I_INDEX_COUNT) == 90 && at(2, FrameBlob.I_INDEX_COUNT) == 12, "the visible part is ordered as before (solid, cutout, translucent)");
+        check(at(3, FrameBlob.I_INDEX_COUNT) == 36 && at(4, FrameBlob.I_INDEX_COUNT) == 1500 && at(5, FrameBlob.I_INDEX_COUNT) == 18 && at(6, FrameBlob.I_INDEX_COUNT) == 24, "the shadow draws keep the order they were reported in");
+        check(at(3, FrameBlob.I_LAYER) == 2 && at(4, FrameBlob.I_LAYER) == 0 && at(5, FrameBlob.I_LAYER) == 1, "and their layers");
+        check(at(3, FrameBlob.I_BASE_VERTEX) == 800 && at(5, FrameBlob.I_BASE_VERTEX) == 950, "base vertices of shadow draws");
+        check(iboName(at(3, FrameBlob.I_IBO)).equals("default quad indices") && iboName(at(5, FrameBlob.I_IBO)).equals("own index buffer"), "shadow draws find the default indices or their own");
+        check(at(5, FrameBlob.I_INDEX_TYPE) == 0 && at(5, FrameBlob.I_INDEX_BYTE_OFFSET) == 8, "own 16-bit indices: fourth index at byte 8");
+        check(at(6, FrameBlob.I_INDEX_TYPE) == 0 && at(6, FrameBlob.I_INDEX_BYTE_OFFSET) == 12, "default 16-bit indices: sixth index at byte 12");
+        check(fl(3, 0) == -94.5F && fl(3, 1) == -6.25F && fl(3, 2) == 10.5F, "shadow origins are relative to the camera too");
+        check(fl(6, 0) == -126.5F && fl(6, 1) == -22.25F && fl(6, 2) == 26.5F, "and the last one");
+        check(VBVShaderPackJs.vbos.size() == 1, "the shared vertex buffer is registered once for both parts");
+
+        // no shadow draws: the split is at the end
+        VBVShaderPackFeed.beginDraws();
+        VBVShaderPackFeed.note(ChunkSectionLayer.SOLID, big, null, null, 0, 6, 0, 28, 0, 0, 0);
+        check(VBVShaderPackFeed.build(new Bridge(), quads, IndexType.SHORT, 0, 0, 0) == 1 && VBVShaderPackFeed.shadowFrom() == 1, "without shadow draws the split is at the end of the table");
+        VBVShaderPackFeed.setShadowRange(0);
+    }
+
+    /** The game is asked for shadow casters only when a pack wants them, has a shadow program and the player has shadows on. */
+    private static void shadowRangeGating() {
+        VBVShaderPack.wanted = true;
+        VBVShaderPackFeed.setShadowRange(0);
+        VBVShaderPackFeed.beginDraws();
+        check(VBVShaderPackFeed.shadowRange() == 0, "no range set: no shadow casters wanted");
+        VBVShaderPackFeed.setShadowRange(160);
+        check(VBVShaderPackFeed.shadowRange() == 160, "the range the page reported");
+        VBVShaderPackFeed.setShadowRange(-5);
+        check(VBVShaderPackFeed.shadowRange() == 0, "a negative range counts as none");
+        VBVShaderPackFeed.setShadowRange(160);
+        VBVShaderPack.wanted = false;
+        VBVShaderPackFeed.beginDraws();
+        check(VBVShaderPackFeed.shadowRange() == 0, "nothing asked while no pack wants draws");
+        check(!VBVShaderPackFeed.noteShadow(ChunkSectionLayer.SOLID, new Buf("v"), null, null, 0, 6, 0, 28, 0, 0, 0) && VBVShaderPackFeed.capturedForShadows() == 0, "a shadow draw is not kept while no pack wants draws");
+        VBVShaderPack.wanted = true;
+        VBVShaderPackFeed.beginDraws();
+        check(VBVShaderPackFeed.shadowRange() == 160, "asked again once a pack wants draws");
+        VBVShaderPackFeed.note(ChunkSectionLayer.SOLID, new Buf("v"), null, null, 0, 6, 0, 32, 0, 0, 0);
+        check(VBVShaderPackFeed.shadowRange() == 0, "a frame that cannot be drawn is not asked for shadow casters");
+        check(!VBVShaderPackFeed.noteShadow(ChunkSectionLayer.SOLID, new Buf("v"), null, null, 0, 6, 0, 28, 0, 0, 0), "and a shadow draw after that is refused");
+        VBVShaderPackFeed.setShadowRange(0);
+    }
+
+    /** Shadow casters alone (nothing visible this frame) are no picture: the game draws its own frame. */
+    private static void shadowOnlyIsNotUsable() {
+        VBVShaderPack.wanted = true;
+        VBVShaderPackFeed.setShadowRange(100);
+        VBVShaderPackFeed.beginDraws();
+        check(VBVShaderPackFeed.noteShadow(ChunkSectionLayer.SOLID, new Buf("v"), null, null, 0, 6, 0, 28, 0, 0, 0), "a shadow draw with nothing else");
+        check(!VBVShaderPackFeed.usable() && VBVShaderPackFeed.captured() == 0, "no visible draw: not usable");
+        VBVShaderPackFeed.setShadowRange(0);
+    }
+
+    /** A very large shadow distance cannot grow the table without end: the nearest casters are kept, the caller is told to stop. */
+    private static void shadowLimit() {
+        VBVShaderPack.wanted = true;
+        VBVShaderPackFeed.setShadowRange(256);
+        VBVShaderPackFeed.beginDraws();
+        Buf v = new Buf("v");
+        Buf quads = new Buf("quads");
+        VBVShaderPackFeed.note(ChunkSectionLayer.SOLID, v, null, null, 0, 6, 0, 28, 0, 0, 0);
+        int limit = VBVShaderPackFeed.MAX_SHADOW_DRAWS;
+        int accepted = 0;
+        boolean stoppedAtLimit = false;
+        for (int i = 0; i < limit + 5; i++) {
+            if (VBVShaderPackFeed.noteShadow(ChunkSectionLayer.SOLID, v, null, null, 0, 6 + i, i, 28, i * 16, 0, 0)) {
+                accepted++;
+            } else {
+                stoppedAtLimit = accepted == limit;
+                break;
+            }
+        }
+        check(accepted == limit && stoppedAtLimit, "the shadow draws stop at the limit (" + accepted + " kept)");
+        check(VBVShaderPackFeed.shadowsTruncated(), "and it is remembered that some were left out");
+        check(!VBVShaderPackFeed.noteShadow(ChunkSectionLayer.SOLID, v, null, null, 0, 6, 0, 28, 0, 0, 0), "more are still refused");
+        int n = VBVShaderPackFeed.build(new Bridge(), quads, IndexType.SHORT, 0, 0, 0);
+        check(n == 1 + limit && VBVShaderPackFeed.shadowFrom() == 1, "the table holds the visible draw and the kept shadow ones");
+        check(at(1, FrameBlob.I_INDEX_COUNT) == 6 && at(limit, FrameBlob.I_INDEX_COUNT) == 6 + limit - 1, "the first reported (nearest) are the ones kept, in order");
+        VBVShaderPackFeed.setShadowRange(0);
+    }
+
+    private static void shadowsRestartEachFrame() {
+        VBVShaderPack.wanted = true;
+        VBVShaderPackFeed.setShadowRange(100);
+        VBVShaderPackFeed.beginDraws();
+        VBVShaderPackFeed.note(ChunkSectionLayer.SOLID, new Buf("v"), null, null, 0, 700, 0, 28, 0, 0, 0);
+        VBVShaderPackFeed.noteShadow(ChunkSectionLayer.SOLID, new Buf("w"), null, null, 0, 900, 0, 28, 0, 0, 0);
+        VBVShaderPackFeed.beginDraws();
+        check(VBVShaderPackFeed.capturedForShadows() == 0 && VBVShaderPackFeed.captured() == 0, "a new frame forgets last frame's shadow draws");
+        check(VBVShaderPackFeed.maxDefaultIndices() == 0 && !VBVShaderPackFeed.shadowsTruncated(), "and the index need and the truncation flag");
+        check(VBVShaderPackFeed.shadowRange() == 100, "while the range stays (the page's, not the frame's)");
+        VBVShaderPackFeed.setShadowRange(0);
+    }
+
+    private static void shadowBufferProblems() {
+        VBVShaderPack.wanted = true;
+        VBVShaderPackFeed.setShadowRange(100);
+        Buf vbo = new Buf("v");
+        Buf casterVbo = new Buf("caster");
+        Buf quads = new Buf("quads");
+        VBVShaderPackFeed.beginDraws();
+        VBVShaderPackFeed.note(ChunkSectionLayer.SOLID, vbo, null, null, 0, 6, 0, 28, 0, 0, 0);
+        VBVShaderPackFeed.noteShadow(ChunkSectionLayer.SOLID, casterVbo, null, null, 0, 6, 0, 28, 0, 0, 0);
+        Bridge bridge = new Bridge();
+        bridge.unknown.put(casterVbo, Boolean.TRUE);
+        check(VBVShaderPackFeed.build(bridge, quads, IndexType.SHORT, 0, 0, 0) == -1, "a shadow draw's buffer the backend does not know: -1");
+        VBVShaderPackFeed.setShadowRange(0);
     }
 }

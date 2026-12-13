@@ -55,6 +55,7 @@ public final class FrameBlobTests {
         h[FrameBlob.ATLAS_H] = 512;
         h[FrameBlob.TILE] = 16;
         h[FrameBlob.ATLAS_MIP] = 1;
+        h[FrameBlob.SHADOW_FROM] = 3; // the first three draws are in the picture, the rest only for shadows
         for (int i = 0; i < 16; i++) {
             h[FrameBlob.VIEW + i] = 100 + i;
             h[FrameBlob.GAME_PROJ + i] = 200 + i * 0.5;
@@ -106,7 +107,7 @@ public final class FrameBlobTests {
         int[] singles = {FrameBlob.CAM_X, FrameBlob.CAM_Y, FrameBlob.CAM_Z, FrameBlob.FOV, FrameBlob.NEAR, FrameBlob.FAR, FrameBlob.DAY_TIME, FrameBlob.RAIN,
             FrameBlob.THUNDER, FrameBlob.WETNESS, FrameBlob.SKY_R, FrameBlob.SKY_G, FrameBlob.SKY_B, FrameBlob.FOG_R, FrameBlob.FOG_G, FrameBlob.FOG_B,
             FrameBlob.EYE_BLOCK, FrameBlob.EYE_SKY, FrameBlob.WIDTH, FrameBlob.HEIGHT, FrameBlob.FRAME, FrameBlob.DT, FrameBlob.COUNT, FrameBlob.ATLAS_W,
-            FrameBlob.ATLAS_H, FrameBlob.TILE, FrameBlob.ATLAS_MIP};
+            FrameBlob.ATLAS_H, FrameBlob.TILE, FrameBlob.ATLAS_MIP, FrameBlob.SHADOW_FROM};
         boolean[] used = new boolean[FrameBlob.HEADER];
         boolean distinct = true;
         for (int i : singles) {

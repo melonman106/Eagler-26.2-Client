@@ -13,6 +13,10 @@ import org.joml.Matrix4f;
  * ({@code LevelRenderer.prepareChunkRenders}) reports each draw here through a patched-in call, which does nothing unless a shader
  * pack is switched on (and then costs a few array writes per section).
  *
+ * <p>The same preparation then reports, through {@link #noteShadow}, every section the game has built within the pack's shadow
+ * distance, in view or not: they are only for the shadow maps (a mountain behind the player still shades what is in front of them).
+ * Those draws come after the others in the table, from {@link #shadowFrom()} on.</p>
+ *
  * <p>Also keeps the projection the game used for the level this frame, bobbing included, which is not stored anywhere else.</p>
  */
 public final class VBVShaderPackFeed {
@@ -21,9 +25,21 @@ public final class VBVShaderPackFeed {
     /** Bytes per terrain vertex the runtime reads (position, colour, texture coordinates, light). */
     private static final int VERTEX_SIZE = 28;
 
+    /** Most draws kept for the shadow maps in a frame (a very large render distance and shadow distance would otherwise be unbounded). */
+    static final int MAX_SHADOW_DRAWS = 12000;
+
     private static boolean capturing;
     private static boolean unsupported;
     private static int count;
+    /** Draws before this index are the picture's (visible sections); from it on they are only for shadows. */
+    private static int mainCount;
+    private static int shadowCount;
+    private static boolean shadowTruncated;
+    /** How far the shadow maps reach in blocks, as the page says; 0 when there are none or they are switched off. */
+    private static int shadowRange;
+    /** Largest number of indices any draw on the game's shared quad indices needs (the shared buffer has to be at least that long). */
+    private static int maxDefaultIndices;
+    private static int shadowFrom;
     private static int[] ints = new int[FrameBlob.DRAW_INTS * 512];
     private static float[] floats = new float[FrameBlob.DRAW_FLOATS * 512];
     /** The buffers of the captured draws; the table refers to them by position here. */
@@ -57,6 +73,11 @@ public final class VBVShaderPackFeed {
         capturing = VBVShaderPack.wantsDraws();
         unsupported = false;
         count = 0;
+        mainCount = 0;
+        shadowCount = 0;
+        shadowTruncated = false;
+        maxDefaultIndices = 0;
+        shadowFrom = 0;
         vboCount = 0;
         iboCount = 0;
         if (!VBO_INDEX.isEmpty()) VBO_INDEX.clear();
@@ -73,10 +94,42 @@ public final class VBVShaderPackFeed {
     public static void note(ChunkSectionLayer layer, GpuBuffer vertexBuffer, GpuBuffer indexBuffer, IndexType indexType, int firstIndex,
                             int indexCount, int baseVertex, int vertexSize, int originX, int originY, int originZ) {
         if (!capturing) return;
+        add(layer, vertexBuffer, indexBuffer, indexType, firstIndex, indexCount, baseVertex, vertexSize, originX, originY, originZ);
+        mainCount = count;
+    }
+
+    /**
+     * How far from the camera (blocks) the game should report sections for the shadow maps this frame: 0 when no pack is running, the
+     * pack has no shadow program, shadows are switched off, or the frame cannot be drawn by the pack anyway.
+     */
+    public static int shadowRange() {
+        return capturing && !unsupported && shadowRange > 0 ? shadowRange : 0;
+    }
+
+    /**
+     * Called by the game, after all {@link #note} calls of the frame, for every section within {@link #shadowRange()} of the camera that
+     * has something to draw in a layer (patched in); same arguments as {@link #note}. Returns false once the limit is reached, so the
+     * caller can stop looking.
+     */
+    public static boolean noteShadow(ChunkSectionLayer layer, GpuBuffer vertexBuffer, GpuBuffer indexBuffer, IndexType indexType, int firstIndex,
+                                     int indexCount, int baseVertex, int vertexSize, int originX, int originY, int originZ) {
+        if (!capturing || unsupported) return false;
+        if (shadowCount >= MAX_SHADOW_DRAWS) {
+            shadowTruncated = true;
+            return false;
+        }
+        add(layer, vertexBuffer, indexBuffer, indexType, firstIndex, indexCount, baseVertex, vertexSize, originX, originY, originZ);
+        shadowCount++;
+        return true;
+    }
+
+    private static void add(ChunkSectionLayer layer, GpuBuffer vertexBuffer, GpuBuffer indexBuffer, IndexType indexType, int firstIndex,
+                            int indexCount, int baseVertex, int vertexSize, int originX, int originY, int originZ) {
         if (vertexSize != VERTEX_SIZE) {
             unsupported = true;
             return;
         }
+        if (indexBuffer == null) maxDefaultIndices = Math.max(maxDefaultIndices, firstIndex + indexCount);
         if (count * FrameBlob.DRAW_INTS >= ints.length) {
             ints = java.util.Arrays.copyOf(ints, ints.length * 2);
             floats = java.util.Arrays.copyOf(floats, floats.length * 2);
@@ -117,17 +170,43 @@ public final class VBVShaderPackFeed {
         return iboCount++;
     }
 
-    /** True when this frame's draws can be drawn by the pack: there are some, and the game's vertices are the kind the runtime reads. */
+    /** True when this frame's draws can be drawn by the pack: there are visible ones, and the game's vertices are the kind the runtime reads. */
     static boolean usable() {
-        return capturing && !unsupported && count > 0;
+        return capturing && !unsupported && mainCount > 0;
     }
 
     static boolean unsupportedFormat() {
         return unsupported;
     }
 
+    /** Draws kept for the picture this frame (the shadow ones are counted by {@link #capturedForShadows()}). */
     static int captured() {
-        return count;
+        return mainCount;
+    }
+
+    /** Draws kept for the shadow maps this frame (see {@link #noteShadow}). */
+    static int capturedForShadows() {
+        return shadowCount;
+    }
+
+    /** True when the shadow draws hit {@link #MAX_SHADOW_DRAWS}: the farthest sections are missing from the shadow maps. */
+    static boolean shadowsTruncated() {
+        return shadowTruncated;
+    }
+
+    /** What the pack's shadow program reaches in blocks, from the page, and whether the player has shadows on; 0 stops the shadow capture. */
+    static void setShadowRange(int blocks) {
+        shadowRange = Math.max(0, blocks);
+    }
+
+    /** Indices the game's shared quad index buffer needs to hold for the draws of this frame (visible sections and shadow ones). */
+    static int maxDefaultIndices() {
+        return maxDefaultIndices;
+    }
+
+    /** The first draw of {@link #outInts()} that is only for the shadow maps; valid after {@link #build}. */
+    static int shadowFrom() {
+        return shadowFrom;
     }
 
     /** The table in the order hook.js reads it (see {@link #outInts()}); valid after {@link #build}. */
@@ -142,7 +221,9 @@ public final class VBVShaderPackFeed {
     /**
      * Registers the frame's buffers with the page and writes the draw table: the solid and cutout draws as the game made them, the
      * translucent ones last, from far to near (the game draws them in reverse of its own order). The positions become offsets from the
-     * camera. Returns the number of draws, or -1 when a buffer has no WebGL object behind it (a backend this does not know).
+     * camera. The draws for the shadow maps follow, in the order they were reported. Returns the number of draws (see
+     * {@link #shadowFrom()} for where the shadow ones start), or -1 when a buffer has no WebGL object behind it (a backend this does not
+     * know).
      */
     static int build(VBVGlBridge bridge, GpuBuffer defaultIndexBuffer, IndexType defaultIndexType, double camX, double camY, double camZ) {
         VBVShaderPackJs.beginFrame();
@@ -170,32 +251,43 @@ public final class VBVShaderPackFeed {
         int out = 0;
         for (int pass = 0; pass < 2; pass++) {
             boolean translucentPass = pass == 1;
-            int from = translucentPass ? count - 1 : 0;
-            int to = translucentPass ? -1 : count;
+            int from = translucentPass ? mainCount - 1 : 0;
+            int to = translucentPass ? -1 : mainCount;
             int step = translucentPass ? -1 : 1;
             for (int i = from; i != to; i += step) {
-                int o = i * FrameBlob.DRAW_INTS;
-                if ((ints[o + FrameBlob.I_LAYER] == FrameBlob.LAYER_TRANSLUCENT) != translucentPass) continue;
-                int p = out * FrameBlob.DRAW_INTS;
-                System.arraycopy(ints, o, outInts, p, FrameBlob.DRAW_INTS);
-                if (outInts[p + FrameBlob.I_IBO] < 0) {
-                    if (defaultIbo < 0) return -1;
-                    outInts[p + FrameBlob.I_IBO] = defaultIbo;
-                }
-                if (outInts[p + FrameBlob.I_INDEX_TYPE] < 0) {
-                    // no type of its own: the default's, and the first index (kept as a count by note()) becomes a byte offset in its units
-                    outInts[p + FrameBlob.I_INDEX_TYPE] = defaultType;
-                    outInts[p + FrameBlob.I_INDEX_BYTE_OFFSET] = ints[o + FrameBlob.I_INDEX_BYTE_OFFSET] * (defaultType == 0 ? 2 : 4);
-                }
-                int f = i * FrameBlob.DRAW_FLOATS;
-                int q = out * FrameBlob.DRAW_FLOATS;
-                outFloats[q] = (float) (floats[f] - camX);
-                outFloats[q + 1] = (float) (floats[f + 1] - camY);
-                outFloats[q + 2] = (float) (floats[f + 2] - camZ);
-                outFloats[q + 3] = 0;
+                if ((ints[i * FrameBlob.DRAW_INTS + FrameBlob.I_LAYER] == FrameBlob.LAYER_TRANSLUCENT) != translucentPass) continue;
+                if (!copyDraw(i, out, defaultIbo, defaultType, camX, camY, camZ)) return -1;
                 out++;
             }
         }
+        shadowFrom = out;
+        for (int i = mainCount; i < count; i++) {
+            if (!copyDraw(i, out, defaultIbo, defaultType, camX, camY, camZ)) return -1;
+            out++;
+        }
         return out;
+    }
+
+    /** Draw {@code i} of the captured list as entry {@code out} of the table; false when it needs the default indices and there are none. */
+    private static boolean copyDraw(int i, int out, int defaultIbo, int defaultType, double camX, double camY, double camZ) {
+        int o = i * FrameBlob.DRAW_INTS;
+        int p = out * FrameBlob.DRAW_INTS;
+        System.arraycopy(ints, o, outInts, p, FrameBlob.DRAW_INTS);
+        if (outInts[p + FrameBlob.I_IBO] < 0) {
+            if (defaultIbo < 0) return false;
+            outInts[p + FrameBlob.I_IBO] = defaultIbo;
+        }
+        if (outInts[p + FrameBlob.I_INDEX_TYPE] < 0) {
+            // no type of its own: the default's, and the first index (kept as a count by add()) becomes a byte offset in its units
+            outInts[p + FrameBlob.I_INDEX_TYPE] = defaultType;
+            outInts[p + FrameBlob.I_INDEX_BYTE_OFFSET] = ints[o + FrameBlob.I_INDEX_BYTE_OFFSET] * (defaultType == 0 ? 2 : 4);
+        }
+        int f = i * FrameBlob.DRAW_FLOATS;
+        int q = out * FrameBlob.DRAW_FLOATS;
+        outFloats[q] = (float) (floats[f] - camX);
+        outFloats[q + 1] = (float) (floats[f + 1] - camY);
+        outFloats[q + 2] = (float) (floats[f + 2] - camZ);
+        outFloats[q + 3] = 0;
+        return true;
     }
 }

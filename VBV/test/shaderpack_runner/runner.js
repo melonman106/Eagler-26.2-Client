@@ -107,6 +107,10 @@ async function vbvRun(bundle, optsIn) {
   // buffers, with a base vertex and an index offset, drawn by game.js into a stand-in for the game's main target (reversed
   // depth, cleared to 0) and then checked: the colour must be the pack's picture where the pack drew terrain, and a plane drawn
   // afterwards with the game's own projection must be hidden exactly where the terrain is nearer than the plane.
+  //
+  // The table has the two parts the game's feed makes: the sections in view first, then (from table.shadowFrom) the sections for the
+  // shadow maps, which are every section again plus one that is NOT in view: a slab high above the scene, outside the camera's
+  // frustum, whose shadow falls on the ground in front of the camera. make(withSlab, withShadows) builds the table with or without it.
   function buildGameTable() {
     const SEC = 16;
     const sections = new Map();
@@ -128,6 +132,24 @@ async function vbvRun(bundle, optsIn) {
     }
     addMesh(world.meshes.solid, (d, i) => (tileOf(d[i * FLOATS + 10], d[i * FLOATS + 11]) === TILE_INDEX.leaves ? 1 : 0));
     addMesh(world.meshes.trans, () => 2);
+    // the slab: a stone sheet 20 x 16 blocks, 100 blocks up (the camera is at 69 and looks down), in a section of its own;
+    // both faces, so either face culling in the shadow pass keeps it
+    {
+      const o = [16, 96, 0];
+      const x0 = 14 - o[0], x1 = 34 - o[0], z0 = 8 - o[2], z1 = 24 - o[2], y = 100 - o[1];
+      const stone = TILE_INDEX.stone;
+      const u0 = (stone % 16) / 16, v0 = Math.floor(stone / 16) / 16, du = 1 / 16;
+      const d = new Float32Array(4 * FLOATS);
+      [[0, 0], [0, 1], [1, 1], [1, 0]].forEach(([a, b], n) => {
+        d.set([1, 1, 1, 1], n * FLOATS + 3);
+        d[n * FLOATS + 10] = u0 + a * du * 0.9; d[n * FLOATS + 11] = v0 + b * du * 0.9;
+        d[n * FLOATS + 12] = 240; d[n * FLOATS + 13] = 240;
+      });
+      const corners = [[x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0]];
+      const top = corners.map((pos, n) => ({ pos, src: n, d }));
+      const bottom = [0, 3, 2, 1].map((n) => ({ pos: corners[n], src: n, d }));
+      sections.set('slab', { origin: o, layers: [[top, bottom], [], []], shadowOnly: true });
+    }
     const pack = (quads) => {
       const verts = new ArrayBuffer(quads.length * 4 * 28);
       const dv = new DataView(verts);
@@ -176,15 +198,25 @@ async function vbvRun(bundle, optsIn) {
     const cat = (parts, total) => { const out = new Uint8Array(total); let o = 0; for (const a of parts) { out.set(a, o); o += a.length; } return out; };
     vbos.push(mkBuf(gl.ARRAY_BUFFER, cat(shared.v, shared.vertexCount * 28)));
     ibos.push(mkBuf(gl.ELEMENT_ARRAY_BUFFER, cat(shared.i, shared.indexBytes)));
-    const all = [];
-    for (const dd of draws) all.push({ vbo: 0, ibo: 0, count: dd.count, base: dd.sharedBase, ioff: dd.sharedIndexBytes, type: 0, layer: dd.layer, sec: dd.sec });
-    for (const o of own) { vbos.push(o.vbo); ibos.push(o.ibo); all.push({ vbo: vbos.length - 1, ibo: ibos.length - 1, count: o.count, base: 0, ioff: 0, type: 1, layer: o.layer, sec: o.sec }); }
-    const ints = new Int32Array(all.length * 8), floats = new Float32Array(all.length * 4);
-    all.forEach((a, i) => {
-      ints.set([a.vbo, a.ibo, a.count, a.base, a.ioff, a.type, a.layer, 0], i * 8);
-      floats.set([a.sec.origin[0] - cam[0], a.sec.origin[1] - cam[1], a.sec.origin[2] - cam[2], 0], i * 4);
-    });
-    return { count: all.length, vbos, ibos, ints, floats };
+    const entries = [];
+    for (const dd of draws) entries.push({ vbo: 0, ibo: 0, count: dd.count, base: dd.sharedBase, ioff: dd.sharedIndexBytes, type: 0, layer: dd.layer, sec: dd.sec });
+    for (const o of own) { vbos.push(o.vbo); ibos.push(o.ibo); entries.push({ vbo: vbos.length - 1, ibo: ibos.length - 1, count: o.count, base: 0, ioff: 0, type: 1, layer: o.layer, sec: o.sec }); }
+    // translucent last, as the feed orders them (the order inside a layer does not matter to this scene)
+    const byLayer = (list) => list.slice().sort((a, b) => (a.layer === 2) - (b.layer === 2));
+    function make(withSlab, withShadows) {
+      const main = byLayer(entries.filter((e) => !e.sec.shadowOnly));
+      const shadow = withShadows ? entries.filter((e) => withSlab || !e.sec.shadowOnly) : [];
+      const all = main.concat(shadow);
+      const ints = new Int32Array(all.length * 8), floats = new Float32Array(all.length * 4);
+      all.forEach((a, i) => {
+        ints.set([a.vbo, a.ibo, a.count, a.base, a.ioff, a.type, a.layer, 0], i * 8);
+        floats.set([a.sec.origin[0] - cam[0], a.sec.origin[1] - cam[1], a.sec.origin[2] - cam[2], 0], i * 4);
+      });
+      return { count: all.length, shadowFrom: main.length, vbos, ibos, ints, floats };
+    }
+    const table = make(true, true);
+    table.make = make;
+    return table;
   }
 
   function makeTarget(w, h) {
@@ -373,6 +405,52 @@ precision highp float; out vec4 o; void main() { o = vec4(1.0, 0.0, 1.0, 1.0); }
       if (!planeHidden || !planeShown) report.problems.push('game: the depth check is not meaningful (plane shown on ' + planeShown + ' pixels, hidden on ' + planeHidden + '); choose another --probe-distance');
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // ---- check 4 (S5): the shadow maps are drawn from the sections the table lists for them, in view or not. The slab is not in
+    // the picture's part of the table and not in the camera's frustum, yet the shadow depth must have it and the final picture must
+    // be darker under it. Compared with the same frame without the slab, and (for the depth view) without any shadow draws.
+    if (rt.hasShadowPass()) {
+      const sh = { checked: false, shadowFrom: table.shadowFrom, draws: table.count };
+      g.checks.shadow = sh;
+      const shot = (tbl, debug, keepAs) => {
+        clearTarget();
+        const fr = frame(0);
+        fr.debug = debug || undefined;
+        const r = game.render(fr, tbl);
+        gl.finish();
+        if (keepAs) images[keepAs] = imageOf(target.color, W, H, rt.formatInfo('RGBA8'), false);
+        return { r, px: readBack(target.color, W, H, rt.formatInfo('RGBA8')) };
+      };
+      const withSlab = table, without = table.make(false, true), none = table.make(true, false);
+      const lum = (px, i) => px[i] * 0.2126 + px[i + 1] * 0.7152 + px[i + 2] * 0.0722;
+      const compare = (a, b, tol) => {
+        let n = 0, sum = 0;
+        for (let i = 0; i < W * H * 4; i += 4) {
+          if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > tol) { n++; sum += lum(a, i) - lum(b, i); }
+        }
+        return { pixels: n, meanLumaChange: n ? +(sum / n).toFixed(2) : 0 };
+      };
+      // the shadow depth itself (debug view: the depth map as grey, 1 where nothing was drawn)
+      const dSlab = shot(withSlab, 'shadowdepth', 'game_shadowdepth'), dWithout = shot(without, 'shadowdepth'), dNone = shot(none, 'shadowdepth');
+      let drawnNone = 0, drawnWithout = 0;
+      for (let i = 0; i < W * H * 4; i += 4) { if (dNone.px[i] < 250) drawnNone++; if (dWithout.px[i] < 250) drawnWithout++; }
+      sh.depthView = { ran: dSlab.r.ran && dWithout.r.ran && dNone.r.ran, shadowDraws: dSlab.r.shadowDraws, drawnWithoutShadowDraws: drawnNone, drawnWorld: drawnWithout, slabChangesPixels: compare(dSlab.px, dWithout.px, 0).pixels }; // any change: a pack may squeeze the shadow depth into a narrow range
+      if (!sh.depthView.ran) report.problems.push('shadow: the depth view did not run');
+      if (drawnNone) report.problems.push('shadow: ' + drawnNone + ' pixels of the shadow depth are not empty although the table has no shadow draws');
+      if (!drawnWithout) report.problems.push('shadow: the shadow depth is empty although the table has shadow draws');
+      if (sh.depthView.slabChangesPixels < 40) report.problems.push('shadow: the slab outside the view changed only ' + sh.depthView.slabChangesPixels + ' pixels of the shadow depth');
+      // the final picture
+      const pSlab = shot(withSlab, '', 'game_shadow_slab'), pWithout = shot(without, '', 'game_shadow_noslab'), pAgain = shot(without), pNone = shot(none, '', 'game_shadow_off');
+      const slab = compare(pWithout.px, pSlab.px, 3);       // positive change = the slab's frame is darker
+      const baseline = compare(pWithout.px, pAgain.px, 3);  // the same frame twice: what the pack changes by itself (temporal effects)
+      const world = compare(pNone.px, pWithout.px, 3);      // what the shadows of the sections in view/range do
+      sh.picture = { slabPixels: slab.pixels, slabMeanLumaChange: slab.meanLumaChange, repeatPixels: baseline.pixels, worldShadowPixels: world.pixels, worldShadowMeanLumaChange: world.meanLumaChange, shadowDraws: pSlab.r.shadowDraws };
+      if (!pSlab.r.ran || !pWithout.r.ran) report.problems.push('shadow: a frame with shadow draws did not run');
+      if (slab.pixels < baseline.pixels + 20) report.problems.push('shadow: the slab outside the view changed ' + slab.pixels + ' pixels of the picture (the same frame twice differs by ' + baseline.pixels + '): its shadow is not reaching the picture');
+      else if (slab.meanLumaChange <= 0) report.problems.push('shadow: the pixels the slab changed are not darker (mean change ' + slab.meanLumaChange + ')');
+      sh.checked = true;
+      clearTarget();
+      game.render(frame(0), table); // leave the runtime as it was for the checks that follow
+    }
     // ---- check 3: the same frame through hook.js, the page's side of the game hook (the block of numbers Java sends, the
     // framebuffer made from the main target's textures, the runtime made from decoded textures at a moment of the caller's choosing):
     // a runtime of its own, on its first frame, must give the picture the first frame of the direct path gave
@@ -395,7 +473,7 @@ precision highp float; out vec4 o; void main() { o = vec4(1.0, 0.0, 1.0, 1.0); }
           const fr = frame(0);
           [['camX', cam[0]], ['camY', cam[1]], ['camZ', cam[2]], ['fov', fr.fov], ['near', fr.near], ['far', fr.far], ['dayTime', fr.worldTime], ['rain', fr.rain || 0],
             ['thunder', 0], ['wetness', 0], ['width', W], ['height', H], ['frame', 0], ['dt', fr.dt], ['count', table.count], ['atlasW', ATLAS], ['atlasH', ATLAS],
-            ['tile', TILE], ['atlasMip', 1]].forEach(([n, v]) => set(n, v));
+            ['tile', TILE], ['atlasMip', 1], ['shadowFrom', table.shadowFrom]].forEach(([n, v]) => set(n, v));
           // the sky and fog colours and the eye light are what the runtime worked out for the direct frames
           [['skyR', S.skyColor[0]], ['skyG', S.skyColor[1]], ['skyB', S.skyColor[2]], ['fogR', S.fogColor[0]], ['fogG', S.fogColor[1]], ['fogB', S.fogColor[2]],
             ['eyeBlock', S.eyeBrightness ? S.eyeBrightness[0] : 0], ['eyeSky', S.eyeBrightness ? S.eyeBrightness[1] : 0]].forEach(([n, v]) => set(n, v));

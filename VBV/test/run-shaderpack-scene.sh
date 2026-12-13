@@ -5,6 +5,7 @@
 #
 #   bash VBV/test/run-shaderpack-scene.sh                          # the demo pack in VBV/examples/shaderpacks, pictures in a temp folder
 #   SHADERPACK_ZIP=/path/to/pack.zip OUT=/some/folder bash VBV/test/run-shaderpack-scene.sh
+#   SHADERPACK_DIR=VBV/examples/shaderpacks/vbv_demo_shadows SCENE_ARGS="--game" bash VBV/test/run-shaderpack-scene.sh   # a pack with shadows
 #   SCENE_ARGS="--time 13000 --frames 3" BUNDLE_ARGS="--set SOME_OPTION=VALUE" ...
 #
 # SCENE_ARGS go to shaderpack_scene.py (--width, --height, --frames, --time, --strips, --only, --snap, --no-float ...),
@@ -20,7 +21,7 @@ unset JAVA_TOOL_OPTIONS
 zip="${SHADERPACK_ZIP:-}"
 if [ -z "$zip" ]; then
   zip="$work/demo.zip"
-  python3 - "$here/../examples/shaderpacks/vbv_demo_shaders" "$zip" <<'PY'
+  python3 - "${SHADERPACK_DIR:-$here/../examples/shaderpacks/vbv_demo_shaders}" "$zip" <<'PY'
 import sys, zipfile
 from pathlib import Path
 root, target = Path(sys.argv[1]), sys.argv[2]
