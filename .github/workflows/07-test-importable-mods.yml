@@ -142,7 +142,8 @@ jobs:
 
       # A pack with a shadow program (the small shadow demo): the shadow maps are drawn from the sections the table lists for them,
       # a slab outside the camera's view included, and its shadow has to reach the picture. Also through the hook's block of numbers.
-      - name: Draw the shadow demo pack, with a shadow caster outside the view, in Chromium
+      # The same pack has a sky program, so this run also checks the pack's own sky (drawn when asked, varying, not over the terrain).
+      - name: Draw the shadow demo pack, with a shadow caster outside the view and its own sky, in Chromium
         shell: bash
         env:
           SHADERPACK_DIR: VBV/examples/shaderpacks/vbv_demo_shadows

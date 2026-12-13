@@ -301,7 +301,9 @@ async function vbvRun(bundle, optsIn) {
     for (const pr of game.status.problems) report.problems.push('game: ' + pr);
     if (!res.ran) return;
 
-    // ---- check 1: the colour in the main target is the pack's picture where the pack drew terrain, the sky colour elsewhere
+    // ---- check 1: the colour in the main target is the pack's picture where the pack drew terrain, and where it drew nothing either
+    // the game's own sky colour (when the pack has no sky program of its own) or the pack's picture again (when it drew the sky)
+    const skyDrawn = !!res.sky;
     const px = (tex, w, h, info) => readBack(tex, w, h, info);
     const mainPx = px(target.color, W, H, rt.formatInfo('RGBA8'));
     images.game_main = imageOf(target.color, W, H, rt.formatInfo('RGBA8'), false);
@@ -349,14 +351,16 @@ void main() { float d = texture(uDepth, vUv).r; vec4 v = uInv * vec4(vUv * 2.0 -
       if (terrain) {
         covered++;
         for (let c = 0; c < 3; c++) if (Math.abs(mainPx[i * 4 + c] - finalPx[i * 4 + c]) > 1) { wrongColour++; break; }
+      } else if (skyDrawn) {
+        for (let c = 0; c < 3; c++) if (Math.abs(mainPx[i * 4 + c] - finalPx[i * 4 + c]) > 1) { wrongSky++; break; }
       } else {
         for (let c = 0; c < 3; c++) if (Math.abs(mainPx[i * 4 + c] - sky8[c]) > 1) { wrongSky++; break; }
       }
     }
-    g.checks.colour = { terrainPixels: covered, skyPixels: W * H - covered, terrainPixelsNotThePacksPicture: wrongColour, skyPixelsChanged: wrongSky };
+    g.checks.colour = { terrainPixels: covered, skyPixels: W * H - covered, packSky: skyDrawn, terrainPixelsNotThePacksPicture: wrongColour, skyPixelsChanged: wrongSky };
     if (covered < W * H * 0.2) report.problems.push('game: the pack drew terrain on only ' + covered + ' of ' + W * H + ' pixels');
     if (wrongColour) report.problems.push('game: ' + wrongColour + ' terrain pixels in the main target are not the pack\'s picture');
-    if (wrongSky) report.problems.push('game: ' + wrongSky + ' pixels the pack did not draw were changed');
+    if (wrongSky) report.problems.push('game: ' + wrongSky + (skyDrawn ? ' sky pixels in the main target are not the pack\'s picture' : ' pixels the pack did not draw were changed'));
 
     // ---- check 2: depth. A plane at a fixed distance in front of the camera, drawn with the game's projection and depth test
     // (reversed: greater or equal passes), must show where the terrain is farther than the plane and hide where it is nearer
@@ -451,6 +455,56 @@ precision highp float; out vec4 o; void main() { o = vec4(1.0, 0.0, 1.0, 1.0); }
       clearTarget();
       game.render(frame(0), table); // leave the runtime as it was for the checks that follow
     }
+    // ---- check 5 (S6a): the pack's own sky. With a sky program the sky pixels are the pack's (a gradient it works out from the view
+    // direction, not a flat colour), with the game saying "no pack sky" they are the game's own colour again, and the terrain is not
+    // covered by the sky (a real pack does let the sky tint the terrain, through its fog and ambient light, so small changes are fine:
+    // only terrain pixels that change a lot count, which is what a sky dome drawn over the terrain would do).
+    if (rt.hasGeometry('gbuffers_skybasic')) {
+      const sk = { drawnByDefault: skyDrawn };
+      g.checks.sky = sk;
+      const shot = (skyOn, keepAs) => {
+        clearTarget();
+        const fr = frame(0);
+        fr.sky = skyOn;
+        const r = game.render(fr, table);
+        gl.finish();
+        if (keepAs) images[keepAs] = imageOf(target.color, W, H, rt.formatInfo('RGBA8'), false);
+        return { r, px: readBack(target.color, W, H, rt.formatInfo('RGBA8')) };
+      };
+      const on = shot(true, 'game_sky_pack'), off = shot(false, 'game_sky_game');
+      sk.runs = { on: !!on.r.sky, off: !!off.r.sky };
+      let skyPx = 0, changed = 0, terrainPx = 0, terrainChanged = 0, terrainStrong = 0, lo = 255, hi = 0;
+      const strongly = (a, b, i) => Math.abs(a[i] - b[i]) > 48 || Math.abs(a[i + 1] - b[i + 1]) > 48 || Math.abs(a[i + 2] - b[i + 2]) > 48;
+      const differs = (a, b, i) => Math.abs(a[i] - b[i]) > 1 || Math.abs(a[i + 1] - b[i + 1]) > 1 || Math.abs(a[i + 2] - b[i + 2]) > 1;
+      for (let i = 0; i < W * H * 4; i += 4) {
+        const isClear = Math.abs(off.px[i] - sky8[0]) <= 1 && Math.abs(off.px[i + 1] - sky8[1]) <= 1 && Math.abs(off.px[i + 2] - sky8[2]) <= 1;
+        if (isClear) {
+          skyPx++;
+          if (differs(on.px, off.px, i)) {
+            changed++;
+            const l = on.px[i] * 0.2126 + on.px[i + 1] * 0.7152 + on.px[i + 2] * 0.0722;
+            if (l < lo) lo = l;
+            if (l > hi) hi = l;
+          }
+        } else {
+          terrainPx++;
+          if (differs(on.px, off.px, i)) terrainChanged++;
+          if (strongly(on.px, off.px, i)) terrainStrong++;
+        }
+      }
+      sk.skyPixels = skyPx; sk.skyPixelsChanged = changed; sk.lumaRange = changed ? [Math.round(lo), Math.round(hi)] : null;
+      sk.terrainPixels = terrainPx; sk.terrainPixelsChanged = terrainChanged; sk.terrainPixelsChangedStrongly = terrainStrong;
+      if (!on.r.sky) report.problems.push('sky: the pack has a sky program but the sky was not drawn');
+      if (off.r.sky) report.problems.push('sky: the sky was drawn although the game asked for its own');
+      if (skyPx < W * H * 0.05) report.problems.push('sky: only ' + skyPx + ' pixels are sky in this scene, the check cannot tell anything');
+      else {
+        if (changed < skyPx * 0.98) report.problems.push('sky: the pack\'s sky changed only ' + changed + ' of ' + skyPx + ' sky pixels');
+        if (changed && hi - lo < 8) report.problems.push('sky: the pack\'s sky is flat (luma ' + Math.round(lo) + ' to ' + Math.round(hi) + '): it should vary with the view direction');
+      }
+      if (terrainStrong > terrainPx * 0.05) report.problems.push('sky: the sky changed ' + terrainStrong + ' of ' + terrainPx + ' terrain pixels by a lot: it is drawn over the terrain');
+      clearTarget();
+      game.render(frame(0), table); // leave the runtime as it was for the checks that follow
+    }
     // ---- check 3: the same frame through hook.js, the page's side of the game hook (the block of numbers Java sends, the
     // framebuffer made from the main target's textures, the runtime made from decoded textures at a moment of the caller's choosing):
     // a runtime of its own, on its first frame, must give the picture the first frame of the direct path gave
@@ -473,7 +527,7 @@ precision highp float; out vec4 o; void main() { o = vec4(1.0, 0.0, 1.0, 1.0); }
           const fr = frame(0);
           [['camX', cam[0]], ['camY', cam[1]], ['camZ', cam[2]], ['fov', fr.fov], ['near', fr.near], ['far', fr.far], ['dayTime', fr.worldTime], ['rain', fr.rain || 0],
             ['thunder', 0], ['wetness', 0], ['width', W], ['height', H], ['frame', 0], ['dt', fr.dt], ['count', table.count], ['atlasW', ATLAS], ['atlasH', ATLAS],
-            ['tile', TILE], ['atlasMip', 1], ['shadowFrom', table.shadowFrom]].forEach(([n, v]) => set(n, v));
+            ['tile', TILE], ['atlasMip', 1], ['shadowFrom', table.shadowFrom], ['sky', 1]].forEach(([n, v]) => set(n, v));
           // the sky and fog colours and the eye light are what the runtime worked out for the direct frames
           [['skyR', S.skyColor[0]], ['skyG', S.skyColor[1]], ['skyB', S.skyColor[2]], ['fogR', S.fogColor[0]], ['fogG', S.fogColor[1]], ['fogB', S.fogColor[2]],
             ['eyeBlock', S.eyeBrightness ? S.eyeBrightness[0] : 0], ['eyeSky', S.eyeBrightness ? S.eyeBrightness[1] : 0]].forEach(([n, v]) => set(n, v));

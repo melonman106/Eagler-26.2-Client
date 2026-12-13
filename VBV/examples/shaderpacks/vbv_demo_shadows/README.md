@@ -5,8 +5,9 @@ look good). The scene is drawn flat, then the composite program looks every pixe
 cannot see.
 
 What it uses: a `shadow` program (position and texture only), `shadowtex0` and the `shadowModelView` / `shadowProjection`
-matrices in the composite program, and the shadow settings written as `const` declarations (`shadowMapResolution`,
-`shadowDistance`).
+matrices in the composite program, the shadow settings written as `const` declarations (`shadowMapResolution`, `shadowDistance`),
+and a `gbuffers_skybasic` program that works the sky colour out from the direction each pixel looks in (the way Complementary does),
+to exercise the pack's own sky.
 
 Zip the `shaders` folder (the zip must have `shaders/` at its top) and choose it in Options > Modded Settings > Shader Packs...
 `VBV/test/run-shaderpack-scene.sh` does that itself when given `SHADERPACK_DIR`:

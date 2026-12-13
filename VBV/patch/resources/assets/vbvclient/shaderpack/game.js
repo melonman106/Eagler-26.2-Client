@@ -3,6 +3,12 @@
 // game's own main render target, with the depth converted to the game's depth, so that what the game draws afterwards (entities,
 // particles, the hand, the interface) sits correctly in front of or behind the pack's picture.
 //
+// The sky (S6a): a pack's sky is a program (gbuffers_skybasic) the game draws over a dome around the camera before anything else;
+// Complementary and most others work the colour out from the view direction of each pixel. So when the pack has such a program
+// this draws a dome through it (a sphere around the camera, no depth write) and then the pack's picture replaces the whole
+// picture, not only where terrain is: the game's own sky is not used. The sun and moon quads, the stars and the clouds of the game
+// are not drawn through the pack (a pack that draws its own stars and sun in the sky program does not need them).
+//
 // The runtime does not know where its geometry comes from; this file is the one place that knows the game's chunk vertex format
 // and its projection. It is loaded by the game and by the test harness (VBV/test/shaderpack_runner/runner.js, "--game"), which
 // builds such a table from the synthetic world, so what the tests run is what the game runs.
@@ -64,15 +70,15 @@ void main() {
   vec4 v = uPackProjInv * ndc;
   v /= v.w;
   vec4 c = uGameProj * vec4(v.xyz, 1.0);
-  gl_FragDepth = clamp((c.z / c.w) * 0.5 + 0.5, 0.0, 1.0);
+  gl_FragDepth = d >= 1.0 ? 0.0 : clamp((c.z / c.w) * 0.5 + 0.5, 0.0, 1.0); // where nothing was drawn: the game's far plane, as its own clear
   if (uMode == 1) fragColor = vec4(vec3(exp(-(-v.z) / 48.0)), 1.0);
   else fragColor = vec4(texture(uColor, vUv).rgb, 1.0);
 }`;
 
 function createGame(rt, optsIn) {
   const gl = rt.gl;
-  const opts = Object.assign({ alphaRefCutout: 0.5, alphaRefTranslucent: 0.1, compileBudgetMs: 8, shadows: true }, optsIn || {});
-  const status = { problems: [], draws: 0, shadowDraws: 0, frames: 0, lastMs: 0, ready: false };
+  const opts = Object.assign({ alphaRefCutout: 0.5, alphaRefTranslucent: 0.1, compileBudgetMs: 8, shadows: true, sky: true }, optsIn || {});
+  const status = { problems: [], draws: 0, shadowDraws: 0, sky: false, frames: 0, lastMs: 0, ready: false };
   const problem = (s) => { if (!status.problems.includes(s)) status.problems.push(s); };
 
   // ---------------------------------------------------------------- the terrain
@@ -116,6 +122,63 @@ function createGame(rt, optsIn) {
     return item;
   }
 
+  // ---------------------------------------------------------------- the sky
+  /** A sphere of radius 1 around the origin, 32 segments by 16 rings, as positions only (the pack's sky program wants nothing else:
+   *  the colour is a constant attribute, the normal and the texture coordinates are the runtime's defaults). Made on first use. */
+  let sky = null;
+  function skyMesh() {
+    if (sky) return sky;
+    const SEG = 32, RING = 16;
+    const pos = new Float32Array((RING + 1) * (SEG + 1) * 3);
+    let p = 0;
+    for (let r = 0; r <= RING; r++) {
+      const lat = Math.PI / 2 - (r / RING) * Math.PI;
+      for (let s = 0; s <= SEG; s++) {
+        const lon = (s / SEG) * Math.PI * 2;
+        pos[p++] = Math.cos(lat) * Math.cos(lon);
+        pos[p++] = Math.sin(lat);
+        pos[p++] = Math.cos(lat) * Math.sin(lon);
+      }
+    }
+    const idx = new Uint16Array(RING * SEG * 6);
+    let q = 0;
+    for (let r = 0; r < RING; r++) {
+      for (let s = 0; s < SEG; s++) {
+        const a = r * (SEG + 1) + s, b = a + SEG + 1;
+        idx[q++] = a; idx[q++] = b; idx[q++] = a + 1;
+        idx[q++] = a + 1; idx[q++] = b; idx[q++] = b + 1;
+      }
+    }
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+    const ibo = gl.createBuffer();
+    const skyVao = gl.createVertexArray();
+    gl.bindVertexArray(skyVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    sky = { vao: skyVao, count: idx.length };
+    return sky;
+  }
+  /** The sky as an item for rt.drawGeometry: the dome follows the camera's turning, not its position, and sits well inside the far plane. */
+  function skyItem(view, far, color) {
+    const mesh = skyMesh();
+    return {
+      draws: 1, vertices: mesh.count,
+      draw(ctx) {
+        gl.bindVertexArray(mesh.vao);
+        gl.vertexAttrib4f(1, color[0], color[1], color[2], 1);
+        const radius = Math.max(8, far * 0.8);
+        ctx.setModelView(M.mul(view, M.scale(radius, radius, radius)));
+        gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+      },
+    };
+  }
+
   // ---------------------------------------------------------------- composing into the game's target
   const nearest = gl.createSampler();
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
@@ -143,7 +206,7 @@ function createGame(rt, optsIn) {
     return compose;
   }
   /** debug: 'final' (default), 'colortexN' for a colour buffer, 'depth' for a picture of the depth. */
-  function composeInto(frame, debug) {
+  function composeInto(frame, debug, showAll) {
     const c = composeProgram();
     if (!c.ok) return false;
     const W = rt.width, H = rt.height;
@@ -180,7 +243,7 @@ function createGame(rt, optsIn) {
     gl.uniformMatrix4fv(c.u.uPackProjInv, false, new Float32Array(rt.state.invProj));
     gl.uniformMatrix4fv(c.u.uGameProj, false, new Float32Array(frame.gameProj));
     gl.uniform1i(c.u.uMode, mode);
-    gl.uniform1i(c.u.uShowAll, debug && debug !== 'final' ? 1 : 0);
+    gl.uniform1i(c.u.uShowAll, showAll || (debug && debug !== 'final') ? 1 : 0);
     gl.bindVertexArray(noVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
@@ -224,6 +287,14 @@ function createGame(rt, optsIn) {
     } else rt.clearShadow();
     rt.runPrepare();
     const view = rt.state.view;
+    // the pack's own sky, behind everything: only when the pack has a sky program (its own or the basic one it falls back to) and
+    // the game says so; without one the game's sky stays where the pack draws no terrain
+    status.sky = false;
+    if (frame.sky !== false && opts.sky && rt.hasGeometry('gbuffers_skybasic')) {
+      const sc = frame.skyColor || rt.state.skyColor || [0.47, 0.65, 1.0];
+      status.sky = rt.drawGeometry('gbuffers_skybasic', [skyItem(view, rt.state.far, sc)], { depthTest: false, depthWrite: false, cull: false, label: 'sky dome', alphaRef: 0 });
+      if (!status.sky) problem('gbuffers_skybasic did not run');
+    }
     let draws = 0;
     const geo = (name, layer, o) => {
       const item = layerItem(table, layer, view, 0, mainEnd);
@@ -237,12 +308,12 @@ function createGame(rt, optsIn) {
     geo('gbuffers_water', LAYER.TRANSLUCENT, { label: 'terrain (translucent)', alphaRef: opts.alphaRefTranslucent, blend: ['SRC_ALPHA', 'ONE_MINUS_SRC_ALPHA', 'ONE', 'ONE_MINUS_SRC_ALPHA'] });
     rt.copyDepth(1, 2); // no hand yet: depthtex2 equals depthtex1
     rt.runPost();
-    const ok = composeInto(frame, frame.debug);
+    const ok = composeInto(frame, frame.debug, status.sky);
     status.frames++;
     status.draws = draws;
     status.shadowDraws = shadowDraws;
     status.lastMs = Math.round(performance.now() - t0);
-    return { ran: ok, reason: ok ? undefined : 'compose failed', draws, shadowDraws, ms: status.lastMs };
+    return { ran: ok, reason: ok ? undefined : 'compose failed', draws, shadowDraws, sky: status.sky, ms: status.lastMs };
   }
 
   return { render, status, layerItem, composeInto, runtime: rt, LAYER };

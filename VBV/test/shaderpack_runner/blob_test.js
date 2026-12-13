@@ -57,6 +57,7 @@ for (const shift of [0, 3]) {
 
   const f = hook.frameFrom(d, { atlas: 1 }, { lightmap: 1 });
   const H = hook.H;
+  check(f.sky === true, 'the pack sky flag is read' + tag);
   check(f.cameraPos[0] === expected.header[H.camX] && f.cameraPos[2] === expected.header[H.camZ], 'camera position keeps double precision' + tag);
   check(f.view.length === 16 && f.view[0] === 100 && f.view[15] === 115, 'view matrix' + tag);
   check(f.gameProj.length === 16 && f.gameProj[0] === 200 && f.gameProj[15] === 207.5, 'game projection' + tag);

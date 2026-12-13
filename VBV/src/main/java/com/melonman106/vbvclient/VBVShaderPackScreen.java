@@ -76,12 +76,21 @@ public final class VBVShaderPackScreen extends Screen {
             VBVShaderPack.cycleDebugView();
             button.setMessage(debugLabel());
         }).bounds(left + half + 4, y, half, btnH).build());
-        // the bottom row keeps its width: the shadow switch shares it with Done, so the rows above and the status lines do not move
+        // the bottom row keeps its width: the shadow and sky switches share it with Done, so the rows above and the status lines do not move
+        int third = (rowW - 8) / 3;
         addRenderableWidget(Button.builder(shadowsLabel(), button -> {
             VBVShaderPack.toggleShadows();
             button.setMessage(shadowsLabel());
-        }).bounds(cx - 100, height - 27, 98, btnH).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose()).bounds(cx + 2, height - 27, 98, btnH).build());
+        }).bounds(left, height - 27, third, btnH).build());
+        addRenderableWidget(Button.builder(skyLabel(), button -> {
+            VBVShaderPack.toggleSky();
+            button.setMessage(skyLabel());
+        }).bounds(left + third + 4, height - 27, third, btnH).build());
+        addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose()).bounds(left + 2 * (third + 4), height - 27, third, btnH).build());
+    }
+
+    private static Component skyLabel() {
+        return Component.literal("Sky: " + (VBVShaderPack.skyEnabled() ? "On" : "Off"));
     }
 
     private static Component shadowsLabel() {

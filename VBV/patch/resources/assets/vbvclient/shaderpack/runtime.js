@@ -1015,6 +1015,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   report.time.setup = Math.round(performance.now() - t0);
   return {
     gl, bundle, report, state: S, setFrame, beginFrame, drawShadow, clearShadow, runPrepare, drawGeometry, runPost, copyDepth, resize,
+    /** Whether the plan has a program for this geometry pass (the pack's own, or the one it falls back to). */
+    hasGeometry: (name) => !!passByRequested[name],
     compileAll, compileStep, compiledCount, hasPass: (name) => !!passByRequested[name], passesOf, pass: (name) => passByRequested[name],
     get width() { return W; }, get height() { return H; },
     get depth() { return depth; }, shadow, get screen() { return screen; },
