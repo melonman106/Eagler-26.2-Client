@@ -324,6 +324,14 @@ jobs:
           grep -q 'setAfterStorageRecovery(VBVConfigStore::loadAll)' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVClient.java
           grep -q 'VBV_EPK_YIELD' eaglercraft-u2/platform-teavm/src/main/java/net/lax1dude/eaglercraft/v1_8/internal/teavm/EPKDownloadHelper.java
           grep -q 'VBV_BOOT_SPLASH' eaglercraft-u2/target_teavm/src/web/index.html
+          # The player gets the Wasm-GC shell, not the JavaScript page: deploy_wasm_web.sh copies
+          # target_teavm_wasm_gc/src/web/index.html and the packager reads that copy. If the
+          # launcher and the boot page are only in target_teavm, the shipped client skips them.
+          wasm_shell='eaglercraft-u2/target_teavm_wasm_gc/src/web/index.html'
+          grep -q 'VBV_BOOT_SPLASH' "$wasm_shell"
+          grep -q 'VBV_PREGAME_LAUNCHER' "$wasm_shell"
+          grep -q 'id="launch_countdown_screen"' "$wasm_shell"
+          grep -q 'await window.__vbvPregameWait;' "$wasm_shell"
           grep -q 'VBV_SKIP_PROFILE' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/Gui.java
           grep -q 'VBV_LOADING_THEME' eaglercraft-u2/game/src/main/java/net/lax1dude/eaglercraft/v1_8/sp/gui/EaglerIntegratedServerBusyScreen.java
           grep -q 'VBV_LOADING_THEME' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/LevelLoadingScreen.java
@@ -592,6 +600,9 @@ jobs:
           require_marker 'serverWorker: window.location.search.indexOf("singlethread") < 0'
           require_marker 'meshWorkers: (window.location.search.indexOf("workers") >= 0) && window.location.search.indexOf("singlethread") < 0'
           require_marker 'VBV low-memory worker bootstrap'
+          require_marker 'VBV_PREGAME_LAUNCHER'
+          require_marker 'id="launch_countdown_screen"'
+          require_marker 'window.__vbvBeginLoad'
           require_marker 'const vbvStartServerModule = () => ('
           require_marker 'integrated-server worker module:'
           if grep -Fq 'function globalPath(name)' "$html"; then
@@ -654,6 +665,23 @@ jobs:
           test -s "$web_root/vbv-version.txt"
           cp VBV/patch/vbv-coi-sw.js "$web_root/vbv-sw.js"
           node VBV/patch/inject_error_overlay.js "$web_root/index.html" "$web_root/index.html" --pack-index VBV/patch/.vbv_pack_index.txt
+          # The single-file packager injects the storage manager, but the split web page is
+          # assembled by deploy_wasm_web.sh and never passes through that packager. The
+          # pre-game launcher on the hosted site offers the Storage, Packs and Mods pages,
+          # so give that page the same storage tools.
+          python3 - <<'PY'
+          from pathlib import Path
+          page = Path("eaglercraft-u2/target_teavm_wasm_gc/build/web/index.html")
+          storage = Path("VBV/patch/storage_manager.js").read_text(encoding="utf-8")
+          text = page.read_text(encoding="utf-8")
+          if "VBV_STORAGE_MANAGER_V1" not in text:
+              at = text.rindex("</head>")
+              page.write_text(text[:at] + "<script>" + storage + "</script>" + text[at:], encoding="utf-8")
+              print("Storage manager injected into the split web page")
+          else:
+              print("Storage manager already present in the split web page")
+          PY
+          grep -q 'VBV_STORAGE_MANAGER_V1' "$web_root/index.html"
           mkdir -p vbv-coi-standalone
           cp eaglercraft-26.2-vbv-herz.html vbv-coi-standalone/index.html
           cp VBV/patch/vbv-coi-sw.js vbv-coi-standalone/vbv-sw.js

@@ -3387,6 +3387,7 @@
     // Headless probes start the game at load. Remove the launcher now so it cannot flash first.
     var early = document.getElementById("launch_countdown_screen");
     if (early && early.parentNode) early.parentNode.removeChild(early);
+    window.__vbvLauncherReady = true;
     return;
   }
   try {
@@ -3413,5 +3414,7 @@
       toast("The launcher could not read its saved instances. Defaults are shown.", false);
     } catch (ignored) {}
   }
+  // The smoke test waits for this instead of clicking a half-built page.
+  window.__vbvLauncherReady = true;
 })();
 </script>

@@ -191,12 +191,22 @@ function diag() {
   }
   function refresh() {
     try {
+      // Do not create the box while the parser is still running. On a large page
+      // the launcher markup arrives after this script, so an early box would sit
+      // over the launcher for a moment before the gate can remove it.
+      if (document.readyState === "loading") return;
       // The console is a startup diagnostic only. Once Minecraft reports that
       // the main client is loaded, remove it completely and stop refreshing.
       if (window.__loaded === true) {
         persist(true);
         removeBox();
         if (timer !== null) { clearInterval(timer); timer = null; }
+        return;
+      }
+      // The pre-game launcher owns the first screen. This console is a boot
+      // diagnostic for the game, so it appears only after Play starts the boot.
+      if (window.__vbvPregameStarted !== true && document.getElementById("launch_countdown_screen")) {
+        removeBox();
         return;
       }
       if (ensureBox() && !collapsed) pre.textContent = report();

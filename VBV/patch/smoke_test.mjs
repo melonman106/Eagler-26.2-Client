@@ -7,8 +7,11 @@
  * injection, a missing asset, a broken pack merge or a render-start failure all
  * build fine and then fail in the browser. This script serves the built HTML
  * with the cross-origin isolation headers the threaded build needs, opens it in
- * headless Chromium and waits for `window.__loaded === true`, which the TeaVM
- * shell sets after the main module has instantiated.
+ * headless Chromium, waits for the pre-game launcher, clicks Play and then waits
+ * for `window.__loaded === true`, which the TeaVM shell sets after the main module
+ * has instantiated. The launcher check matters: a page that boots straight through
+ * still passes every marker grep, and that is exactly the regression this test is
+ * here to catch.
  *
  * It writes `smoke-report.txt` and `smoke.png` next to its output directory so a
  * failure can be read without a browser, and exits non-zero when the client
@@ -87,8 +90,38 @@ try {
     timeout: 120000,
   });
 
+  // The launcher owns the first screen and the game must not start before Play.
+  let launcherState = "not checked";
+  let launcherError = "";
+  try {
+    const play = page.locator("#vbv-play");
+    // The launcher binds Play at the end of its script. Waiting for its own ready
+    // flag avoids clicking a visible button before its handler exists.
+    await page.waitForFunction(() => window.__vbvLauncherReady === true, null, { timeout: 120000 });
+    await play.waitFor({ state: "visible", timeout: 120000 });
+    const beforePlay = await page.evaluate(() => {
+      const splash = document.getElementById("loading_screen");
+      return {
+        loaded: window.__loaded === true,
+        splash: splash ? getComputedStyle(splash).display : "missing",
+        consoleOpen: !!document.getElementById("vbv-diag-box"),
+      };
+    });
+    if (beforePlay.loaded) throw new Error("the game booted before Play");
+    if (beforePlay.splash !== "none") {
+      throw new Error(`the boot splash is visible before Play (display: ${beforePlay.splash})`);
+    }
+    if (beforePlay.consoleOpen) throw new Error("the runtime console covers the launcher");
+    launcherState = "shown; game waiting for Play";
+    await play.click();
+    launcherState = "shown; Play clicked";
+  } catch (error) {
+    launcherError = String((error && error.message) || error);
+    launcherState = "failed: " + launcherError;
+  }
+
   const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
+  while (!launcherError && Date.now() < deadline) {
     state = await page
       .evaluate(() => ({
         loaded: window.__loaded === true,
@@ -120,6 +153,7 @@ try {
   const report = [
     "VBV headless boot smoke test",
     `html        : ${resolve(htmlArg)} (${html.length} bytes)`,
+    `launcher    : ${launcherState}`,
     `elapsed     : ${elapsed}s (limit ${Math.round(timeoutMs / 1000)}s)`,
     `loaded      : ${loaded}`,
     `boot status : ${state.status || "(none)"}`,
@@ -147,10 +181,12 @@ try {
   }
 
   console.log(report);
-  if (!loaded) {
-    const reason = state.error
-      ? `the loader reported an error: ${state.error}`
-      : `the client never set window.__loaded (last screen text: ${state.status || "(none)"})`;
+  if (!loaded || launcherError) {
+    const reason = launcherError
+      ? `the pre-game launcher check failed: ${launcherError}`
+      : state.error
+        ? `the loader reported an error: ${state.error}`
+        : `the client never set window.__loaded (last screen text: ${state.status || "(none)"})`;
     console.log(`::error::Headless boot failed after ${elapsed}s: ${reason}`);
     process.exitCode = 1;
   } else {

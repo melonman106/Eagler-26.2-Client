@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """Give the pre-game pages the VBV boot screen look.
 
-The single HTML starts on two plain white pages - the launch countdown and the
-early-load splash that prints "Unpacking assets..." - and then hands over to the
-in-game VBV loading screen, which is a dark screen with the wordmark, a segmented
-bar and the running step. The jump from white pages to that screen is the ugliest
-part of a cold start, so this patch rebuilds both pages in the same style and
-keeps the element ids the shell's own JavaScript drives (boot_status,
-boot_progress, boot_progress_bar).
+Two web pages exist in the U2 workspace and only one of them ships:
 
-Nothing about the loading order or the JavaScript that starts the game changes;
-only the markup and the style of the two pages, plus the percent readout.
+* ``target_teavm/src/web/index.html`` is the JavaScript client page. It has a
+  launch countdown and a five-second wait before the game starts.
+* ``target_teavm_wasm_gc/src/web/index.html`` is the Wasm-GC shell. The build
+  ships this one: ``wasm-toolchain/deploy_wasm_web.sh`` copies it to
+  ``target_teavm_wasm_gc/build/web`` and ``build-single-html.js`` reads that
+  copy for both the single file and the split website.
+
+The Wasm-GC shell used to start at once on a plain white page, so the launcher
+never appeared and the boot text was the first thing the player saw. Both pages
+now get the same dark VBV boot screen, and the launcher patch installs the
+pre-game launcher on both. Nothing about the loading order changes here; only
+the markup and the style of the pre-game pages.
 """
 from pathlib import Path
 import os
@@ -18,20 +22,18 @@ import re
 import sys
 
 MARKER = "VBV_BOOT_SPLASH"
+REL_JS = "target_teavm/src/web/index.html"
+REL_WASM_GC = "target_teavm_wasm_gc/src/web/index.html"
+BOOT_FN_COMMENT_JS = "// Java updates the early boot status and progress bar."
+BOOT_FN_COMMENT_WASM_GC = "// Java updates the early boot UI and harness log."
 
 if len(sys.argv) < 2:
     raise SystemExit("::error::Generated U2 workspace path was not supplied")
 
 ROOT = Path(sys.argv[1]).resolve()
-REL = "target_teavm/src/web/index.html"
-path = ROOT / REL
-if not path.is_file():
-    raise SystemExit(f"::error::{REL} is missing")
-
-text = path.read_text(encoding="utf-8")
-if MARKER in text:
-    print("[VBV boot] custom boot pages already installed")
-    raise SystemExit(0)
+for rel in (REL_JS, REL_WASM_GC):
+    if not (ROOT / rel).is_file():
+        raise SystemExit(f"::error::{rel} is missing")
 
 ACCENT = "#E8B44A"
 ACCENT_DARK = "#B98A2E"
@@ -95,25 +97,6 @@ COUNTDOWN = f"""\t\t<!-- {MARKER}: the launch countdown matches the boot screen 
 \t\t</div>
 """
 
-# ---- 1. the two pages -------------------------------------------------------
-start = text.find('<div id="loading_screen"')
-countdown_at = text.find('<div id="launch_countdown_screen"')
-game_frame_at = text.find('<div id="game_frame"')
-if start < 0 or countdown_at < 0 or game_frame_at < 0 or not (start < countdown_at < game_frame_at):
-    raise SystemExit("::error::VBV boot splash: could not find the loading / countdown / game_frame blocks in " + REL)
-
-text = text[:start] + LOADING + COUNTDOWN + text[game_frame_at:]
-
-# ---- 2. __eaglerBoot also drives the percent readout ------------------------
-boot_fn = re.compile(
-    r"[ \t]*// Java updates the early boot status and progress bar\.\r?\n"
-    r"[ \t]*window\.__eaglerBoot = function\(pct, text\) \{.*?\n[ \t]*\};\r?\n",
-    re.S,
-)
-if len(boot_fn.findall(text)) != 1:
-    raise SystemExit("::error::VBV boot splash: __eaglerBoot block matched %d time(s); expected 1"
-                     % len(boot_fn.findall(text)))
-
 NEW_FN = (
     "\t\t\t\t// VBV_BOOT_SPLASH: Java updates the boot status, the bar and the percent readout.\n"
     "\t\t\t\twindow.__eaglerBoot = function(pct, text) {\n"
@@ -130,62 +113,126 @@ NEW_FN = (
     "\t\t\t\t\t} catch(e) {}\n"
     "\t\t\t\t};\n"
 )
-text = boot_fn.sub(lambda _m: NEW_FN, text, count=1)
 
-# ---- 3. the sound gate hides the wordmark block as well --------------------
-gate = re.compile(
-    r"([ \t]*var img = document\.getElementById\(\"boot_image\"\);\r?\n"
-    r"[ \t]*if\(img\) \{ img\.style\.display = \"none\"; \}\r?\n)",
-    re.S,
-)
-if len(gate.findall(text)) != 1:
-    raise SystemExit("::error::VBV boot splash: sound-gate block matched %d time(s); expected 1"
-                     % len(gate.findall(text)))
-text = gate.sub(
-    lambda m: m.group(1)
-    + "\t\t\t\t\t\t\t\t\tvar head = document.getElementById(\"vbv_boot_head\");\n"
-    + "\t\t\t\t\t\t\t\t\tif(head) { head.style.display = \"none\"; }\n"
-    + "\t\t\t\t\t\t\t\t\tvar pctEl = document.getElementById(\"vbv_pct\");\n"
-    + "\t\t\t\t\t\t\t\t\tif(pctEl) { pctEl.style.display = \"none\"; }\n",
-    text,
-    count=1,
+# The Wasm-GC shell logs every stage into the crash journal, and the boot smoke test and
+# the runtime console read that journal. Keep the logging when the function is replaced.
+NEW_FN_WASM_GC = NEW_FN.replace(
+    "\t\t\t\twindow.__eaglerBoot = function(pct, text) {\n",
+    "\t\t\t\twindow.__eaglerBoot = function(pct, text) {\n"
+    "\t\t\t\t\ttry { window.__log.push(\"BOOTSTAGE:\" + pct + \":\" + text); } catch(e) {}\n"
+    "\t\t\t\t\ttry { window.__eaglerCrashJournal.stage(\"boot-\" + pct + \"-\" + (text || \"\")); } catch(e) {}\n",
+    1,
 )
 
-# ---- 4. the legacy 5-second countdown is a guaranteed start-up delay ----------
-# The U2 shell waits 100 ticks of 50 ms before it even begins loading. That is five seconds
-# of a branded screen that does nothing; keep a short 1-second beat so the page paints, then
-# start. The skip button and the bar still work if the player wants to go immediately.
-#
-# These anchors are in the shell's own JavaScript, not the VBV markup above, so they are
-# verified separately and the build fails if a U2 update moves them.
-countdown_edits = [
-    (
-        'if(++launchCounter > 100 || launchSkipCountdown) {',
-        'if(++launchCounter > 20 || launchSkipCountdown) { // VBV_BOOT_SPLASH: 1 s, not 5 s',
-        "countdown tick limit",
-    ),
-    (
-        'numEl.innerText = "" + Math.floor(6.0 - launchCounter * 0.06);',
-        'numEl.innerText = "" + Math.max(1, 2 - Math.floor(launchCounter / 10)); // VBV_BOOT_SPLASH',
-        "countdown number",
-    ),
-    (
-        'barEl.style.width = "" + launchCounter + "%";',
-        'barEl.style.width = "" + Math.min(100, launchCounter * 5) + "%"; // VBV_BOOT_SPLASH',
-        "countdown bar",
-    ),
-]
-for old, new, label in countdown_edits:
-    count = text.count(old)
-    if count != 1:
+
+def _replace_pre_game_blocks(text, rel, countdown):
+    start = text.find('<div id="loading_screen"')
+    game_frame_at = text.find('<div id="game_frame"')
+    if start < 0 or game_frame_at < 0 or start > game_frame_at:
         raise SystemExit(
-            f"::error::VBV boot splash: {label} anchor matched {count} time(s); expected 1"
+            f"::error::VBV boot splash: could not find the loading / game_frame blocks in {rel}"
         )
-    text = text.replace(old, new, 1)
+    if countdown:
+        countdown_at = text.find('<div id="launch_countdown_screen"')
+        if countdown_at < 0 or countdown_at > game_frame_at:
+            raise SystemExit(
+                f"::error::VBV boot splash: could not find the countdown block in {rel}"
+            )
+    return text[:start] + LOADING + (COUNTDOWN if countdown else "") + text[game_frame_at:]
 
-for token in (MARKER, "vbv_boot_head", "vbv_pct", "launchCountdownProgress", "launchCounter > 20"):
-    if token not in text:
-        raise SystemExit(f"::error::VBV boot splash verification failed, missing: {token}")
 
-path.write_text(text, encoding="utf-8")
-print("[VBV boot] countdown and early-load pages rebuilt as the VBV boot screen")
+def _replace_boot_function(text, rel, comment, replacement):
+    boot_fn = re.compile(
+        r"[ \t]*" + re.escape(comment) + r"\r?\n"
+        r"[ \t]*window\.__eaglerBoot = function\s*\(pct, text\) \{.*?\n[ \t]*\};\r?\n",
+        re.S,
+    )
+    matches = boot_fn.findall(text)
+    if len(matches) != 1:
+        raise SystemExit(
+            f"::error::VBV boot splash: __eaglerBoot block in {rel} matched {len(matches)} time(s); expected 1"
+        )
+    return boot_fn.sub(lambda _m: replacement, text, count=1)
+
+
+def _patch_sound_gate(text, rel):
+    gate = re.compile(
+        r"([ \t]*var img = document\.getElementById\(\"boot_image\"\);\r?\n"
+        r"[ \t]*if\(img\) \{ img\.style\.display = \"none\"; \}\r?\n)",
+        re.S,
+    )
+    if len(gate.findall(text)) != 1:
+        raise SystemExit(
+            f"::error::VBV boot splash: sound-gate block in {rel} matched {len(gate.findall(text))} time(s); expected 1"
+        )
+    return gate.sub(
+        lambda m: m.group(1)
+        + "\t\t\t\t\t\t\t\t\tvar head = document.getElementById(\"vbv_boot_head\");\n"
+        + "\t\t\t\t\t\t\t\t\tif(head) { head.style.display = \"none\"; }\n"
+        + "\t\t\t\t\t\t\t\t\tvar pctEl = document.getElementById(\"vbv_pct\");\n"
+        + "\t\t\t\t\t\t\t\t\tif(pctEl) { pctEl.style.display = \"none\"; }\n",
+        text,
+        count=1,
+    )
+
+
+def _patch_countdown_timer(text, rel):
+    countdown_edits = [
+        (
+            'if(++launchCounter > 100 || launchSkipCountdown) {',
+            'if(++launchCounter > 20 || launchSkipCountdown) { // VBV_BOOT_SPLASH: 1 s, not 5 s',
+            "countdown tick limit",
+        ),
+        (
+            'numEl.innerText = "" + Math.floor(6.0 - launchCounter * 0.06);',
+            'numEl.innerText = "" + Math.max(1, 2 - Math.floor(launchCounter / 10)); // VBV_BOOT_SPLASH',
+            "countdown number",
+        ),
+        (
+            'barEl.style.width = "" + launchCounter + "%";',
+            'barEl.style.width = "" + Math.min(100, launchCounter * 5) + "%"; // VBV_BOOT_SPLASH',
+            "countdown bar",
+        ),
+    ]
+    for old, new, label in countdown_edits:
+        count = text.count(old)
+        if count != 1:
+            raise SystemExit(
+                f"::error::VBV boot splash: {label} anchor in {rel} matched {count} time(s); expected 1"
+            )
+        text = text.replace(old, new, 1)
+    return text
+
+
+def patch_js_page(text):
+    """The JavaScript target still has its own countdown page."""
+    text = _replace_pre_game_blocks(text, REL_JS, countdown=True)
+    text = _replace_boot_function(text, REL_JS, BOOT_FN_COMMENT_JS, NEW_FN)
+    text = _patch_sound_gate(text, REL_JS)
+    text = _patch_countdown_timer(text, REL_JS)
+    for token in (MARKER, "vbv_boot_head", "vbv_pct", "launchCountdownProgress", "launchCounter > 20"):
+        if token not in text:
+            raise SystemExit(f"::error::VBV boot splash verification failed in {REL_JS}, missing: {token}")
+    return text
+
+
+def patch_wasm_gc_page(text):
+    """The shipped Wasm-GC shell has no countdown; the launcher patch adds it."""
+    text = _replace_pre_game_blocks(text, REL_WASM_GC, countdown=False)
+    text = _replace_boot_function(text, REL_WASM_GC, BOOT_FN_COMMENT_WASM_GC, NEW_FN_WASM_GC)
+    for token in (MARKER, "vbv_boot_head", "vbv_pct", "boot_progress_bar", "BOOTSTAGE:"):
+        if token not in text:
+            raise SystemExit(f"::error::VBV boot splash verification failed in {REL_WASM_GC}, missing: {token}")
+    if 'id="launch_countdown_screen"' in text:
+        raise SystemExit(f"::error::VBV boot splash: {REL_WASM_GC} unexpectedly has a countdown block")
+    return text
+
+
+for rel, patch_page in ((REL_JS, patch_js_page), (REL_WASM_GC, patch_wasm_gc_page)):
+    path = ROOT / rel
+    text = path.read_text(encoding="utf-8")
+    if MARKER in text:
+        print(f"[VBV boot] {rel} already has the VBV boot pages")
+        continue
+    path.write_text(patch_page(text), encoding="utf-8")
+    print(f"[VBV boot] dark boot page installed in {rel}")
