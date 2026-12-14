@@ -150,7 +150,8 @@ required = [
     ('id="vbv_pregame_gate"', 1),
     ('main([]);', 1),
     ('data:image/png;base64,', 1),
-    ('vbv-modrinth-logo', 1),
+    # The name is also a CSS class, so match the button class attribute, not the bare name.
+    ('class="vbv-modrinth-logo"', 1),
 ]
 for token, expected in required:
     count = html.count(token)
