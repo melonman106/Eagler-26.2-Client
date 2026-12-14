@@ -154,7 +154,7 @@ function run(bytes, atlas, lightmap, color, depth, debug) {
       fail(r.reason || 'the frame did not run');
       return 'error: ' + S.message;
     }
-    S.lastSummary = r.draws + ' draws' + (r.shadowDraws ? ' + ' + r.shadowDraws + ' for shadows' : '') + (r.sky ? ', pack sky' : '') + ', ' + r.ms + ' ms';
+    S.lastSummary = r.draws + ' draws' + (r.shadowDraws ? ' + ' + r.shadowDraws + ' for shadows' : '') + (r.sky ? ', pack sky' : '') + (r.normals ? ', normals' : '') + ', ' + r.ms + ' ms';
     return 'ok';
   } catch (e) {
     fail(e);

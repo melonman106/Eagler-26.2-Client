@@ -1,16 +1,17 @@
 # OptiFine shader packs
 
-> **Status: in progress. The game side is written but has never been run in the game.** Seven stages exist: S1 (the pack reader), S2
+> **Status: in progress. The game side is written but has never been run in the game.** Eight stages exist: S1 (the pack reader), S2
 > (the GLSL translator), S3 (the pass plan and a stand-alone test runner), S4a (the in-page runtime and the terrain feed), S4b (the
-> hook in the game's renderer, a Shader Packs screen and the glue between them), S5 (the shadow pass) and S6a (the pack's own sky). S1 to S4a
-> are covered by tests that run without the game, S2 to S4a also in a headless browser. S4b, S5 and S6a are checked by compiling them against the game's real
+> hook in the game's renderer, a Shader Packs screen and the glue between them), S5 (the shadow pass), S6a (the pack's own sky) and S7a (the terrain's normals). S1 to S4a
+> are covered by tests that run without the game, S2 to S4a also in a headless browser. S4b, S5, S6a and S7a are checked by compiling them against the game's real
 > source, by applying their patch to the generated game, by plain-JVM tests of the parts that need no game classes, and by running their
 > page side in a headless browser. **Nothing has been seen in the running game**, so whether a pack actually shows up there is not known yet.
 
 The goal is to load a normal OptiFine/Iris-style shader pack, with **Complementary Reimagined r5.10** as the reference, on the
 WebGL2 backend. The stages are S1 reader, S2 GLSL translator, S3 pass plan and runner, S4 first game hook (S4a runtime and
 terrain feed, S4b the Java side and the patch), S5 shadow pass (built, below), S6 the rest of the picture (S6a the pack's own sky is built, below; entities, the hand, particles,
-weather and clouds follow as S6b onwards), S7 block ids and normals from the chunk mesher, S8 screens. This page describes what is built.
+weather and clouds follow as S6b onwards), S7 normals and block ids for the terrain (S7a the normals is built, below; the block ids, `at_midBlock`
+and friends are S7b), S8 screens. This page describes what is built.
 
 ## Licence: the pack stays out of the repository
 
@@ -307,7 +308,7 @@ The software renderer does not offer `KHR_parallel_shader_compile`, so the path 
 With the alpha references at 0 the refactored runner gives the same pictures as the S3 runner, bit for bit, for both packs.
 
 **What S4a does not do, and what is wrong with it on purpose.** There is no shadow pass in S4a (the maps are cleared, so nothing is in
-shadow; S5, below, adds it). Normals are a constant pointing up and `mc_Entity`, `mc_midTexCoord`, `at_tangent` and `at_midBlock` are zero until the
+shadow; S5, below, adds it). Normals are a constant pointing up (S7a, below, works them out) and `mc_Entity`, `mc_midTexCoord`, `at_tangent` and `at_midBlock` are zero until the
 chunk mesher supplies them (S7); a pack that treats blocks differently by id (foliage, water, emissive blocks) draws them all alike.
 Entities, the hand, particles, weather, clouds and the sky are the game's own, drawn on top (S6a, below, then makes the sky the pack's). `depthtex1` (no translucent terrain) is
 what the game's later draws are tested against, so an entity under water is visible but not tinted. The runtime does not know the
@@ -535,11 +536,60 @@ particles sort against the sky-covered picture as described; that the `gbuffers_
 vertices with only positions (a pack that reads a texture coordinate or its own vertex attributes in the sky program would see zeros); and
 how the full-screen copy interacts with the game's own post-processing (outline, transparency chain) in the real engine.
 
+## S7a: the terrain's normals (compiled and tested, never run in the game)
+
+The game's chunk vertex has no normal (28 bytes: position, colour, texture coordinates, light), so until now the runtime handed every
+terrain vertex the constant `(0, 1, 0)`. A pack's sun lighting, shadow bias, reflections and ambient occlusion all read the normal, so side
+faces were lit and shaded like tops. S7a works the real normals out on the page, with no change to the game's mesher or to any Java.
+
+**How.** Before the passes of a frame, `game.js` runs a pre-pass over every draw of the picture's terrain (the draws for the shadow
+maps are left out): a vertex shader, no pixels (`RASTERIZER_DISCARD`), transform feedback into a scratch buffer. One *instance* is one quad: the
+same vertex buffer is bound four times, 28 bytes apart with a stride of 112 bytes and a divisor of 1, so instance `q` sees the four corners
+of the quad `q` (the vertices `4q` to `4q+3`) at once. The normal is the normalised cross product of the quad's two diagonals (the game's quads run
+counter-clockwise seen from outside), packed as signed bytes `(x, y, z, 0)`, written once per quad as 16 bytes, which is one 4-byte
+normal per vertex in vertex order. The terrain draws then bind the scratch buffer as the pack's normal attribute (3 normalised bytes, stride 4,
+the draw's own offset). A draw of `n` indices is taken to be `n / 6` quads, which is how the feed and the test world assume the game's chunk meshes are built
+(for the shared index buffer and for the translucent sections' own, sorted ones, which are assumed to only reorder whole quads).
+
+**Safety.** The pass runs only when a compiled terrain or water program of the pack actually reads the normal, once per frame, and checks the GL
+error flag after it. On any error it is switched off for the rest of the session, the problem is reported, and the terrain goes on with the old
+constant normal, so a failing pass cannot take the picture with it. The harness proves that fallback (a real GL error forced into the pass).
+It does not detect an out-of-range vertex read, which the browser's robust buffer access turns into zeros without an error.
+
+**Limits, on purpose.**
+
+* The normal is the quad's geometric one. Where a pack substitutes its own normal for some blocks (foliage and the like, by block id), that waits
+  for S7b: the block ids, `at_midBlock`, `mc_midTexCoord` and `at_tangent` are still zero.
+* The draws for the shadow maps keep the constant normal.
+* The pass is not cached: it runs over every visible section each frame (a vertex-only pass; its cost was not measured on its own, and the real
+  cost in the game is not known). A cache keyed by buffer slice would need to know when the game rewrites a slice.
+* It assumes the mesh layout above (quads of four consecutive vertices, six indices each, counter-clockwise). A draw that is not built like
+  that would get meaningless normals without any error to tell on it. That the game's real meshes are built like that has not been seen running.
+* Nothing was seen in the game, and the pass changes GL state (program, vertex array, transform feedback binding, `RASTERIZER_DISCARD`, the
+  array buffer binding) the same way the rest of the pack's drawing does; that the game's own state tracking copes is as unproven as for the rest.
+
+### How S7a is checked
+
+* The test world knows the true normal of every vertex it hands over in the game's 28-byte format. The new check 6 of
+  `run-shaderpack-scene.sh --game` (it runs when a terrain program reads the normal) renders a frame, reads the scratch buffer back and compares
+  every vertex with the world's own normal: **12,848 of 12,848 match** (a dot product above 0.99), none point the wrong way, the fourth byte is
+  always 0. It renders the frame once more with the constant normal (the frame's `normals: false`), and the pack's own normal buffer (colortex1
+  shown as a picture) must differ on at least 3% of the terrain pixels: 28,967 of 62,659 with the demo packs, 29,159 of 62,656 with Complementary
+  Reimagined r5.10 (not in the repository). Both demo packs write the normal to colortex1, so the check runs in CI (workflow 07) with no outside pack.
+* With the real pack the picture changes where it should: the sides of blocks, trunks and the hut's walls are now darker than their tops.
+  Complementary's shadow check (S5) still passes but its figures move because faces turned away from the sun are no longer treated as sunlit:
+  the slab's shadow darkens 9,650 pixels by 29 luma (10,942 and 30 before).
+* Breaking the pass makes the harness fail: normals pointing the wrong way (all 12,848 inverted), a pass that writes nothing, normals that are
+  never bound to the draws (0 of 62,659 pixels change), and a pass reading outside the buffer (7,120 of 12,848 match) each fail it; a forced GL
+  error in the pass falls back and is reported, with the picture and the other checks intact.
+* The patch chain, the compile check against the game's real source and all plain tests are unchanged by this stage (it is page code only;
+  the hook's summary line now also says `normals`).
+
 ## What the pack does not draw yet
 
 Entities, the hand, particles, weather and the clouds stay the game's own, drawn on top without the pack's lighting, and they cast no
-shadows. The sky is the pack's own (S6a) but without sun and moon quads, stars or moon phases. Terrain that the game has not built yet casts none either. Normals are a constant and the block ids, `at_midBlock` and `mc_Entity`
-are zero until S7, so a pack that treats blocks differently by id draws them alike. Options are the pack's defaults; the options screen is S8. Only
+shadows. The sky is the pack's own (S6a) but without sun and moon quads, stars or moon phases. Terrain that the game has not built yet casts none either. The normals of the terrain are real (S7a), but the block ids, `at_midBlock` and `mc_Entity`
+are zero until S7b, so a pack that treats blocks differently by id draws them alike. Options are the pack's defaults; the options screen is S8. Only
 the Overworld. The sun's direction is derived from the time of day instead of the game's own sun angle. The `velocity` uniform has no source yet.
 A pack whose last pass writes five buffers is cut on a context with four draw buffers.
 

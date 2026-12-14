@@ -9,6 +9,10 @@
 // picture, not only where terrain is: the game's own sky is not used. The sun and moon quads, the stars and the clouds of the game
 // are not drawn through the pack (a pack that draws its own stars and sun in the sky program does not need them).
 //
+// The normals (S7a): the game's chunk vertex has no normal, so every face of the terrain would be told it points straight up. Before
+// the passes, a small pre-pass works each quad's normal out from its four corners (a vertex shader, transform feedback, no pixels) into
+// a scratch buffer with one 4-byte normal per vertex, and the terrain draws read it as the pack's normal attribute.
+//
 // The runtime does not know where its geometry comes from; this file is the one place that knows the game's chunk vertex format
 // and its projection. It is loaded by the game and by the test harness (VBV/test/shaderpack_runner/runner.js, "--game"), which
 // builds such a table from the synthetic world, so what the tests run is what the game runs.
@@ -23,6 +27,30 @@ const { M } = globalThis.VbvPack;
 const VERTEX_STRIDE = 28;
 const LAYER = { SOLID: 0, CUTOUT: 1, TRANSLUCENT: 2 };
 const INTS = 8, FLOATS = 4;
+
+// The normal of a quad from its corners, one instance per quad: the four corners of instance q are the vertices 4q..4q+3 (the
+// attribute pointers of the four corners are the same buffer 28 bytes apart, one quad, 112 bytes, per instance). The game's quads
+// run counter-clockwise seen from outside, so the cross product of the diagonals points out. Output: the same signed byte normal for
+// the four vertices (x, y, z, 0), 16 bytes per quad, which is one 4-byte normal per vertex in vertex order.
+const NORMAL_VS = `#version 300 es
+layout(location = 0) in vec3 c0;
+layout(location = 1) in vec3 c1;
+layout(location = 2) in vec3 c2;
+layout(location = 3) in vec3 c3;
+flat out uvec4 vN;
+void main() {
+  vec3 n = cross(c2 - c0, c3 - c1);
+  float l = length(n);
+  n = l > 1e-12 ? n / l : vec3(0.0, 1.0, 0.0);
+  ivec3 q = ivec3(round(n * 127.0));
+  uint w = uint(q.x & 255) | (uint(q.y & 255) << 8) | (uint(q.z & 255) << 16);
+  vN = uvec4(w);
+  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+}`;
+const NORMAL_FS = `#version 300 es
+precision mediump float;
+out vec4 o;
+void main() { o = vec4(0.0); }`;
 
 /**
  * The draw table of a frame (the game builds it once per frame):
@@ -77,8 +105,8 @@ void main() {
 
 function createGame(rt, optsIn) {
   const gl = rt.gl;
-  const opts = Object.assign({ alphaRefCutout: 0.5, alphaRefTranslucent: 0.1, compileBudgetMs: 8, shadows: true, sky: true }, optsIn || {});
-  const status = { problems: [], draws: 0, shadowDraws: 0, sky: false, frames: 0, lastMs: 0, ready: false };
+  const opts = Object.assign({ alphaRefCutout: 0.5, alphaRefTranslucent: 0.1, compileBudgetMs: 8, shadows: true, sky: true, normals: true }, optsIn || {});
+  const status = { problems: [], draws: 0, shadowDraws: 0, sky: false, normals: false, frames: 0, lastMs: 0, ready: false };
   const problem = (s) => { if (!status.problems.includes(s)) status.problems.push(s); };
 
   // ---------------------------------------------------------------- the terrain
@@ -96,7 +124,7 @@ function createGame(rt, optsIn) {
       draws: 0, vertices: 0,
       draw(ctx) {
         const ints = table.ints, floats = table.floats;
-        let n = 0, verts = 0, vboNow = -1, iboNow = -1;
+        let n = 0, verts = 0, vboNow = -1, iboNow = -1, normalsNow = false;
         gl.bindVertexArray(vao);
         for (let i = first; i < last; i++) {
           const o = i * INTS;
@@ -111,15 +139,114 @@ function createGame(rt, optsIn) {
           gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, VERTEX_STRIDE, base + 12);
           gl.vertexAttribPointer(3, 2, gl.FLOAT, false, VERTEX_STRIDE, base + 16);
           gl.vertexAttribPointer(4, 2, gl.SHORT, false, VERTEX_STRIDE, base + 24);
+          // the normal comes from the scratch buffer of the pre-pass (only for the draws it covered); otherwise the runtime's constant
+          const nOff = normals.off && i < normals.end ? normals.off[i] : -1;
+          if (nOff >= 0) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, normals.buf);
+            gl.vertexAttribPointer(2, 3, gl.BYTE, true, 4, nOff);
+            if (!normalsNow) { gl.enableVertexAttribArray(2); normalsNow = true; }
+            vboNow = -1; // the array buffer binding is the scratch buffer now
+          } else if (normalsNow) { gl.disableVertexAttribArray(2); normalsNow = false; }
           gl.drawElements(gl.TRIANGLES, ints[o + 2], ints[o + 5] === 1 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, ints[o + 4]);
           n++;
           verts += ints[o + 2];
         }
+        if (normalsNow) gl.disableVertexAttribArray(2);
         item.draws = n;
         item.vertices = verts;
       },
     };
     return item;
+  }
+
+  // ---------------------------------------------------------------- the normals
+  /** What the draws of this frame read: the scratch buffer, and for each draw of the table the byte offset of its normals (-1: none). */
+  const normals = { buf: null, size: 0, off: null, end: 0, broken: false };
+  let normalProg = null;
+  function normalProgram() {
+    if (normalProg) return normalProg;
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    gl.shaderSource(vs, NORMAL_VS);
+    gl.compileShader(vs);
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    gl.shaderSource(fs, NORMAL_FS);
+    gl.compileShader(fs);
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.transformFeedbackVaryings(prog, ['vN'], gl.INTERLEAVED_ATTRIBS);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      problem('the normals program does not build: ' + (gl.getShaderInfoLog(vs) || '') + (gl.getShaderInfoLog(fs) || '') + (gl.getProgramInfoLog(prog) || ''));
+      normalProg = { ok: false };
+      return normalProg;
+    }
+    const tfVao = gl.createVertexArray();
+    gl.bindVertexArray(tfVao);
+    for (let k = 0; k < 4; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribDivisor(k, 1); }
+    gl.bindVertexArray(null);
+    normalProg = { ok: true, prog, vao: tfVao, tf: gl.createTransformFeedback() };
+    return normalProg;
+  }
+  /**
+   * Works out the normals of the draws from..to of the table into the scratch buffer. A draw of n indices is n / 6 quads (the game's
+   * chunk meshes are quads with six indices each); the quad's vertices are in vertex order from the draw's first vertex. Returns false
+   * (and leaves no normals, the runtime's constant up) when the pass could not run or the context reported an error.
+   */
+  function buildNormals(table, from, to) {
+    normals.off = null;
+    normals.end = 0;
+    const np = normalProgram();
+    if (!np.ok) return false;
+    const ints = table.ints;
+    const off = new Int32Array(to);
+    let total = 0;
+    for (let i = from; i < to; i++) {
+      const quads = Math.floor(ints[i * INTS + 2] / 6);
+      off[i] = quads > 0 ? total : -1;
+      total += quads * 16;
+    }
+    if (total === 0) return false;
+    while (gl.getError() !== gl.NO_ERROR) { /* errors of the game's own, not ours */ }
+    if (!normals.buf) normals.buf = gl.createBuffer();
+    if (total > normals.size) {
+      normals.size = Math.max(total, normals.size * 2, 1 << 16);
+      gl.bindBuffer(gl.COPY_WRITE_BUFFER, normals.buf);
+      gl.bufferData(gl.COPY_WRITE_BUFFER, normals.size, gl.DYNAMIC_COPY);
+      gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
+    }
+    gl.useProgram(np.prog);
+    gl.bindVertexArray(np.vao);
+    gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, np.tf);
+    gl.enable(gl.RASTERIZER_DISCARD);
+    let vboNow = -1;
+    for (let i = from; i < to; i++) {
+      if (off[i] < 0) continue;
+      const o = i * INTS;
+      const quads = Math.floor(ints[o + 2] / 6);
+      if (ints[o] !== vboNow) { vboNow = ints[o]; gl.bindBuffer(gl.ARRAY_BUFFER, table.vbos[vboNow]); }
+      const base = ints[o + 3] * VERTEX_STRIDE;
+      for (let k = 0; k < 4; k++) gl.vertexAttribPointer(k, 3, gl.FLOAT, false, VERTEX_STRIDE * 4, base + VERTEX_STRIDE * k);
+      gl.bindBufferRange(gl.TRANSFORM_FEEDBACK_BUFFER, 0, normals.buf, off[i], quads * 16);
+      gl.beginTransformFeedback(gl.POINTS);
+      gl.drawArraysInstanced(gl.POINTS, 0, 1, quads);
+      gl.endTransformFeedback();
+    }
+    gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+    gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+    gl.disable(gl.RASTERIZER_DISCARD);
+    gl.bindVertexArray(null);
+    const err = gl.getError();
+    if (err !== gl.NO_ERROR) {
+      // whatever went wrong (a vertex range the buffer does not have, a driver without transform feedback), the pack goes on with the
+      // constant normal and the pass is not tried again
+      normals.broken = true;
+      problem('the normals pass failed (GL error ' + err + '): the terrain keeps a constant normal');
+      return false;
+    }
+    normals.off = off;
+    normals.end = to;
+    return true;
   }
 
   // ---------------------------------------------------------------- the sky
@@ -272,6 +399,10 @@ function createGame(rt, optsIn) {
     status.ready = true;
     if (frame.width !== rt.width || frame.height !== rt.height) rt.resize(frame.width, frame.height);
     rt.beginFrame(frame);
+    // The normals of the picture's terrain, for the programs that read them (the draws for the shadow maps keep the constant)
+    status.normals = false;
+    normals.off = null;
+    if (frame.normals !== false && opts.normals && !normals.broken && rt.usesAttribute('vbv_Normal')) status.normals = buildNormals(table, 0, mainEnd);
     // The shadow maps first: every section the game has built within the shadow distance, not only the ones in view (a mountain behind
     // the player still shades what is in front of them). Without such draws, or without a shadow program, nothing is in shadow.
     let shadowDraws = 0;
@@ -313,10 +444,10 @@ function createGame(rt, optsIn) {
     status.draws = draws;
     status.shadowDraws = shadowDraws;
     status.lastMs = Math.round(performance.now() - t0);
-    return { ran: ok, reason: ok ? undefined : 'compose failed', draws, shadowDraws, sky: status.sky, ms: status.lastMs };
+    return { ran: ok, reason: ok ? undefined : 'compose failed', draws, shadowDraws, sky: status.sky, normals: status.normals, ms: status.lastMs };
   }
 
-  return { render, status, layerItem, composeInto, runtime: rt, LAYER };
+  return { render, status, layerItem, composeInto, runtime: rt, LAYER, normals };
 }
 
 const ns = (globalThis.VbvPack = globalThis.VbvPack || {});
