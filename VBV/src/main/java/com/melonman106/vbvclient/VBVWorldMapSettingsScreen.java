@@ -13,6 +13,12 @@ import net.minecraft.network.chat.Component;
  */
 public final class VBVWorldMapSettingsScreen extends Screen {
     private final Screen parent;
+    /** Two clicks: the first arms the reset button, the second erases the saved map. */
+    private boolean confirmReset;
+    private boolean resetDone;
+    private static final String RESET_LABEL = "Reset Map";
+    /** What the reset clears, named for the server or the local world. */
+    private String scopeNote = "Reset erases this world's map in all dimensions.";
 
     public VBVWorldMapSettingsScreen(Screen parent) {
         super(Component.literal("World Map Settings"));
@@ -22,6 +28,9 @@ public final class VBVWorldMapSettingsScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        scopeNote = VBVWorldMap.currentServerAddress().isEmpty()
+            ? "Reset erases this world's map in all dimensions."
+            : "Reset erases this server's map in all dimensions.";
         int columnWidth = Math.min(280, Math.max(180, width - 40));
         int x = width / 2 - columnWidth / 2;
         int top = Math.max(40, height / 2 - 84);
@@ -51,8 +60,31 @@ public final class VBVWorldMapSettingsScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Keybinds"),
                 button -> VBVNav.open(new VBVKeybindConfigScreen(this)))
             .bounds(x, y, columnWidth, 20).build());
+        int bottom = Math.min(height - 30, y + rowHeight + 4);
+        int half = (columnWidth - 4) / 2;
+        addRenderableWidget(Button.builder(
+                Component.literal(confirmReset ? "SURE?" : RESET_LABEL), this::resetMap)
+            .bounds(x, bottom, half, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), button -> VBVNav.open(parent))
-            .bounds(x, Math.min(height - 30, y + rowHeight + 4), columnWidth, 20).build());
+            .bounds(x + half + 4, bottom, columnWidth - half - 4, 20).build());
+    }
+
+    /**
+     * Erases the map of the world the player is in, in every dimension, after a second click.
+     * The chunks around the player are sampled again at once, so the fresh map is not blank.
+     */
+    private void resetMap(Button button) {
+        if (!confirmReset) {
+            confirmReset = true;
+            resetDone = false;
+            button.setMessage(Component.literal("SURE?"));
+            return;
+        }
+        confirmReset = false;
+        VBVWorldMap.resetCurrentMap();
+        VBVWorldMap.captureCurrentChunk();
+        resetDone = true;
+        button.setMessage(Component.literal(RESET_LABEL));
     }
 
     private void option(int x, int y, int w, Supplier<String> text, Runnable action) {
@@ -74,7 +106,9 @@ public final class VBVWorldMapSettingsScreen extends Screen {
         String heading = title.getString();
         graphics.text(font, heading, width / 2 - font.width(heading) / 2, 16, 0xFFFFFFFF, true);
         if (height >= 220) {
-            String note = "Opened with the settings gear on the world map.";
+            String note = resetDone ? "Map erased. Waypoints are kept."
+                : confirmReset ? "Click again to erase the map. Waypoints stay."
+                : scopeNote;
             graphics.text(font, note, width / 2 - font.width(note) / 2, height - 48, VBVUi.TEXT_DIM, false);
         }
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);

@@ -5,6 +5,7 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -34,6 +35,9 @@ public final class VBVWorldMap {
     private static final Map<String, Map<String, VBVWaypoint>> WAYPOINTS = new HashMap<>();
     private static final Map<String, Long> LOADED_STORAGE_REVISION = new HashMap<>();
     private static final String STORAGE_PREFIX = "vbv.worldmap.v1.";
+    /** The three dimensions the map screen can show, in its button order. */
+    public static final List<String> DIMENSIONS = List.of(
+        "minecraft:overworld", "minecraft:the_nether", "minecraft:the_end");
     /**
      * Terrain format written as the first line. Version 2 samples the Nether below its bedrock
      * roof, so Nether maps saved by an older build are re-sampled once instead of keeping a flat
@@ -514,6 +518,70 @@ public final class VBVWorldMap {
             saveWorld(lastWorld);
             worldMapDirty = storageWriteFailed;
             worldMapSaveTicks = 0;
+        }
+    }
+
+    /** The address of the server the player is on, or "" in singleplayer. */
+    public static String currentServerAddress() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft == null || minecraft.getCurrentServer() == null) return "";
+        String address = minecraft.getCurrentServer().ip;
+        return address == null ? "" : address;
+    }
+
+    /**
+     * Erases the explored chunks, sampled terrain and cave layers of the current world in all
+     * three dimensions. Waypoints are kept, and other servers and local worlds keep their maps.
+     * The loaded copies and a pending save are dropped too, so the old map cannot be written
+     * back after the reset.
+     */
+    public static void resetCurrentMap() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft == null || minecraft.level == null) return;
+        String current = worldKey(minecraft);
+        if (current.indexOf('|') < 0) return;
+        for (String dimension : DIMENSIONS) {
+            resetWorld(withDimension(current, dimension));
+        }
+        // Drop the pending save and the chunk the tick loop remembers, or leaving the world
+        // would write the erased map straight back to storage.
+        worldMapDirty = false;
+        worldMapSaveTicks = 0;
+        lastChunk = Long.MIN_VALUE;
+        lastWorld = "";
+        dataVersion++;
+    }
+
+    /**
+     * Erases one dimension's map and writes its waypoints back on their own. The saved file
+     * holds both, so it is read first and then replaced by a waypoints-only file.
+     */
+    private static void resetWorld(String world) {
+        loadWorld(world);
+        VBVStorage.removeText(storageKey(world));
+        // Older builds wrote the dimension as ResourceKey debug text, so that copy goes too.
+        String legacy = legacyWorldKey(world);
+        if (legacy != null) {
+            VBVStorage.removeText(storageKey(legacy));
+        }
+        EXPLORED.remove(world);
+        TERRAIN.remove(world);
+        SERIALIZED.remove(world);
+        CAVE_TERRAIN.remove(world);
+        LOADED_STORAGE_REVISION.remove(world);
+        if (legacy != null) {
+            EXPLORED.remove(legacy);
+            TERRAIN.remove(legacy);
+            SERIALIZED.remove(legacy);
+            CAVE_TERRAIN.remove(legacy);
+            WAYPOINTS.remove(legacy);
+            LOADED_STORAGE_REVISION.remove(legacy);
+        }
+        if (WAYPOINTS.getOrDefault(world, Collections.emptyMap()).isEmpty()) {
+            WAYPOINTS.remove(world);
+        } else {
+            // Writes the version line and the W: lines only, with no explored chunks.
+            saveWorld(world);
         }
     }
 

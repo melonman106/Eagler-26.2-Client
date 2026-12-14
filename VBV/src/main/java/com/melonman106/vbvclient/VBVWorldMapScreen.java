@@ -49,9 +49,6 @@ public final class VBVWorldMapScreen extends Screen {
     private static final double MIN_SCALE = 0.0625D;
     private static final double MAX_SCALE = VBVMapPainter.MAX_SCALE;
     private static final double WHEEL_STEP = 1.2D;
-    private static final String[] DIMENSIONS = {
-        "minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"
-    };
     private static final String[] MENU_OPTIONS = {
         "Create Waypoint Here", "Waypoints", "Centre on Player", "Export Map Backup",
         "Import Map Backup", "Settings"
@@ -207,14 +204,15 @@ public final class VBVWorldMapScreen extends Screen {
         String current = currentWorld();
         int index = -1;
         String shown = VBVWorldMap.dimensionOf(viewWorld);
-        for (int i = 0; i < DIMENSIONS.length; i++) {
-            if (shown.equals(DIMENSIONS[i])) {
+        for (int i = 0; i < VBVWorldMap.DIMENSIONS.size(); i++) {
+            if (shown.equals(VBVWorldMap.DIMENSIONS.get(i))) {
                 index = i;
                 break;
             }
         }
         rememberView();
-        viewWorld = VBVWorldMap.withDimension(current, DIMENSIONS[(index + 1) % DIMENSIONS.length]);
+        viewWorld = VBVWorldMap.withDimension(current,
+            VBVWorldMap.DIMENSIONS.get((index + 1) % VBVWorldMap.DIMENSIONS.size()));
         VBVWorldMap.loadForView(viewWorld);
         follow = viewWorld.equals(current);
         if (follow) {
