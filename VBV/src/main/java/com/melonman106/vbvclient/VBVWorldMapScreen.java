@@ -17,6 +17,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.player.PlayerSkin;
 
 /**
  * The explored-world map, laid out as a 1:1 copy of Xaero's World Map screen: a full-screen map,
@@ -87,6 +88,8 @@ public final class VBVWorldMapScreen extends Screen {
     private MapButton caveButton;
     private boolean draggingCaveLayer;
     private boolean caveLayerChanged;
+
+    private String hoveredPlayerName;
 
     private boolean menuOpen;
     private int menuX;
@@ -764,54 +767,49 @@ public final class VBVWorldMapScreen extends Screen {
         }
     }
 
-    /** A small arrow: black outline, white fill and a soft shadow, like the original map arrow. */
-    private void arrow(GuiGraphicsExtractor graphics, int x, int z, float yaw, double scale, int color) {
-        double radians = Math.toRadians(yaw);
-        double dirX = -Math.sin(radians);
-        double dirZ = Math.cos(radians);
-        for (int step = 0; step < 9; step++) {
-            double half = (step * 0.42D + 0.4D) * scale;
-            double distance = (6.0D - step) * scale;
-            int cx = (int) Math.round(x + dirX * distance);
-            int cz = (int) Math.round(z + dirZ * distance);
-            int hx = (int) Math.round(half);
-            int hz = (int) Math.round(half);
-            graphics.fill(cx - hx, cz - hz, cx + hx + 1, cz + hz + 1, color);
+    private void drawPlayer(GuiGraphicsExtractor graphics, Player player, int mouseX, int mouseY) {
+        if (player != null) {
+            drawPlayerHead(graphics, player, mouseX, mouseY);
         }
     }
 
-    private void drawPlayer(GuiGraphicsExtractor graphics, Player player) {
-        if (player == null) {
-            return;
-        }
-        int px = (int) Math.round(screenX(player.getX()));
-        int pz = (int) Math.round(screenZ(player.getZ()));
-        if (px < -12 || px > width + 12 || pz < -12 || pz > height + 12) {
-            return;
-        }
-        arrow(graphics, px, pz + 2, player.getYRot(), 1.25D, 0x66000000);
-        arrow(graphics, px, pz, player.getYRot(), 1.45D, 0xFF000000);
-        arrow(graphics, px, pz, player.getYRot(), 1.0D, 0xFFFFFFFF);
-    }
-
-    private void drawOtherPlayers(GuiGraphicsExtractor graphics, Player self) {
+    private void drawOtherPlayers(GuiGraphicsExtractor graphics, Player self, int mouseX, int mouseY) {
         Minecraft minecraft = Minecraft.getInstance();
         if (!showPlayers || minecraft.level == null) {
             return;
         }
         for (Player other : minecraft.level.players()) {
-            if (other == self) {
-                continue;
+            if (other != self) {
+                drawPlayerHead(graphics, other, mouseX, mouseY);
             }
-            int px = (int) Math.round(screenX(other.getX()));
-            int pz = (int) Math.round(screenZ(other.getZ()));
-            if (px < 0 || px > width || pz < 0 || pz > height) {
-                continue;
-            }
-            arrow(graphics, px, pz, other.getYRot(), 1.45D, 0xFF000000);
-            arrow(graphics, px, pz, other.getYRot(), 1.0D, 0xFFFF9B4A);
-            String name = other.getName().getString();
-            graphics.text(font, name, px - font.width(name) / 2, pz + 7, 0xFFFFFFFF, true);
+        }
+    }
+
+    /** The player's face with a one-pixel white outline. The username appears only while it is hovered. */
+    private void drawPlayerHead(GuiGraphicsExtractor graphics, Player player, int mouseX, int mouseY) {
+        int px = (int) Math.round(screenX(player.getX()));
+        int pz = (int) Math.round(screenZ(player.getZ()));
+        if (px < -12 || px > width + 12 || pz < -12 || pz > height + 12) {
+            return;
+        }
+        int left = px - 4;
+        int top = pz - 4;
+        int size = 8;
+        // Four strips, not a filled square: a transparent hat pixel must not show white through the face.
+        graphics.fill(left - 1, top - 1, left + size + 1, top, 0xFFFFFFFF);
+        graphics.fill(left - 1, top + size, left + size + 1, top + size + 1, 0xFFFFFFFF);
+        graphics.fill(left - 1, top, left, top + size, 0xFFFFFFFF);
+        graphics.fill(left + size, top, left + size + 1, top + size, 0xFFFFFFFF);
+        PlayerSkin skin = player.getSkin();
+        Identifier texture = skin != null && skin.body() != null ? skin.body().texturePath() : null;
+        if (texture != null) {
+            VBVUi.head(graphics, texture, left, top, size);
+        } else {
+            graphics.fill(left, top, left + size, top + size, 0xFF8A8A8A);
+        }
+        if (!menuOpen && mouseX >= left - 1 && mouseX < left + size + 1
+            && mouseY >= top - 1 && mouseY < top + size + 1) {
+            hoveredPlayerName = player.getName().getString();
         }
     }
 
@@ -945,9 +943,10 @@ public final class VBVWorldMapScreen extends Screen {
         }
         drawGrid(graphics);
         drawWaypoints(graphics, viewWorld);
+        hoveredPlayerName = null;
         if (viewWorld.equals(current)) {
-            drawOtherPlayers(graphics, player);
-            drawPlayer(graphics, player);
+            drawOtherPlayers(graphics, player, mouseX, mouseY);
+            drawPlayer(graphics, player, mouseX, mouseY);
         }
         drawChrome(graphics, mouseX, mouseY);
         drawCaveSlider(graphics);
@@ -959,6 +958,9 @@ public final class VBVWorldMapScreen extends Screen {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         if (!menuOpen) {
             drawTooltip(graphics, mouseX, mouseY);
+            if (hoveredPlayerName != null) {
+                graphics.setTooltipForNextFrame(font, Component.literal(hoveredPlayerName), mouseX, mouseY);
+            }
         }
         drawMenu(graphics, mouseX, mouseY);
     }
