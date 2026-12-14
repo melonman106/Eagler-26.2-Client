@@ -11,7 +11,9 @@ the game boot then run exactly as before, so the page still shows the boot progr
 after Play.
 """
 from pathlib import Path
+import base64
 import re
+import shutil
 import sys
 
 MARKER = "VBV_PREGAME_LAUNCHER"
@@ -28,6 +30,31 @@ path = ROOT / REL
 if not path.is_file():
     raise SystemExit(f"::error::{REL} is missing")
 
+# The Wispcraft page is a separate tool. Copy it next to the split web build so the
+# launcher can offer it. The single-file build has no folder for it, and the launcher
+# hides the Settings row after its HEAD probe fails.
+wisp_src = Path(__file__).resolve().parent.parent / "vendor" / "wispcraft-injector" / "index.html"
+if wisp_src.is_file():
+    wisp_dest = ROOT / "target_teavm/src/web/vbv-tools/wispcraft"
+    wisp_dest.mkdir(parents=True, exist_ok=True)
+    # The injector page loads an unused Rollup bundle from unpkg. Keep the upstream
+    # source intact, but ship a local copy without that third-party request.
+    wisp_html = wisp_src.read_text(encoding="utf-8")
+    wisp_html = re.sub(
+        r'\s*<script src="https://unpkg\.com/@rollup/browser/dist/rollup\.browser\.js"></script>\r?\n?',
+        "\n",
+        wisp_html,
+        count=1,
+    )
+    (wisp_dest / "index.html").write_text(wisp_html, encoding="utf-8")
+    for extra in ("LICENSE", "README.md"):
+        extra_src = wisp_src.parent / extra
+        if extra_src.is_file():
+            shutil.copy2(extra_src, wisp_dest / extra)
+    print("[VBV pre-game] Wispcraft injector copied to the web build")
+else:
+    print("[VBV pre-game] Wispcraft injector is not vendored; the Settings row stays hidden")
+
 html = path.read_text(encoding="utf-8")
 if MARKER in html:
     print("[VBV pre-game] launcher already installed")
@@ -39,6 +66,16 @@ if "VBV_BOOT_SPLASH" not in html:
     raise SystemExit("::error::VBV pre-game launcher needs patch_boot_splash.py to run first")
 
 launcher = TEMPLATE.read_text(encoding="utf-8").strip()
+
+# The Modrinth mark is a repo asset used by the in-game browser. The launcher is a
+# standalone page and the single-file build has no folder for it, so inline it once.
+logo = Path(__file__).resolve().parent.parent / "PackIcons" / "modrinth.png"
+if not logo.is_file():
+    raise SystemExit(f"::error::VBV pre-game launcher needs the Modrinth icon: {logo}")
+if "__VBV_MODRINTH_LOGO__" not in launcher:
+    raise SystemExit("::error::VBV pre-game launcher: Modrinth logo placeholder is missing")
+logo_uri = "data:image/png;base64," + base64.b64encode(logo.read_bytes()).decode("ascii")
+launcher = launcher.replace("__VBV_MODRINTH_LOGO__", logo_uri)
 
 # Keep the loading screen out of the first paint. It is the white/dark boot page with the
 # boot status and progress bar; the launcher must be the first thing the player sees. The
@@ -112,11 +149,15 @@ required = [
     ('window.__vbvBeginLoad = beginLoad', 1),
     ('id="vbv_pregame_gate"', 1),
     ('main([]);', 1),
+    ('data:image/png;base64,', 1),
+    ('vbv-modrinth-logo', 1),
 ]
 for token, expected in required:
     count = html.count(token)
     if count != expected:
         raise SystemExit(f"::error::VBV pre-game launcher verification: {token!r} found {count} time(s); expected {expected}")
+if "__VBV_MODRINTH_LOGO__" in html:
+    raise SystemExit("::error::VBV pre-game launcher: the Modrinth logo placeholder remains")
 for forbidden in ("launchInterval", "launchCounter", "launchSkipCountdown", "skipCountdown", "setInterval(launchTick"):
     if forbidden in html:
         raise SystemExit(f"::error::VBV pre-game launcher verification: old countdown token remains: {forbidden}")

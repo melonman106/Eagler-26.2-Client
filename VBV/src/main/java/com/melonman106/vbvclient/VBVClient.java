@@ -32,6 +32,9 @@ public final class VBVClient {
     }
 
     public static synchronized void init() {
+        // Publish early and retry on a later init: the first call may run before the mod store
+        // is ready, and the early return below would otherwise skip the cache forever.
+        VBVLauncherMods.publish();
         if (!MODS.isEmpty()) return;
         // The start-up profile screen is skipped, so read Eagler's saved name before any
         // login path can read it. Otherwise the first login sees an empty username. A missing
@@ -166,6 +169,15 @@ public final class VBVClient {
             VBVPreGame.apply();
         } catch (Throwable t) {
             System.err.println("[VBV Launcher] pre-game choice was not applied: " + t);
+        }
+
+        // Packs added in the pre-game page are installed once the client can write to the
+        // game's filesystem. Shaders are written and chosen now; resource packs wait for
+        // the Resource Packs screen's importer, which is the game's own tested path.
+        try {
+            VBVLauncherPacks.install();
+        } catch (Throwable t) {
+            System.err.println("[VBV Launcher] launcher packs were not installed: " + t);
         }
     }
 

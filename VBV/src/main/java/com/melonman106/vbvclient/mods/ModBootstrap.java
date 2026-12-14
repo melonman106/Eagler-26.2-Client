@@ -130,9 +130,15 @@ public final class ModBootstrap {
                 } else if (ModPlatform.urlFlag("nomods")) {
                     sessionSafeReason = "No mods were loaded this session because the page was opened with ?nomods=1.";
                 }
-                // Mods placed in the Mods folder while the game was closed are brought in first (the browser read the
-                // folder before start-up). Not in a ?safe session: that one leaves storage alone.
-                if (sessionSafeReason == null) syncModsFolder(store);
+                // The launcher's imported switches must be written before the plan is made. New files in the
+                // Mods folder are read afterwards, so a file added since the last start keeps its default on.
+                if (sessionSafeReason == null) {
+                    com.melonman106.vbvclient.VBVPreGame.applyImportedBeforeLoad(store);
+                    List<String> added = syncModsFolder(store);
+                    // A file added while the game was closed is on by default. Remember it in every
+                    // saved instance too, or the next launcher visit would show it off.
+                    com.melonman106.vbvclient.VBVInstances.addImportedToAllIfStored(added);
+                }
                 // A game that never imported a mod has nothing to read, write or register: leave storage untouched.
                 if (store.nothingStored()) return;
                 if (sessionSafeReason == null) guardTripped = store.beginRegistration();
@@ -184,10 +190,12 @@ public final class ModBootstrap {
     }
 
     /** Copies what changed in the Mods folder into the store; what it did is shown on the Mods screen. Never throws. */
-    private static void syncModsFolder(ModStore store) {
+    private static List<String> syncModsFolder(ModStore store) {
+        List<String> added = List.of();
         try {
             JsModFolderSource source = new JsModFolderSource();
             ModFolderSync.Result result = ModFolderSync.run(store, source);
+            added = result.added();
             String summary = result.summary(source.folderName());
             if (summary != null) MESSAGES.add(summary);
             for (String problem : result.problems()) MESSAGES.add("Mods folder: " + problem);
@@ -196,6 +204,7 @@ public final class ModBootstrap {
             System.err.println("[VBV mods] the Mods folder could not be read: " + t);
             MESSAGES.add("The Mods folder could not be read, so it was ignored.");
         }
+        return added;
     }
 
     private static void registerItem(ModPackage pkg, ModItems.ItemDef def) {

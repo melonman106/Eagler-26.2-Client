@@ -8,6 +8,7 @@
   @font-face { font-family: inter; font-style: normal; font-weight: 800; font-display: swap; src: url("https://cdn.modrinth.com/fonts/inter/Inter-ExtraBold.woff2?v=3.19") format("woff2"); }
 
   .vbv-pregame, .vbv-pregame * { box-sizing: border-box; }
+  .vbv-pregame [hidden] { display: none !important; }
   .vbv-pregame {
     --bg: #16181c;
     --surface-2: #1d1f23;
@@ -35,7 +36,7 @@
   .vbv-pregame h1, .vbv-pregame h2, .vbv-pregame h3, .vbv-pregame p { margin: 0; }
   .vbv-pregame svg { display: block; }
   .vbv-pregame input { appearance: none; -webkit-appearance: none; border: 0; background: none; outline: none; }
-  .vbv-pregame button:focus-visible, .vbv-pregame input:focus-visible, .vbv-card:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  .vbv-pregame button:focus-visible, .vbv-pregame input:focus-visible, .vbv-pregame a:focus-visible, .vbv-card:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
   /* App grid: a 48px title bar over the 64px icon rail and the rounded content area. */
   .vbv-app {
@@ -113,7 +114,7 @@
   .vbv-iconbtn:disabled { opacity: 0.4; cursor: default; }
 
   /* Buttons follow the app's Button sizes: 36px high, 12px radius, green primary. */
-  .vbv-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; min-width: 0; padding: 0 10px; border-radius: 12px; background: var(--surface-4); color: var(--text-bright); font-size: 16px; font-weight: 600; line-height: 20px; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--surface-5), 0 1px 1px rgba(0, 0, 0, 0.12); transition: filter 120ms, background-color 120ms, transform 120ms; }
+  .vbv-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; min-width: 0; padding: 0 10px; border-radius: 12px; background: var(--surface-4); color: var(--text-bright); font-size: 16px; font-weight: 600; line-height: 20px; white-space: nowrap; text-decoration: none; box-shadow: inset 0 0 0 1px var(--surface-5), 0 1px 1px rgba(0, 0, 0, 0.12); transition: filter 120ms, background-color 120ms, transform 120ms; }
   .vbv-btn svg { width: 20px; height: 20px; flex: none; }
   .vbv-btn:hover:not(:disabled) { filter: brightness(1.25); }
   .vbv-btn:active:not(:disabled) { transform: scale(0.97); }
@@ -159,6 +160,9 @@
   .vbv-card-icon .vbv-cube { width: 100%; height: 100%; border-radius: 16px; }
   .vbv-card-play { position: absolute; right: 6px; bottom: 6px; width: 40px; height: 40px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--green); color: #062012; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); opacity: 0; transform: scale(0.8); transition: opacity 150ms, transform 150ms; }
   .vbv-card:hover .vbv-card-play, .vbv-card:focus-within .vbv-card-play { opacity: 1; transform: scale(1); }
+  .vbv-card-menu { position: absolute; left: 6px; top: 6px; width: 32px; height: 32px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.42); color: #ffffff; opacity: 0.8; transition: opacity 150ms, background-color 150ms; }
+  .vbv-card-menu:hover { opacity: 1; background: rgba(0, 0, 0, 0.7); }
+  .vbv-card-menu svg { width: 18px; height: 18px; }
   .vbv-card-play svg { width: 20px; height: 20px; margin-left: 2px; }
   .vbv-card-check { position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--green); color: #062012; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
   .vbv-card-check svg { width: 14px; height: 14px; }
@@ -181,6 +185,9 @@
   .vbv-switch { width: 36px; height: 20px; flex: none; position: relative; padding: 0; border-radius: 999px; background: var(--surface-5); transition: background-color 150ms; }
   .vbv-switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #ffffff; transition: transform 150ms; }
   .vbv-switch[aria-checked="true"] { background: var(--green); }
+  .vbv-mod-section { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 12px 6px; border-top: 1px solid #282a30; color: var(--text-dim); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+  .vbv-mod-section:first-child { border-top: 0; }
+  .vbv-mod-section span:last-child { color: var(--green); }
   .vbv-switch[aria-checked="true"]::after { transform: translateX(16px); }
 
   /* Cards for the settings and storage pages. */
@@ -201,6 +208,54 @@
   .vbv-storage-value { display: block; font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
   .vbv-storage-value.good { color: var(--green); }
 
+  /* Packs page: resource packs and shader packs added before Play. */
+  .vbv-pack-tabs { display: flex; gap: 4px; width: max-content; max-width: 100%; margin: 0 0 14px; padding: 4px; border: 1px solid var(--surface-4); border-radius: 12px; background: var(--surface-2); }
+  .vbv-pack-tab { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 9px; color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .vbv-pack-tab svg { width: 16px; height: 16px; }
+  .vbv-pack-tab:hover { color: var(--text-bright); background: rgba(255, 255, 255, 0.05); }
+  .vbv-pack-tab.is-active { background: var(--surface-4); color: var(--text-bright); box-shadow: inset 0 0 0 1px var(--surface-5); }
+  .vbv-pack-count { margin-left: 2px; color: var(--text-dim); font-weight: 500; }
+  .vbv-pack-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
+  .vbv-pack-row { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--surface-4); border-radius: 14px; background: var(--surface-2); }
+  .vbv-pack-icon { width: 42px; height: 42px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 10px; background: var(--surface-4); color: var(--text-bright); }
+  .vbv-pack-icon img { width: 100%; height: 100%; object-fit: cover; }
+  .vbv-pack-icon svg { width: 22px; height: 22px; }
+  .vbv-pack-copy { flex: 1 1 auto; min-width: 0; }
+  .vbv-pack-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-bright); font-size: 15px; line-height: 20px; font-weight: 600; }
+  .vbv-pack-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: 13px; line-height: 18px; }
+  .vbv-pack-state { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 999px; background: var(--surface-4); color: var(--text-dim); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .vbv-pack-state.is-ready { background: var(--green-pill); color: var(--green); }
+  .vbv-pack-state.is-warn { background: rgba(255, 167, 71, 0.12); color: #ffc078; }
+  .vbv-pack-actions { display: flex; flex: none; gap: 2px; }
+  .vbv-pack-actions .vbv-iconbtn { width: 32px; height: 32px; }
+  .vbv-pack-actions .vbv-iconbtn svg { width: 18px; height: 18px; }
+  .vbv-pack-empty { padding: 18px; border: 1px dashed var(--surface-5); border-radius: 14px; color: var(--text-dim); font-size: 14px; text-align: center; }
+  .vbv-pack-warning { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 14px; padding: 10px 12px; border: 1px solid rgba(255, 167, 71, 0.28); border-radius: 12px; background: rgba(255, 167, 71, 0.08); color: #ffd0a0; font-size: 13px; line-height: 1.4; }
+  .vbv-pack-warning svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+  .vbv-pack-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 8px; }
+  .vbv-pack-result { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px; border: 1px solid var(--surface-4); border-radius: 14px; background: var(--surface-3); }
+  .vbv-pack-result-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .vbv-pack-result .vbv-pack-icon { width: 38px; height: 38px; }
+  .vbv-pack-result-title { min-width: 0; }
+  .vbv-pack-result-title strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-bright); font-size: 14px; font-weight: 600; }
+  .vbv-pack-result-title small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: 12px; }
+  .vbv-pack-result p { color: var(--text); font-size: 12px; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .vbv-pack-result .vbv-btn { width: 100%; margin-top: auto; }
+  .vbv-pack-progress { height: 4px; margin-top: 6px; border-radius: 999px; background: var(--surface-4); overflow: hidden; }
+  .vbv-pack-progress span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--green); transition: width 120ms; }
+  .vbv-pack-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .vbv-pack-toolbar .vbv-search { flex: 1 1 100%; }
+  .vbv-pack-toolbar .vbv-btn { flex: none; }
+  .vbv-modrinth-logo { width: 18px; height: 18px; border-radius: 4px; flex: none; }
+  .vbv-pack-store-error { margin: 0 0 12px; color: #ff9a9a; font-size: 13px; }
+  @media (max-width: 560px) {
+    .vbv-pack-row { flex-wrap: wrap; }
+    .vbv-pack-state { order: 3; }
+    .vbv-pack-actions { margin-left: auto; }
+    .vbv-pack-tabs { width: 100%; }
+    .vbv-pack-tab { flex: 1 1 0; justify-content: center; }
+  }
+
   /* Right sidebar: same sections and spacing as the app. */
   .vbv-side { min-height: 0; overflow-y: auto; background: linear-gradient(0deg, rgba(14, 35, 19, 0.2) 0%, rgba(55, 137, 73, 0.1) 100%), var(--bg); scrollbar-gutter: stable; }
   .vbv-side-section { padding: 16px; border-bottom: 1px solid rgba(155, 255, 160, 0.08); }
@@ -208,8 +263,10 @@
   .vbv-side-title { font-size: 16px; font-weight: 500; color: var(--text-bright); margin-bottom: 12px; }
   .vbv-account { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(155, 255, 160, 0.08); text-align: left; }
   .vbv-account:hover { background: rgba(255, 255, 255, 0.12); }
-  .vbv-avatar { width: 36px; height: 36px; flex: none; border-radius: 8px; display: grid; place-items: center; color: #062012; background: linear-gradient(145deg, #7ef2ad, #1bd96a); }
-  .vbv-avatar svg { width: 20px; height: 20px; }
+  .vbv-avatar { width: 36px; height: 36px; flex: none; border-radius: 8px; display: grid; place-items: center; overflow: hidden; color: #ffffff; background: #2a2d33; image-rendering: pixelated; }
+  .vbv-avatar svg { width: 28px; height: 28px; }
+  .vbv-avatar.has-skin { background-color: #15181c; background-repeat: no-repeat; }
+  .vbv-avatar.has-skin svg { display: none; }
   .vbv-account-copy { flex: 1 1 auto; min-width: 0; }
   .vbv-account-copy strong { display: block; font-size: 16px; line-height: 20px; font-weight: 500; color: var(--text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vbv-account-copy small { display: block; font-size: 12px; line-height: 16px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -229,6 +286,24 @@
   .vbv-tip p { font-size: 14px; line-height: 1.25; color: var(--text); }
   .vbv-tip-date { margin-top: 4px; font-size: 14px; color: var(--text-dim); }
   .vbv-side-foot { padding: 12px 16px 16px; font-size: 13px; color: var(--text-dim); }
+
+  /* Server status in the right sidebar. */
+  .vbv-server-form { display: flex; gap: 8px; }
+  .vbv-server-form input { flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--surface-5); border-radius: 12px; background: var(--surface-4); color: var(--text-bright); font-size: 14px; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12); }
+  .vbv-server-form input::placeholder { color: var(--text-dim); }
+  .vbv-server-form input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(27, 217, 106, 0.18); }
+  .vbv-server-form .vbv-iconbtn { width: 36px; height: 36px; border-radius: 12px; background: var(--surface-4); box-shadow: inset 0 0 0 1px var(--surface-5); }
+  .vbv-server-form .vbv-iconbtn svg { width: 18px; height: 18px; }
+  .vbv-server-result { margin-top: 10px; font-size: 13px; line-height: 1.35; color: var(--text-dim); }
+  .vbv-server-result.is-online .vbv-server-dot { background: var(--green); box-shadow: 0 0 0 3px rgba(27, 217, 106, 0.14); }
+  .vbv-server-result.is-offline .vbv-server-dot { background: #ff6b6b; }
+  .vbv-server-head { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-bright); font-size: 14px; font-weight: 500; }
+  .vbv-server-head img { width: 26px; height: 26px; flex: none; border-radius: 6px; image-rendering: pixelated; }
+  .vbv-server-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vbv-server-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--text-dim); }
+  .vbv-server-motd { margin-top: 8px; color: var(--text); font-size: 13px; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .vbv-server-meta { margin-top: 6px; color: var(--text-dim); font-size: 12px; }
+  .vbv-row[hidden] { display: none; }
 
   /* Cube icon: an isometric block on the colour tile, like the app's instance icons. */
   .vbv-cube { position: relative; display: block; overflow: hidden; flex: none; background: radial-gradient(120% 120% at 30% 10%, var(--cube-glow, rgba(255, 255, 255, 0.35)), rgba(255, 255, 255, 0) 60%), var(--cube-bg, #2f6d46); }
@@ -282,6 +357,91 @@
     .vbv-jump-row { min-height: 68px; }
     .vbv-page-head { margin-bottom: 12px; }
   }
+
+  /* Profile, servers, dialogs and instance icons. */
+  .vbv-page-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .vbv-row-block { flex-wrap: wrap; }
+  .vbv-row-block .vbv-row-copy { flex: 1 1 100%; }
+  .vbv-field { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .vbv-field input { width: min(260px, 100%); height: 36px; min-width: 0; padding: 0 12px; border: 1px solid var(--surface-5); border-radius: 12px; background: var(--surface-4); color: var(--text-bright); font-size: 15px; }
+  .vbv-field input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(27, 217, 106, 0.18); }
+  .vbv-field select { height: 36px; padding: 0 28px 0 10px; border: 1px solid var(--surface-5); border-radius: 12px; background: var(--surface-4); color: var(--text-bright); font-size: 14px; }
+  .vbv-field select:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(27, 217, 106, 0.18); outline: none; }
+  .vbv-skin-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .vbv-skin-line .vbv-avatar { width: 36px; height: 36px; }
+  #vbv-skin-model { height: 36px; padding: 0 30px 0 10px; border: 1px solid var(--surface-5); border-radius: 10px; background: var(--surface-4) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239aa0a8' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; color: var(--text-bright); font-size: 14px; appearance: none; -webkit-appearance: none; cursor: pointer; }
+  #vbv-skin-model option { background: #1b1e21; color: var(--text-bright); }
+  .vbv-skin-note { margin-top: 6px; font-size: 13px; line-height: 1.4; color: var(--text-dim); }
+  .vbv-skin-note.is-warn { color: #ffa347; }
+  .vbv-profile-note { margin-top: 6px; font-size: 13px; line-height: 1.4; color: #ffa347; }
+  .vbv-server-page-form { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) auto; gap: 10px; align-items: end; padding: 14px 16px; }
+  .vbv-server-page-form label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; color: var(--text-dim); }
+  .vbv-server-page-form input { width: 100%; height: 36px; min-width: 0; padding: 0 12px; border: 1px solid var(--surface-5); border-radius: 12px; background: var(--surface-4); color: var(--text-bright); font-size: 14px; }
+  .vbv-server-page-form input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(27, 217, 106, 0.18); }
+  .vbv-server-page-form .vbv-btn { align-self: end; }
+  .vbv-server-list { display: flex; flex-direction: column; gap: 10px; }
+  .vbv-server-card { padding: 12px 14px; border: 1px solid var(--surface-4); border-radius: 16px; background: var(--surface-2); }
+  .vbv-server-card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .vbv-server-icon { width: 36px; height: 36px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 9px; background: var(--surface-4); color: var(--text-bright); }
+  .vbv-server-icon img { width: 100%; height: 100%; image-rendering: pixelated; }
+  .vbv-server-icon svg { width: 22px; height: 22px; }
+  .vbv-server-title { flex: 1 1 auto; min-width: 0; }
+  .vbv-server-title strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-bright); font-size: 15px; font-weight: 600; }
+  .vbv-server-title small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: 13px; }
+  .vbv-server-state { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 999px; background: var(--surface-4); color: var(--text-dim); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .vbv-server-state.is-online { background: var(--green-pill); color: var(--green); }
+  .vbv-server-state.is-offline, .vbv-server-state.is-error { background: rgba(255, 107, 107, 0.12); color: #ff9a9a; }
+  .vbv-server-state.is-checking { color: var(--text); }
+  .vbv-server-dot.is-online { background: var(--green); box-shadow: 0 0 0 3px rgba(27, 217, 106, 0.14); }
+  .vbv-side-server-row .vbv-server-icon { flex: none; }
+  .vbv-server-actions { display: flex; flex: none; gap: 2px; }
+  .vbv-server-actions .vbv-iconbtn { width: 32px; height: 32px; }
+  .vbv-server-actions .vbv-iconbtn svg { width: 18px; height: 18px; }
+  .vbv-server-card-body { margin-top: 8px; color: var(--text); font-size: 13px; line-height: 1.4; }
+  .vbv-server-card-body .vbv-server-meta { margin-top: 4px; color: var(--text-dim); font-size: 12px; }
+  .vbv-server-empty { padding: 18px; border: 1px dashed var(--surface-5); border-radius: 16px; color: var(--text-dim); font-size: 14px; text-align: center; }
+  .vbv-side-server-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 4px; border-radius: 8px; text-align: left; color: var(--text); }
+  .vbv-side-server-row:hover { background: rgba(255, 255, 255, 0.06); }
+  .vbv-side-server-row .vbv-server-icon { width: 24px; height: 24px; border-radius: 6px; }
+  .vbv-side-server-row .vbv-server-dot { flex: none; width: 8px; height: 8px; }
+  .vbv-side-server-row .vbv-server-icon svg { width: 15px; height: 15px; }
+  .vbv-side-server-row span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .vbv-server-manage { width: 100%; margin-top: 8px; }
+  .vbv-cube.is-purple { --cube-bg: #7a4fd0; --cube-top: #e0c8ff; --cube-left: #623bb0; --cube-right: #472a84; }
+  .vbv-cube.is-amber { --cube-bg: #d08a2f; --cube-top: #ffe0a8; --cube-left: #b0701f; --cube-right: #824f14; }
+  .vbv-cube.is-teal { --cube-bg: #2e9f9a; --cube-top: #b0fff4; --cube-left: #237e7a; --cube-right: #175654; }
+  .vbv-cube.is-pink { --cube-bg: #c44d94; --cube-top: #ffc2e4; --cube-left: #a63c79; --cube-right: #762a56; }
+  .vbv-cube.is-slate { --cube-bg: #5c6675; --cube-top: #d5dbe6; --cube-left: #485260; --cube-right: #323a45; }
+  .vbv-modal { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0, 0, 0, 0.62); }
+  .vbv-modal[hidden] { display: none; }
+  .vbv-modal-card { width: min(500px, 100%); max-height: calc(100vh - 40px); overflow: auto; padding: 20px; border: 1px solid var(--surface-4); border-radius: 20px; background: var(--surface-3); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55); }
+  .vbv-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .vbv-modal-head h2 { color: var(--text-bright); font-size: 19px; font-weight: 600; }
+  .vbv-modal-label { display: flex; flex-direction: column; gap: 6px; color: var(--text-dim); font-size: 13px; }
+  .vbv-modal-label input { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--surface-5); border-radius: 12px; background: var(--surface-4); color: var(--text-bright); font-size: 15px; }
+  .vbv-modal-label input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(27, 217, 106, 0.18); }
+  .vbv-icon-picker { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .vbv-icon-choice { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border: 1px solid var(--surface-4); border-radius: 12px; background: var(--surface-2); color: var(--text); font-size: 12px; }
+  .vbv-icon-choice .vbv-cube { width: 40px; height: 40px; border-radius: 10px; }
+  .vbv-icon-choice:hover { border-color: var(--surface-5); color: var(--text-bright); }
+  .vbv-icon-choice.is-selected { border-color: var(--green); box-shadow: 0 0 0 2px rgba(27, 217, 106, 0.22); color: var(--text-bright); }
+  .vbv-modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .vbv-modal-actions .spacer { flex: 1 1 auto; }
+  .vbv-modal-error { min-height: 18px; margin: 10px 0 0; color: #ff8a8a; font-size: 13px; }
+  .vbv-confirm-copy { color: var(--text); font-size: 14px; line-height: 1.5; }
+  .vbv-btn.danger { background: #7a2424; color: #ffffff; box-shadow: inset 0 0 0 1px #a33; }
+  .vbv-wisp-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+  @media (max-width: 900px) {
+    .vbv-server-page-form { grid-template-columns: 1fr; }
+    .vbv-server-page-form .vbv-btn { justify-self: start; }
+  }
+  @media (max-width: 560px) {
+    .vbv-icon-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .vbv-server-card-top { flex-wrap: wrap; }
+    .vbv-server-state { order: 3; }
+    .vbv-modal { padding: 12px; }
+    .vbv-modal-card { padding: 16px; }
+  }
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -304,8 +464,17 @@
     <symbol id="vbvi-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></symbol>
     <symbol id="vbvi-spark" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.8 5.7L19.5 9l-4.2 3.4L16.6 18 12 15.2 7.4 18l1.3-5.6L4.5 9l5.7-1.3z"/></symbol>
     <symbol id="vbvi-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+    <symbol id="vbvi-head" viewBox="0 0 8 8" shape-rendering="crispEdges"><rect width="8" height="8" fill="#3b2a1f"/><rect x="1" y="2" width="6" height="5" fill="#c99a6b"/><rect x="1" y="2" width="6" height="2" fill="#3b2a1f"/><rect x="2" y="4" width="1" height="1" fill="#f4f4f4"/><rect x="5" y="4" width="1" height="1" fill="#f4f4f4"/><rect x="3" y="4" width="1" height="1" fill="#4b8bd8"/><rect x="4" y="4" width="1" height="1" fill="#4b8bd8"/><rect x="3" y="6" width="2" height="1" fill="#8a5a3a"/></symbol>
     <symbol id="vbvi-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="7.6" r="0.5" fill="currentColor"/></symbol>
     <symbol id="vbvi-cube" viewBox="0 0 64 64"><path fill="var(--cube-top,#a9ffc8)" d="M32 7 57 20 32 33 7 20Z"/><path fill="var(--cube-left,#2a9a55)" d="M7 20 32 33v24L7 44Z"/><path fill="var(--cube-right,#1c7440)" d="M57 20 32 33v24l25-13Z"/><path fill="var(--cube-top,#a9ffc8)" opacity=".25" d="M20 16h6v6h-6zm17 5h5v5h-5zM12 25h4v4h-4z"/></symbol>
+    <symbol id="vbvi-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></symbol>
+    <symbol id="vbvi-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></symbol>
+    <symbol id="vbvi-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></symbol>
+    <symbol id="vbvi-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+    <symbol id="vbvi-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="vbvi-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></symbol>
+    <symbol id="vbvi-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+    <symbol id="vbvi-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
   </defs>
 </svg>
 
@@ -328,6 +497,8 @@
       <button type="button" class="vbv-navbtn is-active" data-page="home" title="Home" aria-label="Home"><svg aria-hidden="true"><use href="#vbvi-play"></use></svg></button>
       <button type="button" class="vbv-navbtn" data-page="instances" title="Instances" aria-label="Instances"><svg aria-hidden="true"><use href="#vbvi-layers"></use></svg></button>
       <button type="button" class="vbv-navbtn" data-page="mods" title="Mods" aria-label="Mods"><svg aria-hidden="true"><use href="#vbvi-box"></use></svg></button>
+      <button type="button" class="vbv-navbtn" data-page="packs" title="Packs" aria-label="Packs"><svg aria-hidden="true"><use href="#vbvi-image"></use></svg></button>
+      <button type="button" class="vbv-navbtn" data-page="servers" title="Servers" aria-label="Servers"><svg aria-hidden="true"><use href="#vbvi-server"></use></svg></button>
       <button type="button" class="vbv-navbtn" data-page="storage" title="Storage" aria-label="Storage"><svg aria-hidden="true"><use href="#vbvi-folder"></use></svg></button>
       <div class="vbv-rail-sep" role="presentation"></div>
       <div id="vbv-rail-instances" style="display:flex;flex-direction:column;gap:4px;align-items:center"></div>
@@ -368,7 +539,10 @@
               <h1>Instances</h1>
               <p>Each set keeps its own built-in switches. Imported mods stay as loaded for this boot.</p>
             </div>
-            <span class="vbv-badge" id="vbv-instances-count">3 sets</span>
+            <div class="vbv-page-actions">
+              <span class="vbv-badge" id="vbv-instances-count">3 sets</span>
+              <button type="button" class="vbv-btn green" id="vbv-instance-new"><svg aria-hidden="true"><use href="#vbvi-plus"></use></svg><span>New instance</span></button>
+            </div>
           </div>
           <div class="vbv-toolbar">
             <label class="vbv-search">
@@ -384,7 +558,7 @@
         <section class="vbv-view" data-view="mods" hidden>
           <div class="vbv-page-head">
             <div>
-              <h1 id="vbv-mods-heading">Built-in mods</h1>
+              <h1 id="vbv-mods-heading">Mods</h1>
               <p>Switches for the active instance. They are saved when you press Play.</p>
             </div>
             <span class="vbv-badge" id="vbv-mods-count">20 on</span>
@@ -392,13 +566,51 @@
           <div class="vbv-toolbar vbv-toolbar-mods">
             <label class="vbv-search">
               <svg aria-hidden="true"><use href="#vbvi-search"></use></svg>
-              <input type="text" id="vbv-search-mods" placeholder="Search mods" autocomplete="off" spellcheck="false" aria-label="Search built-in mods">
+              <input type="text" id="vbv-search-mods" placeholder="Search mods" autocomplete="off" spellcheck="false" aria-label="Search mods">
             </label>
-            <button type="button" class="vbv-btn" id="vbv-mods-all">All on</button>
-            <button type="button" class="vbv-btn" id="vbv-mods-none">All off</button>
+            <button type="button" class="vbv-btn" id="vbv-mods-all">Built-ins on</button>
+            <button type="button" class="vbv-btn" id="vbv-mods-none">Built-ins off</button>
           </div>
           <div class="vbv-list" id="vbv-mod-list"></div>
-          <p class="vbv-note">Imported mods are read after the game starts. Use the in-game Launcher to switch them.</p>
+          <p class="vbv-note">Imported mods are listed from the last game start. Their switches are saved for Play; new .zip files are read then.</p>
+        </section>
+
+        <section class="vbv-view" data-view="packs" hidden>
+          <div class="vbv-page-head">
+            <div>
+              <h1>Packs</h1>
+              <p>Add resource packs and shaders before Play. Resource packs wait for the game's Resource Packs screen; shaders start with the game.</p>
+            </div>
+            <div class="vbv-page-actions">
+              <span class="vbv-badge" id="vbv-packs-count">0 added</span>
+              <button type="button" class="vbv-btn green" id="vbv-packs-play"><svg aria-hidden="true"><use href="#vbvi-play"></use></svg><span>Play</span></button>
+            </div>
+          </div>
+          <div class="vbv-pack-tabs" role="tablist" aria-label="Pack type">
+            <button type="button" class="vbv-pack-tab is-active" role="tab" aria-selected="true" data-pack-tab="resourcepack"><svg aria-hidden="true"><use href="#vbvi-image"></use></svg><span>Resource packs</span><span class="vbv-pack-count" id="vbv-pack-count-resourcepack">0</span></button>
+            <button type="button" class="vbv-pack-tab" role="tab" aria-selected="false" data-pack-tab="shader"><svg aria-hidden="true"><use href="#vbvi-spark"></use></svg><span>Shaders</span><span class="vbv-pack-count" id="vbv-pack-count-shader">0</span></button>
+          </div>
+          <div class="vbv-pack-toolbar">
+            <label class="vbv-search">
+              <svg aria-hidden="true"><use href="#vbvi-search"></use></svg>
+              <input type="text" id="vbv-pack-search" placeholder="Search Modrinth" autocomplete="off" spellcheck="false" aria-label="Search Modrinth">
+            </label>
+            <button type="button" class="vbv-btn" id="vbv-pack-import"><svg aria-hidden="true"><use href="#vbvi-upload"></use></svg><span>Import .zip</span></button>
+            <button type="button" class="vbv-btn" id="vbv-pack-browse"><img class="vbv-modrinth-logo" src="__VBV_MODRINTH_LOGO__" alt=""><span>Modrinth</span></button>
+          </div>
+          <div class="vbv-pack-warning" id="vbv-pack-warning" hidden><svg aria-hidden="true"><use href="#vbvi-info"></use></svg><span>Shader packs are experimental here. They draw terrain only and have not been checked in the game.</span></div>
+          <p class="vbv-pack-store-error" id="vbv-pack-store-error" hidden></p>
+          <div class="vbv-pack-list" id="vbv-pack-list"></div>
+          <div class="vbv-panel" id="vbv-pack-browse-panel" hidden>
+            <div class="vbv-panel-head"><h2 id="vbv-pack-browse-title">Modrinth</h2><p id="vbv-pack-browse-note">Search results. The pack downloads into this browser.</p></div>
+            <div style="padding:12px 16px 16px">
+              <div class="vbv-pack-results" id="vbv-pack-results"></div>
+              <p class="vbv-note" id="vbv-pack-search-status" hidden></p>
+              <div class="vbv-modal-actions" id="vbv-pack-more-wrap" hidden><button type="button" class="vbv-btn small" id="vbv-pack-more">Load more</button></div>
+            </div>
+          </div>
+          <p class="vbv-note" id="vbv-pack-note">Resource packs are imported the first time you open Options &gt; Resource Packs; enable the pack in that list. Shaders are chosen at Play. Both are global, not per instance.</p>
+          <input type="file" id="vbv-pack-file" accept=".zip" hidden>
         </section>
 
         <section class="vbv-view" data-view="storage" hidden>
@@ -433,11 +645,74 @@
           <p class="vbv-note">The browser asks for the folder once. <b>Reconnect</b> opens the saved folder again after a reload.</p>
         </section>
 
+        <section class="vbv-view" data-view="servers" hidden>
+          <div class="vbv-page-head">
+            <div>
+              <h1>Servers</h1>
+              <p>Keep your own Java server list. The status comes from the public mcstatus.io API.</p>
+            </div>
+            <div class="vbv-page-actions">
+              <span class="vbv-badge" id="vbv-servers-count">0 servers</span>
+              <button type="button" class="vbv-btn" id="vbv-servers-refresh"><svg aria-hidden="true"><use href="#vbvi-refresh"></use></svg><span>Refresh all</span></button>
+            </div>
+          </div>
+          <div class="vbv-panel">
+            <div class="vbv-panel-head"><h2>Add a server</h2><p>Use the host name and optional port, for example play.example.com:25565.</p></div>
+            <form class="vbv-server-page-form" id="vbv-server-add">
+              <label>Name (optional)<input id="vbv-server-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="My server"></label>
+              <label>Address<input id="vbv-server-address" type="text" maxlength="120" autocomplete="off" spellcheck="false" placeholder="play.example.com" required></label>
+              <button type="submit" class="vbv-btn green"><svg aria-hidden="true"><use href="#vbvi-plus"></use></svg><span>Add server</span></button>
+            </form>
+          </div>
+          <div class="vbv-server-list" id="vbv-servers-list"></div>
+          <p class="vbv-note">The game joins servers from its Multiplayer screen. <b>Copy</b> puts an address on the clipboard for that screen.</p>
+        </section>
+
         <section class="vbv-view" data-view="settings" hidden>
           <div class="vbv-page-head">
             <div>
               <h1>Settings</h1>
               <p>Launcher options. Game settings open after Play.</p>
+            </div>
+          </div>
+          <div class="vbv-panel">
+            <div class="vbv-panel-head"><h2>Player profile</h2><p>The game uses this name and skin. Changes are saved in the game profile.</p></div>
+            <div class="vbv-row vbv-row-block" id="vbv-username-row">
+              <div class="vbv-row-copy">
+                <strong>Username</strong><small>3 to 16 letters, numbers or underscore.</small>
+                <div class="vbv-field">
+                  <input id="vbv-username-input" type="text" maxlength="16" autocomplete="off" spellcheck="false" aria-label="Username">
+                  <button type="button" class="vbv-btn small green" id="vbv-username-save">Save name</button>
+                </div>
+                <div class="vbv-profile-note" id="vbv-profile-note" hidden></div>
+              </div>
+            </div>
+            <div class="vbv-row vbv-row-block" id="vbv-skin-row">
+              <div class="vbv-row-copy">
+                <strong>Skin</strong><small>A 64x64 or 64x32 PNG. The head and the in-game player use it.</small>
+                <div class="vbv-skin-line">
+                  <span class="vbv-avatar" id="vbv-skin-preview" data-vbv-head><svg aria-hidden="true"><use href="#vbvi-head"></use></svg></span>
+                  <button type="button" class="vbv-btn small" id="vbv-skin-pick"><svg aria-hidden="true"><use href="#vbvi-image"></use></svg><span>Choose PNG</span></button>
+                  <select id="vbv-skin-model" aria-label="Skin model"><option value="0">Classic</option><option value="1">Slim</option></select>
+                  <button type="button" class="vbv-btn small green" id="vbv-skin-save" disabled>Save skin</button>
+                  <button type="button" class="vbv-btn small quiet" id="vbv-skin-clear">Use default</button>
+                  <input type="file" id="vbv-skin-file" accept="image/png" hidden>
+                </div>
+                <div class="vbv-skin-note" id="vbv-skin-note">The head uses the name skin when no custom skin is set.</div>
+              </div>
+            </div>
+          </div>
+          <div class="vbv-panel">
+            <div class="vbv-panel-head"><h2>Minecraft account</h2><p>WISP keeps the login. VBV never sees the password.</p></div>
+            <div class="vbv-row" id="vbv-wispcraft-panel">
+              <div class="vbv-row-copy"><strong>Link Minecraft account</strong><small>Open Wispcraft, sign in with WISP, then use the injected copy for WISP servers.</small></div>
+              <div class="vbv-row-side vbv-wisp-actions">
+                <span class="vbv-badge grey" id="vbv-wisp-status">Checking</span>
+                <button type="button" class="vbv-btn small" id="vbv-wisp-link"><svg aria-hidden="true"><use href="#vbvi-link"></use></svg><span>Open Wispcraft</span></button>
+              </div>
+            </div>
+            <div class="vbv-row">
+              <div class="vbv-row-copy"><strong>How the link works</strong><small>Wispcraft injects WISP into a copy of the page. WISP holds the account token; the game asks it for the public profile only. No password is stored here. The bundled injector lists 1.8/1.12, so test it with your 26.2 copy.</small></div>
             </div>
           </div>
           <div class="vbv-panel">
@@ -458,7 +733,7 @@
           <div class="vbv-panel">
             <div class="vbv-panel-head"><h2>In the game</h2><p>These open from the game menu after Play.</p></div>
             <div class="vbv-row">
-              <div class="vbv-row-copy"><strong>Launcher and instances</strong><small>Create, rename or delete an instance. Reload the page after imported switches change.</small></div>
+              <div class="vbv-row-copy"><strong>Launcher and instances</strong><small>Create, rename or delete a set on the Instances page. Names, icons and switches are saved.</small></div>
               <div class="vbv-row-side"><button type="button" class="vbv-btn small" data-page="instances">Instances</button></div>
             </div>
             <div class="vbv-row">
@@ -473,14 +748,19 @@
         <div class="vbv-side-section">
           <div class="vbv-side-title">Playing as</div>
           <button type="button" class="vbv-account" data-page="settings">
-            <span class="vbv-avatar"><svg aria-hidden="true"><use href="#vbvi-user"></use></svg></span>
-            <span class="vbv-account-copy"><strong>Player</strong><small>Local profile</small></span>
+            <span class="vbv-avatar" id="vbv-avatar" data-vbv-head><svg aria-hidden="true"><use href="#vbvi-head"></use></svg></span>
+            <span class="vbv-account-copy"><strong id="vbv-account-name">Player</strong><small>Eaglercraft profile</small></span>
             <svg aria-hidden="true"><use href="#vbvi-chevron-down"></use></svg>
           </button>
         </div>
         <div class="vbv-side-section">
           <div class="vbv-side-title">Instances</div>
           <div class="vbv-side-list" id="vbv-side-instances"></div>
+        </div>
+        <div class="vbv-side-section">
+          <div class="vbv-side-title">Servers</div>
+          <div class="vbv-side-list" id="vbv-side-servers"></div>
+          <button type="button" class="vbv-btn small vbv-server-manage" data-page="servers"><svg aria-hidden="true"><use href="#vbvi-server"></use></svg><span>Manage servers</span></button>
         </div>
         <div class="vbv-side-section">
           <div class="vbv-side-title">News</div>
@@ -498,6 +778,39 @@
     </div>
   </div>
 
+  <div class="vbv-modal" id="vbv-instance-dialog" hidden>
+    <div class="vbv-modal-card" role="dialog" aria-modal="true" aria-labelledby="vbv-instance-title">
+      <div class="vbv-modal-head">
+        <h2 id="vbv-instance-title">New instance</h2>
+        <button type="button" class="vbv-iconbtn" data-close-modal="vbv-instance-dialog" aria-label="Close"><svg aria-hidden="true"><use href="#vbvi-x"></use></svg></button>
+      </div>
+      <form id="vbv-instance-form">
+        <label class="vbv-modal-label">Name<input id="vbv-instance-name" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="My instance"></label>
+        <div class="vbv-field"><span style="font-size:13px;color:var(--text-dim)">Icon</span></div>
+        <div class="vbv-icon-picker" id="vbv-icon-picker" role="radiogroup" aria-label="Instance icon"></div>
+        <p class="vbv-modal-error" id="vbv-instance-error" role="alert"></p>
+        <div class="vbv-modal-actions">
+          <button type="button" class="vbv-btn danger" id="vbv-instance-delete" hidden>Delete</button>
+          <span class="spacer"></span>
+          <button type="button" class="vbv-btn" data-close-modal="vbv-instance-dialog">Cancel</button>
+          <button type="submit" class="vbv-btn green" id="vbv-instance-save">Create</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div class="vbv-modal" id="vbv-confirm-dialog" hidden>
+    <div class="vbv-modal-card" role="dialog" aria-modal="true" aria-labelledby="vbv-confirm-title">
+      <div class="vbv-modal-head">
+        <h2 id="vbv-confirm-title">Delete</h2>
+        <button type="button" class="vbv-iconbtn" data-close-modal="vbv-confirm-dialog" aria-label="Close"><svg aria-hidden="true"><use href="#vbvi-x"></use></svg></button>
+      </div>
+      <p class="vbv-confirm-copy" id="vbv-confirm-text"></p>
+      <div class="vbv-modal-actions">
+        <button type="button" class="vbv-btn" data-close-modal="vbv-confirm-dialog">Cancel</button>
+        <button type="button" class="vbv-btn danger" id="vbv-confirm-ok">Delete</button>
+      </div>
+    </div>
+  </div>
   <div class="vbv-menu" id="vbv-menu" hidden role="menu" aria-label="Instance actions"></div>
   <div class="vbv-toast" id="vbv-toast" role="status" aria-live="polite" hidden><svg aria-hidden="true"><use href="#vbvi-info"></use></svg><span></span></div>
 </div>
@@ -507,6 +820,8 @@
   "use strict";
   var STORE_KEY = "_eaglercraftX.vbv_feature_config_v2";
   var INSTANCES_KEY = "launcher.instances.v1";
+  var LAUNCHER_MODS_KEY = "vbv.launcher.mods.v1";
+  var IMPORTED_TOUCHED_KEY = "vbv.launcher.imported.v1";
   var MODS = [
     { id: "ukus-armor-hud", name: "Uku's Armor HUD", desc: "Armor and durability on the HUD." },
     { id: "simple-hud-enhanced", name: "Simple HUD Enhanced", desc: "Coordinates, FPS, direction and more." },
@@ -535,6 +850,8 @@
     home: { label: "Home", icon: "vbvi-play-o" },
     instances: { label: "Instances", icon: "vbvi-layers" },
     mods: { label: "Mods", icon: "vbvi-box" },
+    packs: { label: "Packs", icon: "vbvi-image" },
+    servers: { label: "Servers", icon: "vbvi-server" },
     storage: { label: "Storage", icon: "vbvi-folder" },
     settings: { label: "Settings", icon: "vbvi-settings" }
   };
@@ -548,6 +865,26 @@
   var homeQuery = "";
   var instancesQuery = "";
   var modsQuery = "";
+  var launcherModsCache = [];
+  var launcherModsKnown = false;
+  var importedTouched = Object.create(null);
+  var packTab = "resourcepack";
+  var packRecords = [];
+  var packStoreReady = false;
+  var packStoreError = "";
+  var packQuery = "";
+  var packResults = [];
+  var packResultsKind = "";
+  var packSearchTotal = 0;
+  var packSearchOffset = 0;
+  var packSearchStatus = "";
+  var packSearchBusy = false;
+  var packSearchSeq = 0;
+  var packInstallBusy = "";
+  var packInstallProgress = 0;
+  var packBoot = [];
+  var packDbPromise = null;
+  var packSearchTimer = 0;
   var toastTimer = 0;
   var $ = function (id) { return document.getElementById(id); };
   function esc(value) {
@@ -559,8 +896,8 @@
     return '<svg aria-hidden="true"' + (cls ? ' class="' + cls + '"' : "") + '><use href="#' + id + '"></use></svg>';
   }
   function cube(item, cls) {
-    var variant = SET_CLASS[item.id] || "is-default";
-    return '<span class="vbv-cube ' + variant + (cls ? " " + cls : "") + '">' + icon("vbvi-cube") + "</span>";
+    var preset = iconPreset(iconFor(item)) || ICON_PRESETS[0];
+    return '<span class="vbv-cube ' + preset.cls + (cls ? " " + cls : "") + '">' + icon("vbvi-cube") + "</span>";
   }
   function allIds() { return MOD_IDS.slice(); }
   function defaults() {
@@ -597,6 +934,1156 @@
     var binary = "";
     for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
     return btoa(binary);
+  }
+
+  var PROFILE_KEY = "_eaglercraftX.p";
+  var USERNAME_KEY = "_eaglercraftX.username";
+  var ICONS_KEY = "vbv.launcher.instance.icons.v1";
+  var SERVERS_KEY = "vbv.launcher.servers.v1";
+  var OLD_SERVER_KEY = "vbv.launcher.server.v1";
+  var SKIN_SIZE = 64 * 64 * 4;
+  var ICON_PRESETS = [
+    { id: "default", name: "Green", cls: "is-default" },
+    { id: "pvp", name: "Red", cls: "is-pvp" },
+    { id: "shaders", name: "Blue", cls: "is-shaders" },
+    { id: "purple", name: "Purple", cls: "is-purple" },
+    { id: "amber", name: "Amber", cls: "is-amber" },
+    { id: "teal", name: "Teal", cls: "is-teal" },
+    { id: "pink", name: "Pink", cls: "is-pink" },
+    { id: "slate", name: "Slate", cls: "is-slate" }
+  ];
+  var iconMap = {};
+  var profileState = { loaded: false, root: null, error: false, blocked: false, skinUrl: null };
+  var pendingSkin = null;
+  var avatarLoadId = 0;
+  var servers = [];
+  var serversLoaded = false;
+  var serverStatus = {};
+  var serverRequests = {};
+  var serverCheckedOnce = false;
+  var wispToolReady = false;
+  var openModalId = null;
+  var modalReturnFocus = null;
+  var confirmActionCallback = null;
+  var editInstanceId = "";
+
+  function bytesFromBase64(text) {
+    var bin = atob(String(text || ""));
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function bytesToBase64(bytes) {
+    var out = "";
+    for (var i = 0; i < bytes.length; i += 0x7000) {
+      out += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(bytes.length, i + 0x7000)));
+    }
+    return btoa(out);
+  }
+  function utf8Bytes(text) {
+    var source = String(text == null ? "" : text);
+    if (window.TextEncoder) return new TextEncoder().encode(source);
+    var bin = unescape(encodeURIComponent(source));
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function utf8Text(bytes) {
+    if (window.TextDecoder) return new TextDecoder("utf-8").decode(bytes);
+    var bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return decodeURIComponent(escape(bin));
+  }
+
+  /* Minimal NBT codec. The Eaglercraft profile ("_eaglercraftX.p") is base64 of
+     an uncompressed NBT compound. It holds the username, the skin preset and the
+     custom skin RGBA arrays. Unknown tags are kept when the profile is written. */
+  function NbtReader(bytes) {
+    this.b = bytes;
+    this.o = 0;
+    this.dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
+  NbtReader.prototype.need = function (n) {
+    if (this.o + n > this.b.length) throw new Error("NBT data is truncated");
+  };
+  NbtReader.prototype.u8 = function () { this.need(1); return this.b[this.o++]; };
+  NbtReader.prototype.i8 = function () { this.need(1); var v = this.dv.getInt8(this.o); this.o += 1; return v; };
+  NbtReader.prototype.u16 = function () { this.need(2); var v = this.dv.getUint16(this.o); this.o += 2; return v; };
+  NbtReader.prototype.i16 = function () { this.need(2); var v = this.dv.getInt16(this.o); this.o += 2; return v; };
+  NbtReader.prototype.i32 = function () { this.need(4); var v = this.dv.getInt32(this.o); this.o += 4; return v; };
+  NbtReader.prototype.i64 = function () { var hi = this.i32(); var lo = this.i32(); return { hi: hi, lo: lo }; };
+  NbtReader.prototype.f32 = function () { this.need(4); var v = this.dv.getFloat32(this.o); this.o += 4; return v; };
+  NbtReader.prototype.f64 = function () { this.need(8); var v = this.dv.getFloat64(this.o); this.o += 8; return v; };
+  NbtReader.prototype.string = function () {
+    var n = this.u16();
+    this.need(n);
+    var s = utf8Text(this.b.subarray(this.o, this.o + n));
+    this.o += n;
+    return s;
+  };
+  NbtReader.prototype.tag = function (type) {
+    var payload = this.body(type);
+    if (type === 9) return { t: 9, e: payload.e, v: payload.v };
+    return { t: type, v: payload };
+  };
+  NbtReader.prototype.body = function (type) {
+    var i, n, out;
+    switch (type) {
+      case 1: return this.i8();
+      case 2: return this.i16();
+      case 3: return this.i32();
+      case 4: return this.i64();
+      case 5: return this.f32();
+      case 6: return this.f64();
+      case 7:
+        n = this.i32();
+        if (n < 0 || n > 4 * 1024 * 1024) throw new Error("NBT byte array is too large");
+        this.need(n);
+        out = this.b.slice(this.o, this.o + n);
+        this.o += n;
+        return out;
+      case 8: return this.string();
+      case 9:
+        var listType = this.u8();
+        n = this.i32();
+        if (n < 0 || n > 100000) throw new Error("NBT list is too large");
+        out = [];
+        for (i = 0; i < n; i++) out.push(this.tag(listType));
+        return { e: listType, v: out };
+      case 10:
+        out = [];
+        for (;;) {
+          var childType = this.u8();
+          if (childType === 0) break;
+          var name = this.string();
+          out.push({ name: name, tag: this.tag(childType) });
+        }
+        return out;
+      case 11:
+        n = this.i32();
+        if (n < 0 || n > 100000) throw new Error("NBT int array is too large");
+        out = new Int32Array(n);
+        for (i = 0; i < n; i++) out[i] = this.i32();
+        return out;
+      case 12:
+        n = this.i32();
+        if (n < 0 || n > 100000) throw new Error("NBT long array is too large");
+        out = [];
+        for (i = 0; i < n; i++) out.push(this.i64());
+        return out;
+      default:
+        throw new Error("Unknown NBT tag type " + type);
+    }
+  };
+  function nbtReadBytes(bytes) {
+    var r = new NbtReader(bytes);
+    var type = r.u8();
+    if (!type) return null;
+    var name = r.string();
+    var root = r.tag(type);
+    root.name = name;
+    return root;
+  }
+  function NbtWriter() {
+    this.b = new Uint8Array(2048);
+    this.o = 0;
+  }
+  NbtWriter.prototype.need = function (n) {
+    if (this.o + n <= this.b.length) return;
+    var size = this.b.length;
+    while (size < this.o + n) size *= 2;
+    var next = new Uint8Array(size);
+    next.set(this.b.subarray(0, this.o));
+    this.b = next;
+  };
+  NbtWriter.prototype.u8 = function (v) { this.need(1); this.b[this.o++] = v & 255; };
+  NbtWriter.prototype.i8 = function (v) { this.need(1); this.b[this.o++] = v & 255; };
+  NbtWriter.prototype.u16 = function (v) { this.need(2); this.b[this.o++] = (v >> 8) & 255; this.b[this.o++] = v & 255; };
+  NbtWriter.prototype.i16 = function (v) { this.u16(v); };
+  NbtWriter.prototype.i32 = function (v) { this.need(4); this.b[this.o++] = (v >>> 24) & 255; this.b[this.o++] = (v >>> 16) & 255; this.b[this.o++] = (v >>> 8) & 255; this.b[this.o++] = v & 255; };
+  NbtWriter.prototype.i64 = function (v) { this.i32(v.hi); this.i32(v.lo); };
+  NbtWriter.prototype.f32 = function (v) { this.need(4); new DataView(this.b.buffer, this.b.byteOffset + this.o, 4).setFloat32(0, v); this.o += 4; };
+  NbtWriter.prototype.f64 = function (v) { this.need(8); new DataView(this.b.buffer, this.b.byteOffset + this.o, 8).setFloat64(0, v); this.o += 8; };
+  NbtWriter.prototype.string = function (text) {
+    var bytes = utf8Bytes(text);
+    if (bytes.length > 65535) throw new Error("NBT string is too long");
+    this.u16(bytes.length);
+    this.need(bytes.length);
+    this.b.set(bytes, this.o);
+    this.o += bytes.length;
+  };
+  NbtWriter.prototype.body = function (tag) {
+    var i, list;
+    switch (tag.t) {
+      case 1: this.i8(tag.v); break;
+      case 2: this.i16(tag.v); break;
+      case 3: this.i32(tag.v); break;
+      case 4: this.i64(tag.v); break;
+      case 5: this.f32(tag.v); break;
+      case 6: this.f64(tag.v); break;
+      case 7:
+        this.i32(tag.v.length);
+        this.need(tag.v.length);
+        this.b.set(tag.v, this.o);
+        this.o += tag.v.length;
+        break;
+      case 8: this.string(tag.v); break;
+      case 9:
+        this.u8(tag.e);
+        this.i32(tag.v.length);
+        for (i = 0; i < tag.v.length; i++) this.body(tag.v[i]);
+        break;
+      case 10:
+        for (i = 0; i < tag.v.length; i++) {
+          var child = tag.v[i];
+          this.u8(child.tag.t);
+          this.string(child.name);
+          this.body(child.tag);
+        }
+        this.u8(0);
+        break;
+      case 11:
+        this.i32(tag.v.length);
+        for (i = 0; i < tag.v.length; i++) this.i32(tag.v[i]);
+        break;
+      case 12:
+        this.i32(tag.v.length);
+        for (i = 0; i < tag.v.length; i++) this.i64(tag.v[i]);
+        break;
+      default: throw new Error("Unknown NBT tag type " + tag.t);
+    }
+  };
+  function nbtWriteBytes(root) {
+    var w = new NbtWriter();
+    w.u8(root.t);
+    w.string(root.name || "");
+    w.body(root);
+    return w.b.slice(0, w.o);
+  }
+  function nbtCompound(children) { return { t: 10, v: children || [] }; }
+  function nbtList(type, children) { return { t: 9, e: type, v: children || [] }; }
+  function nbtString(value) { return { t: 8, v: String(value == null ? "" : value) }; }
+  function nbtInt(value) { return { t: 3, v: Number(value) | 0 }; }
+  function nbtByte(value) { return { t: 1, v: Number(value) | 0 }; }
+  function nbtByteArray(bytes) { return { t: 7, v: bytes }; }
+  function nbtGet(compound, name) {
+    if (!compound || compound.t !== 10) return null;
+    for (var i = 0; i < compound.v.length; i++) {
+      if (compound.v[i].name === name) return compound.v[i].tag;
+    }
+    return null;
+  }
+  function nbtSet(compound, name, tag) {
+    for (var i = 0; i < compound.v.length; i++) {
+      if (compound.v[i].name === name) { compound.v[i].tag = tag; return; }
+    }
+    compound.v.push({ name: name, tag: tag });
+  }
+  function nbtGetInt(compound, name, fallback) {
+    var tag = nbtGet(compound, name);
+    return tag && (tag.t === 1 || tag.t === 2 || tag.t === 3) ? Number(tag.v) : fallback;
+  }
+  function nbtGetString(compound, name) {
+    var tag = nbtGet(compound, name);
+    return tag && tag.t === 8 ? tag.v : "";
+  }
+
+  function sanitizeName(value) {
+    return String(value || "").trim().replace(/[^A-Za-z0-9_]/g, "_").slice(0, 16);
+  }
+  function plainUsername() {
+    try {
+      var raw = localStorage.getItem(USERNAME_KEY);
+      if (!raw) return "";
+      return sanitizeName(decodeB64(raw));
+    } catch (e) { return ""; }
+  }
+  function loadProfile() {
+    if (profileState.loaded) return profileState;
+    profileState.loaded = true;
+    var raw = null;
+    try { raw = localStorage.getItem(PROFILE_KEY); } catch (e) {
+      profileState.blocked = true;
+      return profileState;
+    }
+    if (!raw) return profileState;
+    try {
+      var bytes = bytesFromBase64(raw);
+      if (!bytes || bytes.length < 2) throw new Error("The profile is empty");
+      if (bytes[0] === 0x1f && bytes[1] === 0x8b) throw new Error("The profile is compressed");
+      var root = nbtReadBytes(bytes);
+      if (!root || root.t !== 10) throw new Error("The profile root is not a compound");
+      profileState.root = root;
+    } catch (e) {
+      profileState.error = true;
+    }
+    return profileState;
+  }
+  function profileName() {
+    var p = loadProfile();
+    if (p.root) {
+      var stored = sanitizeName(nbtGetString(p.root, "username"));
+      if (stored) return stored;
+    }
+    return plainUsername();
+  }
+  function defaultProfileRoot(name) {
+    return nbtCompound([
+      { name: "presetSkin", tag: nbtInt(0) },
+      { name: "customSkin", tag: nbtInt(-1) },
+      { name: "presetCape", tag: nbtInt(0) },
+      { name: "customCape", tag: nbtInt(-1) },
+      { name: "username", tag: nbtString(name || "Player") },
+      { name: "hideDefaultUsernameWarning26", tag: nbtByte(1) },
+      { name: "skins", tag: nbtList(10, []) },
+      { name: "capes", tag: nbtList(10, []) }
+    ]);
+  }
+  function saveProfileRoot(root) {
+    try {
+      var bytes = nbtWriteBytes(root);
+      localStorage.setItem(PROFILE_KEY, bytesToBase64(bytes));
+      var name = nbtGetString(root, "username");
+      if (name) localStorage.setItem(USERNAME_KEY, encodeB64(name));
+      profileState.root = root;
+      profileState.error = false;
+      profileState.blocked = false;
+      profileState.loaded = true;
+      profileState.skinUrl = null;
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function profileSkin() {
+    var p = loadProfile();
+    if (!p.root) return null;
+    if (nbtGetInt(p.root, "presetSkin", 0) !== -1) return null;
+    var index = nbtGetInt(p.root, "customSkin", -1);
+    var list = nbtGet(p.root, "skins");
+    if (!list || list.t !== 9 || list.e !== 10 || index < 0 || index >= list.v.length) return null;
+    var entry = list.v[index];
+    var data = nbtGet(entry, "data");
+    if (!data || data.t !== 7 || data.v.length !== SKIN_SIZE) return null;
+    var model = nbtGetInt(entry, "model", 0);
+    if (model !== 0 && model !== 1) model = 0;
+    return { data: data.v, model: model, dataUrl: profileSkinDataUrl(data.v) };
+  }
+  // The game stores custom skin pixels as alpha, blue, green, red. The browser canvas
+  // uses red, green, blue, alpha, so both directions need a channel swap.
+  function profileSkinRgba(data) {
+    var out = new Uint8Array(SKIN_SIZE);
+    for (var i = 0; i < 4096; i++) {
+      var at = i * 4;
+      out[at] = data[at + 3];
+      out[at + 1] = data[at + 2];
+      out[at + 2] = data[at + 1];
+      out[at + 3] = data[at];
+    }
+    return out;
+  }
+  function rgbaToProfileSkin(data) {
+    var out = new Uint8Array(SKIN_SIZE);
+    for (var i = 0; i < 4096; i++) {
+      var at = i * 4;
+      out[at] = data[at + 3];
+      out[at + 1] = data[at + 2];
+      out[at + 2] = data[at + 1];
+      out[at + 3] = data[at];
+    }
+    return out;
+  }
+  function profileSkinDataUrl(data) {
+    return skinDataUrl(profileSkinRgba(data));
+  }
+  function skinDataUrl(data) {
+    var canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    var ctx = canvas.getContext("2d");
+    if (!ctx) return "";
+    var image = ctx.createImageData(64, 64);
+    image.data.set(data);
+    ctx.putImageData(image, 0, 0);
+    return canvas.toDataURL("image/png");
+  }
+
+  function loadIconMap() {
+    try {
+      var raw = localStorage.getItem(ICONS_KEY);
+      var parsed = raw ? JSON.parse(raw) : {};
+      iconMap = {};
+      if (parsed && typeof parsed === "object") {
+        for (var id in parsed) {
+          if (Object.prototype.hasOwnProperty.call(parsed, id) && iconPreset(parsed[id])) iconMap[id] = parsed[id];
+        }
+      }
+    } catch (e) { iconMap = {}; }
+    return iconMap;
+  }
+  function saveIconMap() {
+    try { localStorage.setItem(ICONS_KEY, JSON.stringify(iconMap)); } catch (e) {}
+  }
+  function iconPreset(id) {
+    for (var i = 0; i < ICON_PRESETS.length; i++) if (ICON_PRESETS[i].id === id) return ICON_PRESETS[i];
+    return null;
+  }
+  function iconFor(item) {
+    if (iconMap[item.id] && iconPreset(iconMap[item.id])) return iconMap[item.id];
+    return SET_CLASS[item.id] ? item.id : "default";
+  }
+  function gameUsername() {
+    return profileName();
+  }
+  function fetchJson(url, ms) {
+    if (!window.fetch) return Promise.reject(new Error("fetch is not available"));
+    var controller = window.AbortController ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, ms || 9000) : 0;
+    var options = { cache: "no-store" };
+    if (controller) options.signal = controller.signal;
+    return window.fetch(url, options).then(function (response) {
+      if (timer) clearTimeout(timer);
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.json();
+    }, function (error) {
+      if (timer) clearTimeout(timer);
+      throw error;
+    });
+  }
+  function isSkinUrl(url) {
+    var text = String(url || "");
+    return /^https:\/\/(textures\.minecraft\.net\/texture\/[A-Za-z0-9]+|mc-heads\.net\/skin\/[A-Za-z0-9_]+)$/.test(text) ||
+      /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(text);
+  }
+  function paintHead(el, url, image) {
+    if (!el) return;
+    var width = image.naturalWidth || 64;
+    var height = image.naturalHeight || width;
+    var scale = 36 / 8;
+    // Legacy 64x32 skins keep an opaque block where the 1.8 hat layer lives,
+    // so only 64x64 skins get the second layer.
+    var hat = height >= 64;
+    el.style.backgroundImage = hat ? 'url("' + url + '"), url("' + url + '")' : 'url("' + url + '")';
+    el.style.backgroundSize = (width * scale) + "px " + (height * scale) + "px";
+    el.style.backgroundPosition = hat
+      ? (-40 * scale) + "px " + (-8 * scale) + "px, " + (-8 * scale) + "px " + (-8 * scale) + "px"
+      : (-8 * scale) + "px " + (-8 * scale) + "px";
+    el.classList.add("has-skin");
+  }
+  function resetHeads() {
+    var heads = document.querySelectorAll("[data-vbv-head]");
+    for (var i = 0; i < heads.length; i++) {
+      heads[i].classList.remove("has-skin");
+      heads[i].style.backgroundImage = "";
+      heads[i].style.backgroundSize = "";
+      heads[i].style.backgroundPosition = "";
+    }
+  }
+  function applySkin(url, fallback) {
+    if (!isSkinUrl(url)) return;
+    var image = new Image();
+    image.onload = function () {
+      var heads = document.querySelectorAll("[data-vbv-head]");
+      for (var i = 0; i < heads.length; i++) paintHead(heads[i], url, image);
+    };
+    image.onerror = function () {
+      resetHeads();
+      try {
+        var cached = JSON.parse(localStorage.getItem(SKIN_CACHE_KEY) || "null");
+        if (cached && cached.url === url) localStorage.removeItem(SKIN_CACHE_KEY);
+      } catch (e) {}
+      if (fallback && fallback !== url) {
+        try { localStorage.setItem(SKIN_CACHE_KEY, JSON.stringify({ name: gameUsername(), url: fallback, ts: Date.now() })); } catch (e) {}
+        applySkin(fallback);
+      }
+    };
+    image.src = url;
+  }
+  function applySkinTo(el, url) {
+    if (!el || !isSkinUrl(url)) return;
+    var image = new Image();
+    image.onload = function () { paintHead(el, url, image); };
+    image.onerror = function () {
+      el.classList.remove("has-skin");
+      el.style.backgroundImage = "";
+      el.style.backgroundSize = "";
+      el.style.backgroundPosition = "";
+    };
+    image.src = url;
+  }
+  function loadAvatar(force) {
+    var name = gameUsername();
+    var nameEl = $("vbv-account-name");
+    if (nameEl) nameEl.textContent = name || "Player";
+    var loadId = ++avatarLoadId;
+    var custom = profileSkin();
+    if (custom) {
+      if (custom.dataUrl) { applySkin(custom.dataUrl); return; }
+    }
+    resetHeads();
+    if (!name || !window.fetch) return;
+    var cache = null;
+    try { cache = JSON.parse(localStorage.getItem(SKIN_CACHE_KEY) || "null"); } catch (e) { cache = null; }
+    var javaUrl = "https://mc-heads.net/skin/" + encodeURIComponent(name);
+    if (!force && cache && cache.name === name && cache.url && Date.now() - Number(cache.ts || 0) < SKIN_TTL) {
+      applySkin(cache.url, cache.url.indexOf("textures.minecraft.net") >= 0 ? javaUrl : "");
+      return;
+    }
+    var done = false;
+    function fallback() {
+      if (done || loadId !== avatarLoadId) return;
+      done = true;
+      try { localStorage.setItem(SKIN_CACHE_KEY, JSON.stringify({ name: name, url: javaUrl, ts: Date.now() })); } catch (e) {}
+      applySkin(javaUrl);
+    }
+    fetchJson("https://api.geysermc.org/v2/xbox/xuid/" + encodeURIComponent(name), 7000)
+      .then(function (lookup) {
+        if (!lookup || !lookup.xuid) return null;
+        return fetchJson("https://api.geysermc.org/v2/skin/" + encodeURIComponent(lookup.xuid), 7000);
+      })
+      .then(function (skin) {
+        if (loadId !== avatarLoadId) return;
+        if (!skin || !skin.texture_id || !/^[A-Za-z0-9]+$/.test(String(skin.texture_id))) { fallback(); return; }
+        done = true;
+        var url = "https://textures.minecraft.net/texture/" + skin.texture_id;
+        try { localStorage.setItem(SKIN_CACHE_KEY, JSON.stringify({ name: name, url: url, ts: Date.now() })); } catch (e) {}
+        applySkin(url, javaUrl);
+      })
+      .catch(fallback);
+  }
+  function initAvatar() {
+    loadAvatar(false);
+  }
+
+  function renderProfileSettings() {
+    var p = loadProfile();
+    var input = $("vbv-username-input");
+    if (input && document.activeElement !== input) input.value = profileName();
+    var note = $("vbv-profile-note");
+    var error = p.error || p.blocked;
+    if (note) {
+      if (p.blocked) {
+        note.hidden = false;
+        note.textContent = "Browser storage is blocked. The name and skin cannot be saved.";
+      } else if (p.error) {
+        note.hidden = false;
+        note.textContent = "The saved game profile is not readable. Use the in-game profile editor.";
+      } else {
+        note.hidden = true;
+      }
+    }
+    var disabled = !!error;
+    ["vbv-username-save", "vbv-username-input", "vbv-skin-pick", "vbv-skin-clear"].forEach(function (id) {
+      var el = $(id);
+      if (el) el.disabled = disabled;
+    });
+    var model = $("vbv-skin-model");
+    var custom = profileSkin();
+    if (model) {
+      model.disabled = disabled;
+      if (custom) model.value = String(custom.model);
+    }
+    var save = $("vbv-skin-save");
+    if (save) save.disabled = disabled || !pendingSkin;
+    var skinNote = $("vbv-skin-note");
+    if (skinNote) {
+      if (custom) skinNote.textContent = "Using a saved custom skin for the game and the head.";
+      else if (pendingSkin) skinNote.textContent = "Ready to save this skin. Press Save skin.";
+      else skinNote.textContent = "The head uses the name skin when no custom skin is set.";
+    }
+  }
+  function saveUsername(value) {
+    var name = String(value || "").trim();
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) {
+      toast("Use 3 to 16 letters, numbers or underscore.", false);
+      return;
+    }
+    var p = loadProfile();
+    if (p.error) { toast("The saved game profile is not readable. Use the in-game profile editor.", false); return; }
+    if (p.blocked) { toast("Browser storage is blocked.", false); return; }
+    var root = p.root || defaultProfileRoot(name);
+    nbtSet(root, "username", nbtString(name));
+    nbtSet(root, "hideDefaultUsernameWarning26", nbtByte(1));
+    if (!saveProfileRoot(root)) { toast("Could not save the name. Browser storage is blocked.", false); return; }
+    var input = $("vbv-username-input");
+    if (input) input.value = name;
+    renderProfileSettings();
+    loadAvatar(true);
+    toast("Username saved: " + name);
+  }
+  function savePendingSkin() {
+    if (!pendingSkin || pendingSkin.data.length !== SKIN_SIZE) {
+      toast("Choose a skin PNG first.", false);
+      return;
+    }
+    var p = loadProfile();
+    if (p.error) { toast("The saved game profile is not readable. Use the in-game profile editor.", false); return; }
+    if (p.blocked) { toast("Browser storage is blocked.", false); return; }
+    var root = p.root || defaultProfileRoot(gameUsername() || "Player");
+    var skins = nbtGet(root, "skins");
+    if (!skins || skins.t !== 9 || skins.e !== 10) {
+      skins = nbtList(10, []);
+      nbtSet(root, "skins", skins);
+    }
+    var index = nbtGetInt(root, "customSkin", -1);
+    var entry;
+    if (index >= 0 && index < skins.v.length) entry = skins.v[index];
+    else {
+      entry = nbtCompound([]);
+      skins.v.push(entry);
+      index = skins.v.length - 1;
+    }
+    nbtSet(entry, "name", nbtString("VBV skin"));
+    nbtSet(entry, "data", nbtByteArray(new Uint8Array(pendingSkin.data)));
+    nbtSet(entry, "model", nbtByte(pendingSkin.model));
+    nbtSet(root, "presetSkin", nbtInt(-1));
+    nbtSet(root, "customSkin", nbtInt(index));
+    if (!saveProfileRoot(root)) { toast("Could not save the skin. Browser storage is blocked.", false); return; }
+    pendingSkin = null;
+    var file = $("vbv-skin-file");
+    if (file) file.value = "";
+    renderProfileSettings();
+    loadAvatar(true);
+    toast("Skin saved for the game and the head.");
+  }
+  function clearCustomSkin() {
+    var p = loadProfile();
+    if (!p.root) { toast("No saved custom skin.", false); return; }
+    if (p.error) { toast("The saved game profile is not readable. Use the in-game profile editor.", false); return; }
+    nbtSet(p.root, "presetSkin", nbtInt(0));
+    nbtSet(p.root, "customSkin", nbtInt(-1));
+    if (!saveProfileRoot(p.root)) { toast("Could not save the default skin. Browser storage is blocked.", false); return; }
+    pendingSkin = null;
+    var file = $("vbv-skin-file");
+    if (file) file.value = "";
+    renderProfileSettings();
+    loadAvatar(true);
+    toast("The game uses the default skin.");
+  }
+  function copySkinRect(src, dst, dx1, dy1, dx2, dy2, sx1, sy1, sx2, sy2) {
+    var flip = dx1 > dx2;
+    var dstX = flip ? dx2 : dx1;
+    var w = sx2 - sx1;
+    var h = sy2 - sy1;
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        var at = ((sy1 + y) * 64 + sx1 + x) * 4;
+        var to = ((dy1 + y) * 64 + dstX + (flip ? w - x - 1 : x)) * 4;
+        dst[to] = src[at];
+        dst[to + 1] = src[at + 1];
+        dst[to + 2] = src[at + 2];
+        dst[to + 3] = src[at + 3];
+      }
+    }
+  }
+  function convertSkin64x32(src, dst) {
+    copySkinRect(src, dst, 0, 0, 0, 0, 0, 0, 64, 32);
+    copySkinRect(src, dst, 24, 48, 20, 52, 4, 16, 8, 20);
+    copySkinRect(src, dst, 28, 48, 24, 52, 8, 16, 12, 20);
+    copySkinRect(src, dst, 20, 52, 16, 64, 8, 20, 12, 32);
+    copySkinRect(src, dst, 24, 52, 20, 64, 4, 20, 8, 32);
+    copySkinRect(src, dst, 28, 52, 24, 64, 0, 20, 4, 32);
+    copySkinRect(src, dst, 32, 52, 28, 64, 12, 20, 16, 32);
+    copySkinRect(src, dst, 40, 48, 36, 52, 44, 16, 48, 20);
+    copySkinRect(src, dst, 44, 48, 40, 52, 48, 16, 52, 20);
+    copySkinRect(src, dst, 36, 52, 32, 64, 48, 20, 52, 32);
+    copySkinRect(src, dst, 40, 52, 36, 64, 44, 20, 48, 32);
+    copySkinRect(src, dst, 44, 52, 40, 64, 40, 20, 44, 32);
+    copySkinRect(src, dst, 48, 52, 44, 64, 52, 20, 56, 32);
+  }
+  function forceSkinAlpha(rgba) {
+    for (var y = 20; y < 32; y++) {
+      for (var x = 16; x < 40; x++) rgba[(y * 64 + x) * 4 + 3] = 255;
+    }
+  }
+  function readSkinFile(file) {
+    if (!file) return;
+    if (!/\.png$/i.test(file.name) && file.type !== "image/png") {
+      toast("Choose a PNG skin.", false);
+      return;
+    }
+    if (file.size > 1024 * 1024) {
+      toast("The skin file is larger than 1 MB.", false);
+      return;
+    }
+    var note = $("vbv-skin-note");
+    var url = URL.createObjectURL(file);
+    var image = new Image();
+    image.onload = function () {
+      URL.revokeObjectURL(url);
+      if (image.naturalWidth !== 64 || (image.naturalHeight !== 64 && image.naturalHeight !== 32)) {
+        if (note) { note.className = "vbv-skin-note is-warn"; note.textContent = "Use a 64x64 or 64x32 PNG."; }
+        toast("Use a 64x64 or 64x32 PNG skin.", false);
+        return;
+      }
+      var canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 64;
+      var ctx = canvas.getContext("2d");
+      if (!ctx) { toast("The browser cannot read this image.", false); return; }
+      ctx.drawImage(image, 0, 0);
+      var source = new Uint8Array(ctx.getImageData(0, 0, 64, 64).data);
+      var rgba = image.naturalHeight === 32 ? new Uint8Array(SKIN_SIZE) : source;
+      if (image.naturalHeight === 32) convertSkin64x32(source, rgba);
+      forceSkinAlpha(rgba);
+      var model = $("vbv-skin-model");
+      pendingSkin = { data: rgbaToProfileSkin(rgba), model: model ? Number(model.value) === 1 ? 1 : 0 : 0, dataUrl: skinDataUrl(rgba) };
+      if (note) { note.className = "vbv-skin-note"; note.textContent = "Ready to save this skin. Press Save skin."; }
+      var preview = $("vbv-skin-preview");
+      if (preview) applySkinTo(preview, pendingSkin.dataUrl);
+      var save = $("vbv-skin-save");
+      if (save) save.disabled = false;
+      var input = $("vbv-skin-file");
+      if (input) input.value = "";
+    };
+    image.onerror = function () {
+      URL.revokeObjectURL(url);
+      toast("The image could not be read.", false);
+    };
+    image.src = url;
+  }
+  function initProfileSettings() {
+    var saveName = $("vbv-username-save");
+    if (saveName) saveName.addEventListener("click", function () { saveUsername($("vbv-username-input") ? $("vbv-username-input").value : ""); });
+    var nameInput = $("vbv-username-input");
+    if (nameInput) nameInput.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") { event.preventDefault(); saveUsername(nameInput.value); }
+    });
+    var pick = $("vbv-skin-pick");
+    var file = $("vbv-skin-file");
+    if (pick && file) pick.addEventListener("click", function () { file.click(); });
+    if (file) file.addEventListener("change", function () { readSkinFile(file.files && file.files[0]); });
+    var saveSkin = $("vbv-skin-save");
+    if (saveSkin) saveSkin.addEventListener("click", savePendingSkin);
+    var clear = $("vbv-skin-clear");
+    if (clear) clear.addEventListener("click", clearCustomSkin);
+    var model = $("vbv-skin-model");
+    if (model) model.addEventListener("change", function () {
+      if (pendingSkin) pendingSkin.model = Number(model.value) === 1 ? 1 : 0;
+    });
+    renderProfileSettings();
+  }
+  function normalizeServer(value) {
+    var text = String(value || "").trim().replace(/^minecraft:\/\//i, "").replace(/^wss?:\/\//i, "").replace(/^https?:\/\//i, "");
+    text = text.split("/")[0];
+    return /^[A-Za-z0-9._:-]{1,120}$/.test(text) ? text : "";
+  }
+  function serverIconHtml(server) {
+    if (server && typeof server.icon === "string" && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(server.icon) && server.icon.length < 200000) {
+      return '<img src="' + server.icon + '" alt="">';
+    }
+    return icon("vbvi-server");
+  }
+  function loadServers() {
+    if (serversLoaded) return servers;
+    serversLoaded = true;
+    var list = [];
+    try {
+      var raw = localStorage.getItem(SERVERS_KEY);
+      if (raw) list = JSON.parse(raw);
+    } catch (e) { list = []; }
+    if (!Array.isArray(list)) list = [];
+    servers = list.filter(function (item) {
+      return item && typeof item.id === "string" && typeof item.address === "string" && normalizeServer(item.address);
+    }).slice(0, 50).map(function (item) {
+      return {
+        id: item.id,
+        name: String(item.name || item.address).trim().slice(0, 40) || item.address,
+        address: normalizeServer(item.address),
+        icon: typeof item.icon === "string" ? item.icon : "",
+        addedAt: Number(item.addedAt) || 0
+      };
+    });
+    if (!servers.length) {
+      var old = "";
+      try { old = localStorage.getItem(OLD_SERVER_KEY) || ""; } catch (e) { old = ""; }
+      if (old && normalizeServer(old)) {
+        servers = [{ id: "srv-" + Date.now().toString(36), name: normalizeServer(old), address: normalizeServer(old), icon: "", addedAt: Date.now() }];
+        saveServers();
+        try { localStorage.removeItem(OLD_SERVER_KEY); } catch (e) {}
+      }
+    }
+    servers.forEach(function (item) { if (!serverStatus[item.id]) serverStatus[item.id] = { state: "unknown" }; });
+    return servers;
+  }
+  function saveServers() {
+    try { localStorage.setItem(SERVERS_KEY, JSON.stringify(servers)); return true; } catch (e) { return false; }
+  }
+  function serverById(id) {
+    for (var i = 0; i < servers.length; i++) if (servers[i].id === id) return servers[i];
+    return null;
+  }
+  function serverState(id) {
+    return serverStatus[id] || { state: "unknown" };
+  }
+  function serverStateLabel(state) {
+    if (state === "online") return "Online";
+    if (state === "offline") return "Offline";
+    if (state === "error") return "No answer";
+    if (state === "checking") return "Checking";
+    return "Not checked";
+  }
+  function renderSideServers() {
+    var el = $("vbv-side-servers");
+    if (!el) return;
+    if (!serversLoaded) loadServers();
+    if (!servers.length) { el.innerHTML = '<p class="vbv-muted">No saved servers.</p>'; return; }
+    el.innerHTML = servers.slice(0, 5).map(function (server) {
+      var state = serverState(server.id).state;
+      return '<button type="button" class="vbv-side-server-row" data-page="servers">' +
+        '<span class="vbv-server-icon">' + serverIconHtml(server) + '</span>' +
+        '<span>' + esc(server.name) + '</span>' +
+        '<span class="vbv-server-dot' + (state === "online" ? ' is-online' : '') + '" aria-label="' + serverStateLabel(state) + '"></span>' +
+      '</button>';
+    }).join("") + (servers.length > 5 ? '<p class="vbv-muted">and ' + (servers.length - 5) + ' more</p>' : "");
+  }
+  function renderServers() {
+    var list = $("vbv-servers-list");
+    if (!serversLoaded) loadServers();
+    var count = $("vbv-servers-count");
+    if (count) count.textContent = servers.length + (servers.length === 1 ? " server" : " servers");
+    if (!list) return;
+    if (!servers.length) {
+      list.innerHTML = '<div class="vbv-server-empty">No servers yet. Add one above.</div>';
+      renderSideServers();
+      return;
+    }
+    list.innerHTML = servers.map(function (server) {
+      var status = serverState(server.id);
+      var data = status.data || {};
+      var motd = "";
+      if (data.motd) {
+        if (typeof data.motd.clean === "string") motd = data.motd.clean;
+        else if (data.motd.clean && data.motd.clean.length) motd = data.motd.clean.join(" ");
+      }
+      var meta = "";
+      if (status.state === "online") {
+        var players = data.players ? (Number(data.players.online) || 0) + " / " + (Number(data.players.max) || 0) + " players" : "";
+        var version = data.version ? (data.version.name_clean || data.version.name || "") : "";
+        meta = [players, version].filter(Boolean).join(" · ");
+      }
+      var body = status.state === "checking" ? "Checking the server..." :
+        status.state === "error" ? "Could not check this server. Check the address and try again." :
+        status.state === "offline" ? "The server is offline or did not answer." :
+        status.state === "online" ? (motd || "No message of the day.") : "Press Refresh to check the status.";
+      return '<article class="vbv-server-card">' +
+        '<div class="vbv-server-card-top">' +
+          '<span class="vbv-server-icon">' + serverIconHtml(server) + '</span>' +
+          '<div class="vbv-server-title"><strong>' + esc(server.name) + '</strong><small>' + esc(server.address) + '</small></div>' +
+          '<span class="vbv-server-state is-' + status.state + '">' + serverStateLabel(status.state) + '</span>' +
+          '<div class="vbv-server-actions">' +
+            '<button type="button" class="vbv-iconbtn" data-server-refresh="' + esc(server.id) + '" aria-label="Refresh ' + esc(server.name) + '" title="Refresh"><svg aria-hidden="true"><use href="#vbvi-refresh"></use></svg></button>' +
+            '<button type="button" class="vbv-iconbtn" data-server-copy="' + esc(server.id) + '" aria-label="Copy address for ' + esc(server.name) + '" title="Copy address"><svg aria-hidden="true"><use href="#vbvi-copy"></use></svg></button>' +
+            '<button type="button" class="vbv-iconbtn" data-server-delete="' + esc(server.id) + '" aria-label="Delete ' + esc(server.name) + '" title="Delete"><svg aria-hidden="true"><use href="#vbvi-trash"></use></svg></button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="vbv-server-card-body">' + esc(body) + (meta ? '<div class="vbv-server-meta">' + esc(meta) + '</div>' : "") + '</div>' +
+      '</article>';
+    }).join("");
+    renderSideServers();
+  }
+  function addServer(name, address) {
+    if (!serversLoaded) loadServers();
+    var addr = normalizeServer(address);
+    if (!addr) { toast("Enter a server address.", false); return false; }
+    if (servers.some(function (server) { return server.address.toLowerCase() === addr.toLowerCase(); })) {
+      toast("That server is already in the list.", false);
+      return false;
+    }
+    if (servers.length >= 50) { toast("The server list is full (50).", false); return false; }
+    var cleanName = String(name || "").replace(/[\r\n\t]/g, " ").trim().slice(0, 40) || addr;
+    var entry = { id: "srv-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), name: cleanName, address: addr, icon: "", addedAt: Date.now() };
+    servers.push(entry);
+    serverStatus[entry.id] = { state: "unknown" };
+    if (!saveServers()) toast("The server was added, but browser storage is blocked.", false);
+    renderServers();
+    checkServerStatus(entry);
+    toast("Server added: " + cleanName);
+    return true;
+  }
+  function deleteServer(id) {
+    for (var i = 0; i < servers.length; i++) {
+      if (servers[i].id !== id) continue;
+      var name = servers[i].name;
+      servers.splice(i, 1);
+      delete serverStatus[id];
+      delete serverRequests[id];
+      saveServers();
+      renderServers();
+      toast("Server removed: " + name);
+      return;
+    }
+  }
+  function checkServerStatus(server, force) {
+    if (!server) return;
+    var id = server.id;
+    if (serverRequests[id] && !force) return;
+    var token = (serverRequests[id] || 0) + 1;
+    serverRequests[id] = token;
+    serverStatus[id] = { state: "checking" };
+    renderServers();
+    fetchJson("https://api.mcstatus.io/v2/status/java/" + server.address, 12000)
+      .then(function (data) {
+        if (serverRequests[id] !== token) return;
+        if (!data) throw new Error("Empty status");
+        var linked = false;
+        if (data.icon && typeof data.icon === "string" && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(data.icon) && data.icon.length < 200000 && server.icon !== data.icon) {
+          server.icon = data.icon;
+          linked = true;
+        }
+        if (linked) saveServers();
+        if (serverRequests[id] === token) delete serverRequests[id];
+        if (data.online === true || data.online === "true") serverStatus[id] = { state: "online", data: data };
+        else serverStatus[id] = { state: "offline" };
+        renderServers();
+      })
+      .catch(function () {
+        if (serverRequests[id] !== token) return;
+        delete serverRequests[id];
+        serverStatus[id] = { state: "error" };
+        renderServers();
+      });
+  }
+  function checkAllServers() {
+    if (!serversLoaded) loadServers();
+    if (!servers.length) { toast("Add a server first.", false); return; }
+    var queue = servers.slice();
+    function worker() {
+      var server = queue.shift();
+      if (!server) return Promise.resolve();
+      var done = new Promise(function (resolve) {
+        checkServerStatus(server);
+        var timer = setInterval(function () {
+          if (serverStatus[server.id] && serverStatus[server.id].state !== "checking") { clearInterval(timer); resolve(); }
+        }, 250);
+        setTimeout(function () { clearInterval(timer); resolve(); }, 14000);
+      });
+      return done.then(worker);
+    }
+    Promise.all([worker(), worker()]);
+  }
+  function copyServerAddress(id) {
+    var server = serverById(id);
+    if (!server) return;
+    var text = server.address;
+    function done() { toast("Address copied: " + text); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { toast("Could not copy the address.", false); });
+      return;
+    }
+    var area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand("copy"); done(); } catch (e) { toast("Could not copy the address.", false); }
+    area.remove();
+  }
+  function initServers() {
+    loadServers();
+    renderServers();
+    var form = $("vbv-server-add");
+    if (form) form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var name = $("vbv-server-name");
+      var address = $("vbv-server-address");
+      var ok = addServer(name ? name.value : "", address ? address.value : "");
+      if (ok) {
+        if (name) name.value = "";
+        if (address) address.value = "";
+        if (address) address.focus();
+      }
+    });
+  }
+
+  function wispApi() {
+    var w = window.wispcraft;
+    return w && typeof w.showSettingsUI === "function" ? w : null;
+  }
+  function refreshWispPanel() {
+    var status = $("vbv-wisp-status");
+    var button = $("vbv-wisp-link");
+    if (!status || !button) return;
+    var api = wispApi();
+    if (api) {
+      status.textContent = "Wispcraft ready";
+      status.className = "vbv-badge";
+      button.disabled = false;
+      button.innerHTML = '<svg aria-hidden="true"><use href="#vbvi-link"></use></svg><span>Wisp settings</span>';
+    } else if (wispToolReady) {
+      status.textContent = "Tool ready";
+      status.className = "vbv-badge grey";
+      button.disabled = false;
+      button.innerHTML = '<svg aria-hidden="true"><use href="#vbvi-link"></use></svg><span>Open Wispcraft</span>';
+    } else {
+      status.textContent = "Not in this build";
+      status.className = "vbv-badge grey";
+      button.disabled = true;
+      button.innerHTML = '<svg aria-hidden="true"><use href="#vbvi-link"></use></svg><span>Wispcraft unavailable</span>';
+    }
+  }
+  function openWispcraft() {
+    var api = wispApi();
+    if (api) {
+      try {
+        api.showSettingsUI();
+        toast("Choose your Minecraft account in Wisp settings.");
+      } catch (e) { toast("Wispcraft could not open its settings.", false); }
+      return;
+    }
+    if (wispToolReady) {
+      window.open("vbv-tools/wispcraft/index.html", "_blank", "noopener");
+      toast("Make an injected copy in Wispcraft, then sign in there.");
+      return;
+    }
+    toast("Wispcraft is not in this build. Use the split web build.", false);
+  }
+  function initWispcraft() {
+    refreshWispPanel();
+    var tries = 0;
+    var poll = setInterval(function () {
+      tries++;
+      refreshWispPanel();
+      if (wispApi() || tries >= 20) clearInterval(poll);
+    }, 500);
+    if (!window.fetch) return;
+    window.fetch("vbv-tools/wispcraft/index.html", { method: "HEAD", cache: "no-store" }).then(function (response) {
+      wispToolReady = !!response.ok;
+      refreshWispPanel();
+    }).catch(function () { refreshWispPanel(); });
+  }
+
+  function renderIconPicker(selected) {
+    var picker = $("vbv-icon-picker");
+    if (!picker) return;
+    picker.innerHTML = ICON_PRESETS.map(function (preset) {
+      return '<button type="button" role="radio" aria-checked="' + (preset.id === selected ? "true" : "false") + '" class="vbv-icon-choice' + (preset.id === selected ? " is-selected" : "") + '" data-icon-choice="' + preset.id + '">' +
+        '<span class="vbv-cube ' + preset.cls + '">' + icon("vbvi-cube") + '</span><span>' + preset.name + '</span>' +
+      '</button>';
+    }).join("");
+  }
+  function openInstanceDialog(mode, id) {
+    if (!state) loadState();
+    var dialog = $("vbv-instance-dialog");
+    if (!dialog) return;
+    editInstanceId = mode === "edit" && id ? id : "";
+    var item = editInstanceId ? state.sets[editInstanceId] : null;
+    if (mode === "edit" && !item) return;
+    var title = $("vbv-instance-title");
+    if (title) title.textContent = mode === "edit" ? "Edit instance" : "New instance";
+    var save = $("vbv-instance-save");
+    if (save) save.textContent = mode === "edit" ? "Save" : "Create";
+    var name = $("vbv-instance-name");
+    if (name) name.value = item ? item.name : "";
+    var remove = $("vbv-instance-delete");
+    if (remove) remove.hidden = !item;
+    var error = $("vbv-instance-error");
+    if (error) error.textContent = "";
+    renderIconPicker(item ? iconFor(item) : "default");
+    openModal("vbv-instance-dialog", document.activeElement);
+    if (name) { name.focus(); name.select(); }
+  }
+  function saveInstanceDialog() {
+    var nameInput = $("vbv-instance-name");
+    var error = $("vbv-instance-error");
+    var name = String(nameInput ? nameInput.value : "").trim().replace(/\s+/g, " ");
+    if (!name || name.length > 32 || !/^[A-Za-z0-9][A-Za-z0-9 ._'&()-]{0,31}$/.test(name)) {
+      if (error) error.textContent = "Use 1 to 32 letters, numbers, spaces or simple punctuation.";
+      return;
+    }
+    var duplicate = state.order.some(function (id) {
+      return id !== editInstanceId && state.sets[id] && state.sets[id].name.toLowerCase() === name.toLowerCase();
+    });
+    if (duplicate) {
+      if (error) error.textContent = "Another instance already uses that name.";
+      return;
+    }
+    var chosen = $("vbv-icon-picker") ? $("vbv-icon-picker").querySelector("[data-icon-choice][aria-checked='true']") : null;
+    var iconId = chosen ? chosen.getAttribute("data-icon-choice") : "default";
+    if (!iconPreset(iconId)) iconId = "default";
+    var saved;
+    if (editInstanceId) {
+      var item = state.sets[editInstanceId];
+      if (!item) return;
+      item.name = name;
+      iconMap[item.id] = iconId;
+      saved = saveSelection();
+      saveIconMap();
+      closeModal("vbv-instance-dialog");
+      render();
+      toast(saved ? "Instance saved: " + name : "Instance updated, but browser storage is blocked.", !!saved);
+      return;
+    }
+    var id = "custom-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+    var source = active();
+    state.sets[id] = { id: id, name: name, builtins: allIds(), importedIds: effectiveImported(source).slice(), importedTouched: true };
+    saveImportedTouched(id);
+    state.order.push(id);
+    state.active = id;
+    iconMap[id] = iconId;
+    saved = saveSelection();
+    saveIconMap();
+    closeModal("vbv-instance-dialog");
+    if (page !== "instances") showPage("instances", true);
+    render();
+    toast(saved ? "Instance created: " + name : "Instance created, but browser storage is blocked.", !!saved);
+  }
+  function askDeleteInstance(id) {
+    var item = state.sets[id];
+    if (!item) return;
+    if (state.order.length <= 1) { toast("Keep at least one instance.", false); return; }
+    confirmAction("Delete instance", 'Delete "' + item.name + '"? Its mod switches are removed. The game files are not touched.', "Delete", function () {
+      if (state.order.length <= 1) return;
+      var at = state.order.indexOf(id);
+      if (at >= 0) state.order.splice(at, 1);
+      delete state.sets[id];
+      delete iconMap[id];
+      if (state.active === id) state.active = state.order[0];
+      var saved = saveSelection();
+      saveIconMap();
+      render();
+      toast(saved ? "Instance deleted." : "Instance deleted, but browser storage is blocked.", !!saved);
+    });
+  }
+  function openModal(id, opener) {
+    var modal = $(id);
+    if (!modal) return;
+    if (openModalId && openModalId !== id) {
+      var previous = $(openModalId);
+      if (previous) previous.hidden = true;
+    } else {
+      modalReturnFocus = opener || document.activeElement;
+    }
+    openModalId = id;
+    modal.hidden = false;
+  }
+  function closeModal(id) {
+    if (!openModalId) return false;
+    if (id && id !== openModalId) return false;
+    var modal = $(openModalId);
+    if (modal) modal.hidden = true;
+    var restore = modalReturnFocus;
+    openModalId = null;
+    modalReturnFocus = null;
+    confirmActionCallback = null;
+    if (restore && document.contains(restore)) {
+      try { restore.focus(); } catch (e) {}
+    }
+    return true;
+  }
+  function confirmAction(title, text, label, callback) {
+    var titleEl = $("vbv-confirm-title");
+    var textEl = $("vbv-confirm-text");
+    var ok = $("vbv-confirm-ok");
+    if (!titleEl || !textEl || !ok) return;
+    titleEl.textContent = title;
+    textEl.textContent = text;
+    ok.textContent = label;
+    ok.className = "vbv-btn danger";
+    confirmActionCallback = callback;
+    openModal("vbv-confirm-dialog", document.activeElement);
+    ok.focus();
   }
   function fromConfig() {
     var raw;
@@ -636,8 +2123,68 @@
     if (!sets[active]) active = order[0];
     return { active: active, order: order, sets: sets };
   }
+  function loadLauncherMods() {
+    launcherModsKnown = false;
+    try {
+      var raw = localStorage.getItem(LAUNCHER_MODS_KEY);
+      launcherModsKnown = raw !== null;
+      var list = raw ? JSON.parse(raw) : [];
+      launcherModsCache = Array.isArray(list) ? list.filter(function (m) { return m && typeof m.id === "string" && m.id; }) : [];
+    } catch (e) { launcherModsCache = []; launcherModsKnown = false; }
+    importedTouched = Object.create(null);
+    try {
+      var rawTouched = localStorage.getItem(IMPORTED_TOUCHED_KEY) || "";
+      var map = rawTouched ? JSON.parse(rawTouched) : null;
+      if (map && typeof map === "object" && !Array.isArray(map)) {
+        Object.keys(map).forEach(function (id) { if (map[id]) importedTouched[id] = true; });
+      }
+    } catch (e) {}
+  }
+  function prettyModName(id) {
+    var text = String(id || "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+    return text ? text.replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }) : "Imported mod";
+  }
+  function importedModName(id) {
+    for (var i = 0; i < launcherModsCache.length; i++) {
+      if (launcherModsCache[i].id === id && launcherModsCache[i].name) return String(launcherModsCache[i].name);
+    }
+    return prettyModName(id);
+  }
+  function importedModsFor(item) {
+    var out = [], seen = Object.create(null);
+    launcherModsCache.forEach(function (m) {
+      if (!m || !m.id || seen[m.id]) return;
+      seen[m.id] = 1;
+      out.push({ id: m.id, name: importedModName(m.id) });
+    });
+    (item.importedIds || []).forEach(function (id) {
+      if (!id || seen[id]) return;
+      seen[id] = 1;
+      out.push({ id: id, name: importedModName(id) });
+    });
+    return out;
+  }
+  function cacheEnabledIds() {
+    return launcherModsCache.filter(function (m) { return m.enabled !== false; })
+      .map(function (m) { return m.id; });
+  }
+  function effectiveImported(item) {
+    if (!item) return [];
+    if (item.importedTouched) return (item.importedIds || []).slice();
+    if ((item.importedIds || []).length) return item.importedIds.slice();
+    return launcherModsKnown ? cacheEnabledIds() : [];
+  }
+  function saveImportedTouched(id) {
+    importedTouched[id] = true;
+    try { localStorage.setItem(IMPORTED_TOUCHED_KEY, JSON.stringify(importedTouched)); } catch (e) {}
+  }
   function loadState() {
+    loadLauncherMods();
     state = fromConfig() || defaults();
+    state.order.forEach(function (id) {
+      if (state.sets[id]) state.sets[id].importedTouched = !!importedTouched[id];
+    });
+    loadIconMap();
     return state;
   }
   function active() { return state.sets[state.active] || state.sets[state.order[0]]; }
@@ -699,6 +2246,10 @@
     if (viewport) viewport.scrollTop = 0;
     closeMenu();
     render();
+    if (page === "servers" && !serverCheckedOnce) {
+      serverCheckedOnce = true;
+      if (servers.length) checkAllServers();
+    }
   }
   function goBack() {
     if (!history.length) return;
@@ -739,6 +2290,7 @@
     return '<div class="vbv-card' + (isActive ? " is-active" : "") + '" data-instance="' + esc(item.id) + '" role="button" tabindex="0" aria-label="Use ' + esc(item.name) + '">' +
       '<div class="vbv-card-icon">' + cube(item) +
         (isActive ? '<span class="vbv-card-check" title="Active instance">' + icon("vbvi-check") + "</span>" : "") +
+        '<button type="button" class="vbv-card-menu" data-menu="' + esc(item.id) + '" aria-label="Actions for ' + esc(item.name) + '" aria-haspopup="menu">' + icon("vbvi-kebab") + "</button>" +
         '<button type="button" class="vbv-card-play" data-play="' + esc(item.id) + '" aria-label="Play ' + esc(item.name) + '">' + icon("vbvi-play") + "</button>" +
       "</div>" +
       '<div class="vbv-card-body"><strong>' + esc(item.name) + "</strong><span>" + (showVersion ? "Eaglercraft 26.2" : item.builtins.length + " mods on") + "</span></div>" +
@@ -806,6 +2358,16 @@
       '<button type="button" class="vbv-switch" role="switch" aria-checked="' + (on ? "true" : "false") + '" aria-label="' + esc(mod.name) + '" data-mod="' + esc(mod.id) + '"></button>' +
     "</div>";
   }
+  function importedRow(mod) {
+    var item = active();
+    var on = effectiveImported(item).indexOf(mod.id) >= 0;
+    return '<div class="vbv-mod">' +
+      '<span class="vbv-mod-icon" style="background:#51436e">' + icon("vbvi-box") + "</span>" +
+      '<span class="vbv-mod-copy"><strong>' + esc(mod.name) + "</strong><small>Imported mod · " + esc(mod.id) + "</small></span>" +
+      '<span class="vbv-mod-state' + (on ? "" : " off") + '">' + (on ? "On" : "Off") + "</span>" +
+      '<button type="button" class="vbv-switch" role="switch" aria-checked="' + (on ? "true" : "false") + '" aria-label="' + esc(mod.name) + '" data-imported-mod="' + esc(mod.id) + '"></button>' +
+    "</div>";
+  }
   function renderMods() {
     var list = $("vbv-mod-list");
     if (!list) return;
@@ -814,15 +2376,664 @@
     var shown = MODS.filter(function (mod) {
       return !q || mod.name.toLowerCase().indexOf(q) >= 0 || mod.desc.toLowerCase().indexOf(q) >= 0;
     });
-    list.innerHTML = shown.length ? shown.map(modRow).join("") : '<div class="vbv-mod"><span class="vbv-mod-copy">No mod matches the search.</span></div>';
+    var imported = importedModsFor(item);
+    var effective = effectiveImported(item);
+    var importedShown = imported.filter(function (mod) {
+      return !q || mod.name.toLowerCase().indexOf(q) >= 0 || mod.id.toLowerCase().indexOf(q) >= 0;
+    });
+    var importedOn = imported.filter(function (mod) { return effective.indexOf(mod.id) >= 0; }).length;
+    if (q && !shown.length && !importedShown.length) {
+      list.innerHTML = '<div class="vbv-mod"><span class="vbv-mod-copy">No mod matches the search.</span></div>';
+    } else {
+      var section = '<div class="vbv-mod-section"><span>Imported mods</span><span>' + importedOn + " on</span></div>";
+      var importedHtml = importedShown.length
+        ? importedShown.map(importedRow).join("")
+        : '<div class="vbv-mod"><span class="vbv-mod-copy"><small>' + (q ? "No imported mod matches the search." : "No imported mods yet. Import a .zip in Storage; the game reads it at Play.") + "</small></span></div>";
+      var builtinSection = shown.length
+        ? '<div class="vbv-mod-section"><span>Built-in mods</span><span>' + shown.length + " shown</span></div>"
+        : "";
+      list.innerHTML = section + importedHtml + builtinSection + shown.map(modRow).join("");
+    }
     var heading = $("vbv-mods-heading");
-    if (heading) heading.textContent = "Built-in mods · " + item.name;
+    if (heading) heading.textContent = "Mods · " + item.name;
     var count = $("vbv-mods-count");
     if (count) {
       var knownOn = item.builtins.filter(function (id) { return MOD_IDS.indexOf(id) >= 0; }).length;
       count.textContent = knownOn + " / " + MODS.length + " on";
     }
   }
+  function toggleImported(id) {
+    if (playing) return;
+    var item = active();
+    var next = effectiveImported(item);
+    var at = next.indexOf(id);
+    if (at >= 0) next.splice(at, 1); else next.push(id);
+    item.importedIds = next;
+    item.importedTouched = true;
+    saveImportedTouched(item.id);
+    var saved = saveSelection();
+    renderMods();
+    toast(saved ? "Imported mod switch saved for Play." : "The switch could not be saved.", saved);
+  }
+  /* Packs: a local IndexedDB store, a Modrinth search and the handoff to the game.
+     The page only keeps the file and its details. Java reads the pending files at
+     boot and installs them with the game's own pack code. */
+  var PACK_DB_NAME = "vbv-launcher-packs";
+  var PACK_DB_VERSION = 1;
+  var PACK_META_STORE = "meta";
+  var PACK_BYTES_STORE = "bytes";
+  var PACK_MAX_RESOURCE = 250 * 1024 * 1024;
+  var PACK_MAX_SHADER = 64 * 1024 * 1024;
+  var PACK_MAX_TOTAL = 384 * 1024 * 1024;
+
+  function packDb() {
+    if (packDbPromise) return packDbPromise;
+    packDbPromise = new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { reject(new Error("IndexedDB is not available")); return; }
+      var req = window.indexedDB.open(PACK_DB_NAME, PACK_DB_VERSION);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(PACK_META_STORE)) db.createObjectStore(PACK_META_STORE, { keyPath: "id" });
+        if (!db.objectStoreNames.contains(PACK_BYTES_STORE)) db.createObjectStore(PACK_BYTES_STORE);
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error || new Error("Could not open the pack store")); };
+      req.onblocked = function () { reject(new Error("The pack store is blocked by another tab")); };
+    });
+    return packDbPromise;
+  }
+  function packReq(store, mode, action) {
+    return packDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(store, mode);
+        var os = tx.objectStore(store);
+        var req;
+        try { req = action(os); } catch (e) { reject(e); return; }
+        tx.oncomplete = function () { resolve(req ? req.result : undefined); };
+        tx.onerror = function () { reject(tx.error || new Error("Pack storage failed")); };
+        tx.onabort = function () { reject(tx.error || new Error("Pack storage was aborted")); };
+      });
+    });
+  }
+  function packLoad() {
+    return packReq(PACK_META_STORE, "readonly", function (os) { return os.getAll(); }).then(function (rows) {
+      packRecords = (rows || []).filter(function (r) { return r && typeof r.id === "string"; });
+      packRecords.sort(function (a, b) { return (Number(b.addedAt) || 0) - (Number(a.addedAt) || 0); });
+      packStoreReady = true;
+      packStoreError = "";
+      return packRecords;
+    }).catch(function (e) {
+      packRecords = [];
+      packStoreReady = true;
+      packStoreError = "Pack storage is not available: " + (e && e.message || e);
+      return packRecords;
+    });
+  }
+  function packSaveMeta(record) {
+    return packDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(PACK_META_STORE, "readwrite");
+        tx.objectStore(PACK_META_STORE).put(record);
+        tx.oncomplete = function () { resolve(record); };
+        tx.onerror = function () { reject(tx.error || new Error("Could not save the pack")); };
+        tx.onabort = function () { reject(tx.error || new Error("Pack save was aborted")); };
+      });
+    });
+  }
+  function packPendingResources() {
+    return packRecords.filter(function (r) { return r.kind === "resourcepack" && r.pending; }).length;
+  }
+  function packHasProject(projectId) {
+    return packRecords.some(function (r) { return r.projectId === projectId; });
+  }
+  function packSave(record, buffer) {
+    var size = buffer ? buffer.byteLength : 0;
+    var max = packMaxFor(record.kind);
+    if (size > max) return Promise.reject(new Error("The pack is larger than " + Math.round(max / 1048576) + " MiB"));
+    if (record.kind === "resourcepack" && record.pending && packPendingResources() >= 16 && !packRecords.some(function (r) { return r.id === record.id; })) {
+      return Promise.reject(new Error("Up to 16 resource packs can wait for the Resource Packs screen. Open the game and import them first."));
+    }
+    var used = packRecords.reduce(function (sum, r) {
+      if (r.id === record.id || !r.pending) return sum;
+      return sum + (Number(r.size) || 0);
+    }, 0);
+    if (used + size > PACK_MAX_TOTAL) return Promise.reject(new Error("The pack store is full (384 MiB). Remove a pack first."));
+    return packDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction([PACK_META_STORE, PACK_BYTES_STORE], "readwrite");
+        tx.objectStore(PACK_META_STORE).put(record);
+        tx.objectStore(PACK_BYTES_STORE).put(buffer, record.id);
+        tx.oncomplete = function () { resolve(record); };
+        tx.onerror = function () { reject(tx.error || new Error("Could not save the pack")); };
+        tx.onabort = function () { reject(tx.error || new Error("Pack save was aborted")); };
+      });
+    });
+  }
+  function packDelete(id) {
+    return packDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction([PACK_META_STORE, PACK_BYTES_STORE], "readwrite");
+        tx.objectStore(PACK_META_STORE).delete(id);
+        tx.objectStore(PACK_BYTES_STORE).delete(id);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error || new Error("Could not remove the pack")); };
+        tx.onabort = function () { reject(tx.error || new Error("Pack removal was aborted")); };
+      });
+    });
+  }
+  function packMarkInstalled(id, error) {
+    return packDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction([PACK_META_STORE, PACK_BYTES_STORE], "readwrite");
+        var meta = tx.objectStore(PACK_META_STORE);
+        var get = meta.get(id);
+        get.onsuccess = function () {
+          var record = get.result;
+          if (record) {
+            record.pending = false;
+            record.installed = !error;
+            record.error = error || "";
+            meta.put(record);
+          }
+          tx.objectStore(PACK_BYTES_STORE).delete(id);
+        };
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error || new Error("Could not update the pack")); };
+        tx.onabort = function () { reject(tx.error || new Error("Pack update was aborted")); };
+      });
+    });
+  }
+  function packMarkImported(fileName) {
+    if (!fileName) return Promise.resolve();
+    return packLoad().then(function () {
+      var match = packRecords.filter(function (r) { return r.pending && r.fileName === fileName; })[0];
+      if (match) return packMarkInstalled(match.id);
+    });
+  }
+  function packMaxFor(kind) { return kind === "shader" ? PACK_MAX_SHADER : PACK_MAX_RESOURCE; }
+  function packSafeName(name, fallback) {
+    var text = String(name || fallback || "pack.zip").replace(/[\\/]/g, "_").replace(/[^A-Za-z0-9._() +&-]/g, "_").trim();
+    if (!text) text = "pack";
+    if (!/[.]zip$/i.test(text)) text += ".zip";
+    if (text.length > 90) text = text.slice(0, 86) + ".zip";
+    return text;
+  }
+  function packUniqueName(name, id) {
+    var base = String(name || "pack.zip").replace(/[.]zip$/i, "");
+    var used = {};
+    packRecords.forEach(function (r) { if (r.id !== id && r.fileName) used[String(r.fileName).toLowerCase()] = 1; });
+    var out = name, n = 2;
+    while (used[String(out).toLowerCase()]) { out = base + " (" + n + ")" + ".zip"; n++; }
+    return out;
+  }
+  function packZipEntries(buffer) {
+    try {
+      var bytes = new Uint8Array(buffer);
+      var view = new DataView(buffer);
+      var end = -1;
+      for (var i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+        if (view.getUint32(i, true) === 0x06054b50) { end = i; break; }
+      }
+      if (end < 0) return [];
+      var count = view.getUint16(end + 10, true);
+      var offset = view.getUint32(end + 16, true);
+      var names = [];
+      var decoder = window.TextDecoder ? new TextDecoder("utf-8") : null;
+      for (var n = 0; n < count && offset + 46 <= bytes.length; n++) {
+        if (view.getUint32(offset, true) !== 0x02014b50) break;
+        var nameLen = view.getUint16(offset + 28, true);
+        var extraLen = view.getUint16(offset + 30, true);
+        var commentLen = view.getUint16(offset + 32, true);
+        var start = offset + 46;
+        var raw = bytes.subarray(start, start + nameLen);
+        var text = "";
+        if (decoder) text = decoder.decode(raw);
+        else for (var b = 0; b < raw.length; b++) text += String.fromCharCode(raw[b]);
+        names.push(text);
+        offset = start + nameLen + extraLen + commentLen;
+      }
+      return names;
+    } catch (e) { return []; }
+  }
+  function packZipHas(names, needle) {
+    for (var i = 0; i < names.length; i++) {
+      var name = String(names[i] || "").replace(/^\/+/, "");
+      if (name === needle) return true;
+      if (/^[^/]+\/pack[.]mcmeta$/.test(name) && needle === "pack.mcmeta") return true;
+      if (/^[^/]+\/shaders\//.test(name) && needle === "shaders/") return true;
+      if (name.indexOf(needle) === 0 && needle.slice(-1) === "/") return true;
+    }
+    return false;
+  }
+  function packPickVersion(versions, kind) {
+    var list = Array.isArray(versions) ? versions.slice() : [];
+    if (!list.length) return null;
+    list.sort(function (a, b) { return new Date(b.date_published) - new Date(a.date_published); });
+    if (kind === "shader") {
+      var loader = list.filter(function (v) {
+        return (v.loaders || []).some(function (l) { return l === "optifine" || l === "iris"; });
+      });
+      if (loader.length) list = loader;
+    }
+    var is26 = function (v) { return (v.game_versions || []).some(function (g) { return /^26[.]/.test(g); }); };
+    var pick = list.filter(function (v) { return v.version_type === "release" && is26(v); })[0];
+    if (!pick) pick = list.filter(function (v) { return v.version_type === "release"; })[0];
+    if (!pick) pick = list[0];
+    return pick || null;
+  }
+  function packPickFile(version) {
+    var files = ((version && version.files) || []).filter(function (f) { return /[.]zip$/i.test(f.filename || ""); });
+    return files.filter(function (f) { return f.primary; })[0] || files[0] || null;
+  }
+  function packDownload(url, size, max) {
+    var lastPaint = 0;
+    return fetch(url, { cache: "no-store" }).then(function (response) {
+      if (!response.ok) throw new Error("Download failed (HTTP " + response.status + ")");
+      var total = Number(response.headers.get("content-length")) || Number(size) || 0;
+      if (!response.body || !response.body.getReader) {
+        return response.arrayBuffer().then(function (buffer) {
+          if (buffer.byteLength > max) throw new Error("The pack is larger than the limit");
+          return buffer;
+        });
+      }
+      var reader = response.body.getReader();
+      var chunks = [];
+      var got = 0;
+      function step() {
+        return reader.read().then(function (part) {
+          if (part.done) {
+            var out = new Uint8Array(got);
+            var pos = 0;
+            for (var i = 0; i < chunks.length; i++) { out.set(chunks[i], pos); pos += chunks[i].length; }
+            return out.buffer;
+          }
+          chunks.push(part.value);
+          got += part.value.length;
+          if (got > max) throw new Error("The pack is larger than the limit");
+          packInstallProgress = total ? Math.min(99, Math.floor(got * 100 / total)) : 0;
+          if (Date.now() - lastPaint > 140) { lastPaint = Date.now(); renderPacks(); }
+          return step();
+        });
+      }
+      return step();
+    });
+  }
+  function packSha512(buffer, expected) {
+    if (!expected) return Promise.resolve();
+    if (!window.crypto || !window.crypto.subtle) return Promise.reject(new Error("This browser cannot check the download hash. Open the game on a secure page and try again."));
+    return window.crypto.subtle.digest("SHA-512", buffer).then(function (digest) {
+      var bytes = new Uint8Array(digest), hex = "";
+      for (var i = 0; i < bytes.length; i++) hex += (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16);
+      if (hex !== String(expected).toLowerCase()) throw new Error("The download did not match the Modrinth hash");
+    });
+  }
+  function packDownloads(value) {
+    var n = Number(value) || 0;
+    if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
+    if (n >= 1000) return (n / 1000).toFixed(1) + "k";
+    return String(n);
+  }
+  function packHit(id) {
+    for (var i = 0; i < packResults.length; i++) if (packResults[i].project_id === id) return packResults[i];
+    return null;
+  }
+  function packIcon(record) {
+    if (record.icon && /^https:\/\//.test(record.icon)) {
+      return '<img src="' + esc(record.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer">';
+    }
+    return icon(record.kind === "shader" ? "vbvi-spark" : "vbvi-image");
+  }
+  function packState(record) {
+    if (record.error) return { text: "Failed", cls: "is-warn", title: record.error };
+    if (record.kind === "shader") {
+      if (record.enabled) return { text: "Chosen", cls: "is-ready", title: record.installed ? "Installed and chosen." : "Installs and starts at Play." };
+      if (record.installed) return { text: "Installed", cls: "is-ready", title: "The game has this pack. Press Use to choose it." };
+      return { text: "Added", cls: "", title: "Installs at Play. Choose it to start it." };
+    }
+    if (record.installed) return { text: "Imported", cls: "is-ready", title: "The game has the file. Enable it in Options > Resource Packs." };
+    return { text: "Queued", cls: "", title: "The game imports it the first time you open Options > Resource Packs. Enable it in that list." };
+  }
+  function packRow(record) {
+    var st = packState(record);
+    var meta = (record.source === "modrinth" ? "Modrinth" : "Local") + (record.version ? " · " + record.version : "");
+    var actions = "";
+    if (record.kind === "shader" && !record.enabled && !record.error) {
+      actions += '<button type="button" class="vbv-btn small" data-pack-use="' + esc(record.id) + '">Use</button>';
+    }
+    actions += '<button type="button" class="vbv-iconbtn" data-pack-remove="' + esc(record.id) + '" aria-label="Remove ' + esc(record.name) + '" title="Remove"><svg aria-hidden="true"><use href="#vbvi-trash"></use></svg></button>';
+    return '<div class="vbv-pack-row">' +
+      '<span class="vbv-pack-icon">' + packIcon(record) + '</span>' +
+      '<span class="vbv-pack-copy"><strong>' + esc(record.name) + '</strong><small>' + esc(meta) + '</small></span>' +
+      '<span class="vbv-pack-state ' + st.cls + '" title="' + esc(st.title) + '">' + esc(st.text) + '</span>' +
+      '<span class="vbv-pack-actions">' + actions + '</span>' +
+    '</div>';
+  }
+  function packResultCard(hit) {
+    var busy = packInstallBusy === hit.project_id;
+    var added = packHasProject(hit.project_id);
+    var progress = busy && packInstallProgress > 0
+      ? '<div class="vbv-pack-progress"><span style="width:' + packInstallProgress + '%"></span></div>'
+      : "";
+    return '<article class="vbv-pack-result">' +
+      '<div class="vbv-pack-result-top">' +
+        '<span class="vbv-pack-icon">' + (hit.icon_url ? '<img src="' + esc(hit.icon_url) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : icon("vbvi-image")) + '</span>' +
+        '<div class="vbv-pack-result-title"><strong>' + esc(hit.title) + '</strong><small>' + esc(hit.author || "Modrinth") + ' · ' + esc(packDownloads(hit.downloads)) + '</small></div>' +
+      '</div>' +
+      '<p>' + esc(hit.description || "") + '</p>' +
+      progress +
+      '<button type="button" class="vbv-btn small green" data-pack-install="' + esc(hit.project_id) + '"' + (busy || added ? " disabled" : "") + '>' + (busy ? "Adding..." : (added ? "Added" : "Add to launcher")) + '</button>' +
+    '</article>';
+  }
+  function renderPackResults() {
+    var panel = $("vbv-pack-browse-panel");
+    var results = $("vbv-pack-results");
+    var status = $("vbv-pack-search-status");
+    var more = $("vbv-pack-more-wrap");
+    var title = $("vbv-pack-browse-title");
+    var shown = packResultsKind === packTab && (packResults.length > 0 || !!packSearchStatus || packSearchBusy);
+    if (panel) panel.hidden = !shown;
+    if (!shown) return;
+    if (title) title.textContent = packTab === "shader" ? "Modrinth shaders" : "Modrinth resource packs";
+    if (results) results.innerHTML = packResults.map(packResultCard).join("");
+    if (status) { status.hidden = !packSearchStatus; status.textContent = packSearchStatus; }
+    if (more) more.hidden = packSearchBusy || packResults.length >= packSearchTotal || !packResults.length;
+  }
+  function renderPacks() {
+    var list = $("vbv-pack-list");
+    var warning = $("vbv-pack-warning");
+    var storeError = $("vbv-pack-store-error");
+    var note = $("vbv-pack-note");
+    var search = $("vbv-pack-search");
+    var count = $("vbv-packs-count");
+    if (search) search.placeholder = "Search Modrinth";
+    if (warning) warning.hidden = packTab !== "shader";
+    if (storeError) { storeError.hidden = !packStoreError; storeError.textContent = packStoreError; }
+    var tabs = document.querySelectorAll("[data-pack-tab]");
+    for (var t = 0; t < tabs.length; t++) {
+      var on = tabs[t].getAttribute("data-pack-tab") === packTab;
+      tabs[t].classList.toggle("is-active", on);
+      tabs[t].setAttribute("aria-selected", on ? "true" : "false");
+    }
+    var counts = { resourcepack: 0, shader: 0 };
+    packRecords.forEach(function (r) { if (counts[r.kind] != null) counts[r.kind]++; });
+    var rc = $("vbv-pack-count-resourcepack"); if (rc) rc.textContent = counts.resourcepack;
+    var sc = $("vbv-pack-count-shader"); if (sc) sc.textContent = counts.shader;
+    if (count) count.textContent = packRecords.length + " added";
+    if (note) note.textContent = packTab === "shader"
+      ? "Shaders are chosen at Play. Only one starts; the game keeps the file in its shaderpacks folder. Shaders are global, not per instance."
+      : "Resource packs are imported the first time you open Options > Resource Packs. Enable the pack in that list; the launcher cannot select it for you. Packs are global, not per instance.";
+    if (!list) return;
+    if (!packStoreReady) {
+      list.innerHTML = '<div class="vbv-pack-empty">Reading the pack store...</div>';
+    } else {
+      var rows = packRecords.filter(function (r) { return r.kind === packTab; });
+      list.innerHTML = rows.length ? rows.map(packRow).join("") : '<div class="vbv-pack-empty">No ' + (packTab === "shader" ? "shader packs" : "resource packs") + ' added yet. Import a .zip or search Modrinth.</div>';
+    }
+    renderPackResults();
+  }
+  function packSearchNow(reset) {
+    if (reset) { packSearchOffset = 0; packResults = []; packSearchTotal = 0; }
+    var kind = packTab;
+    var seq = ++packSearchSeq;
+    var query = packQuery.trim();
+    var facets = encodeURIComponent(kind === "shader" ? '[["project_type:shader"]]' : '[["project_type:resourcepack"]]');
+    var url = "https://api.modrinth.com/v2/search?query=" + encodeURIComponent(query) + "&facets=" + facets + "&index=relevance&limit=12&offset=" + packSearchOffset;
+    packSearchBusy = true;
+    packSearchStatus = reset ? "Searching Modrinth..." : "Loading more...";
+    packResultsKind = kind;
+    renderPacks();
+    fetchJson(url, 20000).then(function (data) {
+      if (seq !== packSearchSeq) return;
+      var hits = (data && data.hits) || [];
+      var seen = {};
+      packResults.forEach(function (h) { seen[h.project_id] = 1; });
+      hits.forEach(function (h) { if (!seen[h.project_id]) { seen[h.project_id] = 1; packResults.push(h); } });
+      packSearchTotal = Number(data && data.total_hits) || 0;
+      packSearchOffset += hits.length;
+      packSearchStatus = packResults.length ? "" : "No packs found. Try another search.";
+      packSearchBusy = false;
+      renderPacks();
+    }).catch(function (e) {
+      if (seq !== packSearchSeq) return;
+      packSearchBusy = false;
+      packSearchStatus = "Modrinth could not be reached: " + (e && e.message || e);
+      renderPacks();
+    });
+  }
+  function setPackTab(kind) {
+    if (kind !== "shader") kind = "resourcepack";
+    if (packTab === kind) return;
+    packTab = kind;
+    packSearchSeq++;
+    packResults = [];
+    packResultsKind = "";
+    packSearchStatus = "";
+    packSearchBusy = false;
+    packSearchOffset = 0;
+    packSearchTotal = 0;
+    renderPacks();
+    if (packQuery.trim()) packSearchNow(true);
+  }
+  function installPackFromModrinth(projectId) {
+    if (packInstallBusy) return;
+    var hit = packHit(projectId);
+    if (!hit) return;
+    if (packHasProject(projectId)) { toast("This pack is already added. Remove it from the list first to add it again."); return; }
+    var kind = packTab;
+    var max = packMaxFor(kind);
+    if (kind === "resourcepack" && packPendingResources() >= 16) { toast("Up to 16 resource packs can wait for the Resource Packs screen. Open the game and import them first.", false); return; }
+    packInstallBusy = projectId;
+    packInstallProgress = 0;
+    renderPacks();
+    fetchJson("https://api.modrinth.com/v2/project/" + encodeURIComponent(projectId) + "/version", 20000).then(function (versions) {
+      var pick = packPickVersion(versions, kind);
+      if (!pick) throw new Error("No version was found for this pack");
+      var file = packPickFile(pick);
+      if (!file) throw new Error("The newest version has no .zip file");
+      if (Number(file.size) > max) throw new Error("The pack is larger than " + Math.round(max / 1048576) + " MiB");
+      return packDownload(file.url, file.size, max).then(function (buffer) {
+        return packSha512(buffer, file.hashes && file.hashes.sha512).then(function () {
+          var names = packZipEntries(buffer);
+          var ok = kind === "shader" ? packZipHas(names, "shaders/") : packZipHas(names, "pack.mcmeta");
+          if (!ok) throw new Error(kind === "shader" ? "This download has no shaders folder." : "This download has no pack.mcmeta.");
+          return { pick: pick, file: file, buffer: buffer };
+        });
+      });
+    }).then(function (got) {
+      var record = {
+        id: "pack-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+        kind: kind,
+        name: hit.title,
+        fileName: packUniqueName(packSafeName(got.file.filename, hit.title), ""),
+        source: "modrinth",
+        projectId: projectId,
+        version: got.pick.version_number || "",
+        icon: hit.icon_url || "",
+        enabled: kind === "shader",
+        installed: false,
+        pending: true,
+        addedAt: Date.now(),
+        size: got.buffer.byteLength,
+        error: ""
+      };
+      return packSave(record, got.buffer).then(function () {
+        if (kind === "shader") return packChooseOnly(record.id);
+      }).then(function () {
+        return packLoad();
+      }).then(function () {
+        renderPacks();
+        toast("Added: " + hit.title);
+      });
+    }).catch(function (e) {
+      toast("Could not add the pack: " + (e && e.message || e), false);
+    }).then(function () {
+      packInstallBusy = "";
+      packInstallProgress = 0;
+      renderPacks();
+    });
+  }
+  function packChooseOnly(id) {
+    return packLoad().then(function () {
+      var work = [];
+      packRecords.forEach(function (r) {
+        if (r.kind !== "shader") return;
+        var want = r.id === id;
+        if (!!r.enabled !== want) { r.enabled = want; work.push(packSaveMeta(r)); }
+      });
+      return Promise.all(work);
+    });
+  }
+  function importPackFile(file) {
+    if (!file) return;
+    var kind = packTab;
+    var max = packMaxFor(kind);
+    if (file.size > max) { toast("The pack is larger than " + Math.round(max / 1048576) + " MiB.", false); return; }
+    if (kind === "resourcepack" && packPendingResources() >= 16) { toast("Up to 16 resource packs can wait for the Resource Packs screen. Open the game and import them first.", false); return; }
+    file.arrayBuffer().then(function (buffer) {
+      var names = packZipEntries(buffer);
+      var ok = kind === "shader" ? packZipHas(names, "shaders/") : packZipHas(names, "pack.mcmeta");
+      if (!ok) {
+        toast(kind === "shader" ? "This zip has no shaders folder. Choose an OptiFine-format shader pack." : "This zip has no pack.mcmeta. Choose a resource pack.", false);
+        return;
+      }
+      var name = String(file.name || "pack.zip").replace(/[.]zip$/i, "");
+      var record = {
+        id: "pack-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+        kind: kind,
+        name: name || "Pack",
+        fileName: packUniqueName(packSafeName(file.name, name), ""),
+        source: "local",
+        projectId: "",
+        version: "",
+        icon: "",
+        enabled: kind === "shader",
+        installed: false,
+        pending: true,
+        addedAt: Date.now(),
+        size: buffer.byteLength,
+        error: ""
+      };
+      return packSave(record, buffer).then(function () {
+        if (kind === "shader") return packChooseOnly(record.id);
+      }).then(function () {
+        return packLoad();
+      }).then(function () {
+        renderPacks();
+        toast("Added: " + record.name);
+      });
+    }).catch(function (e) {
+      toast("Could not add the pack: " + (e && e.message || e), false);
+    });
+  }
+  function askRemovePack(id) {
+    var record = packRecords.filter(function (r) { return r.id === id; })[0];
+    if (!record) return;
+    var text = record.installed
+      ? 'Remove "' + record.name + '" from this launcher list? The game keeps its installed copy; remove that in game.'
+      : 'Remove "' + record.name + '" from this browser? It will not be added at Play.';
+    confirmAction("Remove pack", text, "Remove", function () {
+      packDelete(record.id).then(function () { return packLoad(); }).then(function () {
+        renderPacks();
+        toast("Removed: " + record.name);
+      }, function (e) { toast("Could not remove the pack: " + (e && e.message || e), false); });
+    });
+  }
+  function useShader(id) {
+    packChooseOnly(id).then(function () { return packLoad(); }).then(function () {
+      renderPacks();
+      toast("Shader chosen for the next Play.");
+    }, function (e) { toast("Could not choose the shader: " + (e && e.message || e), false); });
+  }
+  function initPacks() {
+    packLoad().then(renderPacks);
+    var file = $("vbv-pack-file");
+    var importButton = $("vbv-pack-import");
+    if (importButton && file) importButton.addEventListener("click", function () { file.click(); });
+    if (file) file.addEventListener("change", function () {
+      importPackFile(file.files && file.files[0]);
+      file.value = "";
+    });
+    var search = $("vbv-pack-search");
+    if (search) {
+      search.addEventListener("input", function () {
+        packQuery = search.value;
+        window.clearTimeout(packSearchTimer);
+        packSearchTimer = window.setTimeout(function () { packSearchNow(true); }, 450);
+      });
+      search.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") { event.preventDefault(); packSearchNow(true); }
+        else if (event.key === "Escape") {
+          search.value = "";
+          packQuery = "";
+          packResults = [];
+          packSearchStatus = "";
+          packResultsKind = "";
+          renderPacks();
+        }
+      });
+    }
+    var browse = $("vbv-pack-browse");
+    if (browse) browse.addEventListener("click", function () {
+      if (search) search.value = "";
+      packQuery = "";
+      packSearchNow(true);
+    });
+    var more = $("vbv-pack-more");
+    if (more) more.addEventListener("click", function () { packSearchNow(false); });
+    renderPacks();
+  }
+
+  window.VBVLauncherPacks = {
+    ready: function () {
+      return packLoad().then(function () {
+        var pending = packRecords.filter(function (r) { return r.pending; });
+        return Promise.all(pending.map(function (r) {
+          return packReq(PACK_BYTES_STORE, "readonly", function (os) { return os.get(r.id); }).then(function (buffer) {
+            r.bytes = buffer || null;
+          }).catch(function (e) {
+            r.bytes = null;
+            var why = "Could not read the stored pack: " + (e && e.message || e);
+            r.error = why;
+            return packMarkInstalled(r.id, why).catch(function () {});
+          });
+        })).then(function () {
+          packBoot = pending.filter(function (r) { return r.bytes; });
+          return packBoot.length;
+        });
+      }).catch(function () { packBoot = []; return 0; });
+    },
+    count: function () { return packBoot.length; },
+    kind: function (i) { return packBoot[i] ? packBoot[i].kind : ""; },
+    id: function (i) { return packBoot[i] ? packBoot[i].id : ""; },
+    name: function (i) { return packBoot[i] ? packBoot[i].name : ""; },
+    fileName: function (i) { return packBoot[i] ? packBoot[i].fileName : ""; },
+    enabled: function (i) { return !!(packBoot[i] && packBoot[i].enabled); },
+    bytes: function (i) { return packBoot[i] ? packBoot[i].bytes : null; },
+    installed: function (id) {
+      for (var i = 0; i < packBoot.length; i++) if (packBoot[i].id === id) packBoot[i].bytes = null;
+      return packMarkInstalled(id);
+    },
+    queued: function (id) {
+      for (var i = 0; i < packBoot.length; i++) if (packBoot[i].id === id) packBoot[i].bytes = null;
+    },
+    failed: function (id, message) {
+      for (var i = 0; i < packBoot.length; i++) if (packBoot[i].id === id) packBoot[i].bytes = null;
+      return packMarkInstalled(id, message || "Could not install");
+    },
+    imported: function (fileName) {
+      for (var i = 0; i < packBoot.length; i++) if (packBoot[i].fileName === fileName) packBoot[i].bytes = null;
+      return packMarkImported(fileName).then(function () { return packLoad(); }).then(renderPacks);
+    },
+    importFailed: function (fileName, message) {
+      if (!fileName) return Promise.resolve();
+      for (var i = 0; i < packBoot.length; i++) if (packBoot[i].fileName === fileName) packBoot[i].bytes = null;
+      return packLoad().then(function () {
+        var match = packRecords.filter(function (r) { return r.pending && r.fileName === fileName; })[0];
+        if (match) return packMarkInstalled(match.id, message || "The game could not import this pack.");
+      }).then(function () { return packLoad(); }).then(renderPacks);
+    }
+  };
+
   function render() {
     if (!state) loadState();
     renderJump();
@@ -830,6 +3041,8 @@
     renderRail();
     renderSidebar();
     renderMods();
+    renderPacks();
+    renderServers();
     var note = $("vbv-home-note");
     if (note) {
       var item = active();
@@ -842,7 +3055,8 @@
     for (var i = 0; i < state.order.length; i++) {
       var set = state.sets[state.order[i]];
       if (!set) continue;
-      text += "\n" + set.id + "\t" + set.name + "\t" + set.builtins.join(",") + "\t" + (set.importedIds || []).join(",");
+      var imported = set.importedTouched ? (set.importedIds || []) : effectiveImported(set);
+      text += "\n" + set.id + "\t" + set.name + "\t" + set.builtins.join(",") + "\t" + imported.join(",");
     }
     return text;
   }
@@ -926,7 +3140,7 @@
         toast("Mod imported. Reading the Mods folder...");
         return scanModsNow().then(function () {
           storageStatus();
-          toast("Mod imported. It loads when you press Play.");
+          toast("Mod imported. It loads at Play; its switch appears after that start.");
         });
       }, function (e) { toast("Import failed: " + e, false); })
         .catch(function (e) { toast("Import failed: " + e, false); });
@@ -947,16 +3161,29 @@
     render();
     var button = $("vbv-play");
     if (button) { button.disabled = true; button.innerHTML = icon("vbvi-play") + "<span>Starting...</span>"; }
+    var packsButton = $("vbv-packs-play");
+    if (packsButton) { packsButton.disabled = true; packsButton.innerHTML = icon("vbvi-play") + "<span>Starting...</span>"; }
+    var item = active();
+    // A saved instance from before the pre-game imported switches has no imported choice.
+    // Follow what the store had at the last start instead of turning every imported mod off.
+    if (!item.importedTouched && launcherModsKnown && !(item.importedIds || []).length) {
+      item.importedIds = cacheEnabledIds();
+    }
     var saved = saveSelection();
     toast(saved ? "Preparing the game..." : "Preparing the game. The instance could not be saved, but Play will still use it.", saved);
     scanModsNow().then(function () {
       var item = active();
-      window.__vbvPreGameLaunch = item.id + "|" + item.builtins.join(",");
+      // Omit the imported part only when this launcher has never seen the game's imported
+      // mods. An empty third part is meaningful: the player turned every imported mod off.
+      var importedKnown = item.importedTouched || (item.importedIds || []).length > 0 || launcherModsKnown;
+      window.__vbvPreGameLaunch = item.id + "|" + item.builtins.join(",")
+        + (importedKnown ? "|" + (item.importedIds || []).join(",") : "");
       if (typeof window.__vbvBeginLoad !== "function") {
         toast("The game boot hook is missing from this build.", false);
         playing = false;
         // render() keeps the static toolbar button, so put it back by hand.
         if (button) { button.disabled = false; button.innerHTML = icon("vbvi-play") + "<span>Play</span>"; }
+        if (packsButton) { packsButton.disabled = false; packsButton.innerHTML = icon("vbvi-play") + "<span>Play</span>"; }
         render();
         return;
       }
@@ -1004,8 +3231,10 @@
     menuAnchor = anchor;
     menu.innerHTML =
       '<button type="button" role="menuitem" data-instance="' + esc(id) + '">' + icon("vbvi-check") + "<span>Use this instance</span></button>" +
-      '<button type="button" role="menuitem" data-go="mods">' + icon("vbvi-box") + "<span>Built-in mods</span></button>" +
-      '<button type="button" role="menuitem" data-go="storage">' + icon("vbvi-folder") + "<span>Storage</span></button>";
+      '<button type="button" role="menuitem" data-edit-instance="' + esc(id) + '">' + icon("vbvi-pencil") + "<span>Edit instance</span></button>" +
+      '<button type="button" role="menuitem" data-go="mods">' + icon("vbvi-box") + "<span>Mods</span></button>" +
+      '<button type="button" role="menuitem" data-go="storage">' + icon("vbvi-folder") + "<span>Storage</span></button>" +
+      '<button type="button" role="menuitem" data-delete-instance="' + esc(id) + '">' + icon("vbvi-trash") + "<span>Delete instance</span></button>";
     menu.hidden = false;
     var rect = anchor.getBoundingClientRect();
     var width = menu.offsetWidth;
@@ -1025,6 +3254,10 @@
     var menuButton = target.closest("[data-menu]");
     if (menuButton) { openMenu(menuButton, menuButton.getAttribute("data-menu")); return; }
     if (target.closest("#vbv-menu")) {
+      var edit = target.closest("[data-edit-instance]");
+      if (edit) { var editId = edit.getAttribute("data-edit-instance"); closeMenu(); openInstanceDialog("edit", editId); return; }
+      var remove = target.closest("[data-delete-instance]");
+      if (remove) { var removeId = remove.getAttribute("data-delete-instance"); closeMenu(); askDeleteInstance(removeId); return; }
       var item = target.closest("[data-go], [data-instance]");
       if (item) {
         if (item.hasAttribute("data-go")) showPage(item.getAttribute("data-go"));
@@ -1033,12 +3266,54 @@
       closeMenu();
       return;
     }
+    var backdrop = target.closest(".vbv-modal");
+    if (backdrop && target === backdrop) { closeModal(backdrop.id); return; }
+    var closeButton = target.closest("[data-close-modal]");
+    if (closeButton) { closeModal(closeButton.getAttribute("data-close-modal")); return; }
+    if (target.closest("#vbv-confirm-ok")) {
+      var confirmed = confirmActionCallback;
+      closeModal("vbv-confirm-dialog");
+      if (confirmed) confirmed();
+      return;
+    }
+    if (target.closest("#vbv-instance-new")) { openInstanceDialog("create", ""); return; }
+    if (target.closest("#vbv-instance-delete")) { askDeleteInstance(editInstanceId); return; }
+    var iconChoice = target.closest("[data-icon-choice]");
+    if (iconChoice) {
+      var choices = document.querySelectorAll("#vbv-icon-picker [data-icon-choice]");
+      for (var c = 0; c < choices.length; c++) { choices[c].classList.remove("is-selected"); choices[c].setAttribute("aria-checked", "false"); }
+      iconChoice.classList.add("is-selected");
+      iconChoice.setAttribute("aria-checked", "true");
+      return;
+    }
+    var srvRefresh = target.closest("[data-server-refresh]");
+    if (srvRefresh) { checkServerStatus(serverById(srvRefresh.getAttribute("data-server-refresh")), true); return; }
+    var srvCopy = target.closest("[data-server-copy]");
+    if (srvCopy) { copyServerAddress(srvCopy.getAttribute("data-server-copy")); return; }
+    var srvRemove = target.closest("[data-server-delete]");
+    if (srvRemove) {
+      var srv = serverById(srvRemove.getAttribute("data-server-delete"));
+      if (srv) confirmAction("Delete server", 'Remove "' + srv.name + '" from the list? The server itself is not changed.', "Delete", function () { deleteServer(srv.id); });
+      return;
+    }
+    if (target.closest("#vbv-servers-refresh")) { checkAllServers(); return; }
+    if (target.closest("#vbv-wisp-link")) { openWispcraft(); return; }
     var pageButton = target.closest("[data-page]");
     if (pageButton) { showPage(pageButton.getAttribute("data-page")); return; }
     var playButton = target.closest("[data-play]");
     if (playButton) { play(playButton.getAttribute("data-play")); return; }
     var mod = target.closest("[data-mod]");
     if (mod) { toggleMod(mod.getAttribute("data-mod")); return; }
+    var importedMod = target.closest("[data-imported-mod]");
+    if (importedMod) { toggleImported(importedMod.getAttribute("data-imported-mod")); return; }
+    var packTabButton = target.closest("[data-pack-tab]");
+    if (packTabButton) { setPackTab(packTabButton.getAttribute("data-pack-tab")); return; }
+    var packInstall = target.closest("[data-pack-install]");
+    if (packInstall) { installPackFromModrinth(packInstall.getAttribute("data-pack-install")); return; }
+    var packRemove = target.closest("[data-pack-remove]");
+    if (packRemove) { askRemovePack(packRemove.getAttribute("data-pack-remove")); return; }
+    var packUse = target.closest("[data-pack-use]");
+    if (packUse) { useShader(packUse.getAttribute("data-pack-use")); return; }
     var storage = target.closest("[data-storage]");
     if (storage) {
       var action = storage.getAttribute("data-storage");
@@ -1048,7 +3323,7 @@
       else if (action === "rescan") rescan();
       return;
     }
-    if (target.closest("#vbv-play")) { play(); return; }
+    if (target.closest("#vbv-play") || target.closest("#vbv-packs-play")) { play(); return; }
     if (target.closest("#vbv-back")) { goBack(); return; }
     if (target.closest("#vbv-forward")) { goForward(); return; }
     if (target.closest("[data-sort]")) { sortMode = sortMode === "name" ? "mods" : "name"; render(); return; }
@@ -1068,17 +3343,21 @@
     if (instance) { selectInstance(instance.getAttribute("data-instance")); }
   });
   document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape") { closeMenu(); return; }
+    if (event.key === "Escape") {
+      if (closeModal()) { event.preventDefault(); return; }
+      closeMenu();
+      return;
+    }
     if ((event.key === "Enter" || event.key === " ") && event.target && event.target.classList && event.target.classList.contains("vbv-card")) {
       event.preventDefault();
       selectInstance(event.target.getAttribute("data-instance"));
       return;
     }
     if (event.key === "Tab") {
-      // The page is a modal dialog over the stopped game. Keep Tab inside it.
-      var overlay = $("launch_countdown_screen");
+      // Keep Tab inside the open dialog, or inside the launcher when no dialog is open.
+      var overlay = openModalId ? $(openModalId) : $("launch_countdown_screen");
       if (!overlay) return;
-      var nodes = overlay.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex="0"]');
+      var nodes = overlay.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]');
       var list = [];
       for (var i = 0; i < nodes.length; i++) {
         if (nodes[i].offsetParent !== null || nodes[i] === document.activeElement) list.push(nodes[i]);
@@ -1118,6 +3397,13 @@
     render();
     showPage("home", true);
     storageStatus();
+    initProfileSettings();
+    initAvatar();
+    initServers();
+    initWispcraft();
+    initPacks();
+    var instanceForm = $("vbv-instance-form");
+    if (instanceForm) instanceForm.addEventListener("submit", function (event) { event.preventDefault(); saveInstanceDialog(); });
     // Do not move the focus on open: the jump rows must start at the top of the view.
   } catch (e) {
     try {

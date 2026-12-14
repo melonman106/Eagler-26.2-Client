@@ -231,8 +231,25 @@ function vbvPatchStandaloneHtml(source) {
     html = html.slice(0, modsEnd) +
       "\n" + modsReadyMarker + "\n" +
       "try { if (window.VBVStorage && window.VBVStorage.modsReady) await window.VBVStorage.modsReady(); } " +
-      "catch (error) { console.warn(\"[VBV runtime] the Mods folder could not be read before start-up:\", error); }" +
+      "catch (error) { console.warn(\"[VBV runtime] the Mods folder could not be read before start-up:\", error); }\n" +
+      "/* VBV launcher packs ready */\n" +
+      "try { if (window.VBVLauncherPacks && window.VBVLauncherPacks.ready) await window.VBVLauncherPacks.ready(); } " +
+      "catch (error) { console.warn(\"[VBV runtime] the launcher packs could not be read before start-up:\", error); }" +
       html.slice(modsEnd);
+  }
+
+  // A tree that already has the Mods wait but not the packs wait (an older generated page)
+  // still gets the packs wait, so applying the patch twice is safe.
+  const packsReadyMarker = "/* VBV launcher packs ready */";
+  if (!html.includes(packsReadyMarker)) {
+    const modsWaitEnd = "catch (error) { console.warn(\"[VBV runtime] the Mods folder could not be read before start-up:\", error); }";
+    const at = html.indexOf(modsWaitEnd);
+    if (at < 0) throw new Error("VBV launcher packs: the Mods folder wait was not found");
+    const end = at + modsWaitEnd.length;
+    const packsWait = "\n/* VBV launcher packs ready */\n" +
+      "try { if (window.VBVLauncherPacks && window.VBVLauncherPacks.ready) await window.VBVLauncherPacks.ready(); } " +
+      "catch (error) { console.warn(\"[VBV runtime] the launcher packs could not be read before start-up:\", error); }";
+    html = html.slice(0, end) + packsWait + html.slice(end);
   }
 
   const requiredRuntime = [
@@ -242,7 +259,8 @@ function vbvPatchStandaloneHtml(source) {
     "const workerModules = enableWorkers ? await Promise.all([meshModulePromise, serverModulePromise]) : [null, null];",
     "VBV_STORAGE_MANAGER_V1",
     "VBV_WASM_GC_ASYNC_I64_BRIDGE",
-    "/* VBV mods folder ready */"
+    "/* VBV mods folder ready */",
+    "/* VBV launcher packs ready */"
   ];
   for (const token of requiredRuntime) {
     if (!html.includes(token)) {

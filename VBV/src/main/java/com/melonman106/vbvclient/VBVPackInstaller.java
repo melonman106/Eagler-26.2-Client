@@ -16,6 +16,8 @@ import net.lax1dude.eaglercraft.v1_8.internal.FileChooserResult;
  */
 public final class VBVPackInstaller {
     private static final ArrayDeque<FileChooserResult> PENDING = new ArrayDeque<>();
+    /** The launcher pack the Resource Packs screen is importing now, if any. */
+    private static String activeLauncherFile;
 
     private VBVPackInstaller() {}
 
@@ -41,5 +43,24 @@ public final class VBVPackInstaller {
 
     public static synchronized void clear() {
         PENDING.clear();
+    }
+
+    /** Called just before the screen starts importing a queued pack. */
+    public static synchronized void beginLauncherImport(String fileName) {
+        activeLauncherFile = fileName == null || fileName.isEmpty() ? null : fileName;
+    }
+
+    /** Called only after the screen reports that the import finished. */
+    public static synchronized void finishLauncherImport() {
+        String fileName = activeLauncherFile;
+        activeLauncherFile = null;
+        if (fileName != null) VBVLauncherPacks.imported(fileName);
+    }
+
+    /** Called only after the screen reports that the import failed. */
+    public static synchronized void failLauncherImport(String message) {
+        String fileName = activeLauncherFile;
+        activeLauncherFile = null;
+        if (fileName != null) VBVLauncherPacks.importFailed(fileName, message);
     }
 }

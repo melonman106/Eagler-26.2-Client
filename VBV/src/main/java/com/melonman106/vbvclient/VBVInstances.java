@@ -3,6 +3,7 @@ package com.melonman106.vbvclient;
 import com.melonman106.vbvclient.mods.ModPlatform;
 import com.melonman106.vbvclient.mods.ModStore;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -204,6 +205,7 @@ public final class VBVInstances {
                 }
             }
         }
+        if (importedPending) VBVLauncherMods.refresh();
         return new Applied(importedPending, failed);
     }
 
@@ -217,8 +219,10 @@ public final class VBVInstances {
     }
 
     /**
-     * Applies a set chosen on the pre-game launcher. It updates that instance's built-in switches and
-     * makes it active. Imported mods are left alone because they are fixed for this boot.
+     * Applies the built-in set chosen on the pre-game launcher and makes that instance active.
+     * Imported switches are written to the mod store by {@code ModBootstrap} before registration,
+     * and the launcher saves its imported set with the instance, so this method leaves imported
+     * mods alone. A file added to the Mods folder during this start stays in every instance.
      */
     public static synchronized void applyLauncherChoice(String id, Set<String> builtins) {
         load();
@@ -255,8 +259,32 @@ public final class VBVInstances {
         ModStore store = ModPlatform.store();
         if (store == null) return false;
         store.setEnabled(id, enabled);
+        VBVLauncherMods.refresh();
         importedPending = true;
         return true;
+    }
+
+    /**
+     * Adds mods read from the Mods folder during this start to every saved instance. It does not
+     * seed instances before the client has its built-in mod list; without a saved config there is
+     * nothing to update, and the normal seed reads the store after the mods are registered.
+     */
+    public static synchronized void addImportedToAllIfStored(Collection<String> ids) {
+        if (ids == null || ids.isEmpty()) return;
+        String raw;
+        try {
+            raw = VBVConfigStore.readString(KEY, "");
+        } catch (RuntimeException e) {
+            return;
+        }
+        if (raw == null || raw.isEmpty() || raw.indexOf('\t') < 0) return;
+        load();
+        boolean changed = false;
+        for (String id : ids) {
+            if (id == null || id.isBlank()) continue;
+            for (Instance instance : INSTANCES) changed |= instance.imported.add(id);
+        }
+        if (changed) save();
     }
 
     /** A newly imported mod joins the active set and waits for the page reload. */
