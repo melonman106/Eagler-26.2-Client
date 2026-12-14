@@ -32,6 +32,9 @@ public final class VBVClient {
     }
 
     public static synchronized void init() {
+        // The instances class is shared with the server worker, which has no client classes, so
+        // it reads the built-in switches through this supplier instead of calling this class.
+        VBVInstances.setBuiltinSeed(VBVInstances::clientBuiltins);
         // Publish early and retry on a later init: the first call may run before the mod store
         // is ready, and the early return below would otherwise skip the cache forever.
         VBVLauncherMods.publish();

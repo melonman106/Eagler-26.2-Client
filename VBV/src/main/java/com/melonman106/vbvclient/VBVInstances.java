@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Named launcher instances. Each one remembers which switchable built-in mods and which imported mods are on.
@@ -25,6 +26,11 @@ public final class VBVInstances {
     private static final List<Instance> INSTANCES = new ArrayList<>();
     private static String activeId = "";
     private static boolean loaded;
+    /**
+     * The client's built-in switch reader. It is a supplier so the server worker, which has no
+     * client classes, can compile this class and keep the empty default.
+     */
+    private static volatile Supplier<Set<String>> builtinSeed = () -> new LinkedHashSet<>();
     /** True after an imported switch; only a page reload can put the new set into the running game. */
     private static boolean importedPending;
 
@@ -317,7 +323,11 @@ public final class VBVInstances {
         VBVConfigStore.writeString(KEY, raw.toString());
     }
 
-    private static Set<String> currentBuiltins() {
+    /**
+     * Reads the live built-in switches. Only the client calls this: it is the supplier that
+     * {@link VBVClient#init()} installs, so the shared seed path never names a client class.
+     */
+    static Set<String> clientBuiltins() {
         Set<String> enabled = new LinkedHashSet<>();
         try {
             for (VBVModInfo info : VBVClient.getMods()) {
@@ -327,6 +337,19 @@ public final class VBVInstances {
             // a first run before the client list is ready: an empty set is still a valid default
         }
         return enabled;
+    }
+
+    /** Installed by {@link VBVClient#init()}; the server worker keeps the empty default. */
+    static void setBuiltinSeed(Supplier<Set<String>> supplier) {
+        builtinSeed = supplier == null ? () -> new LinkedHashSet<>() : supplier;
+    }
+
+    private static Set<String> currentBuiltins() {
+        try {
+            return new LinkedHashSet<>(builtinSeed.get());
+        } catch (RuntimeException ignored) {
+            return new LinkedHashSet<>();
+        }
     }
 
     private static Set<String> currentImported() {
