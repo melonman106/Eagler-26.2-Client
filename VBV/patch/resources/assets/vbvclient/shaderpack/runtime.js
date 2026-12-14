@@ -196,8 +196,11 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
 
   /** What the frame looks like; filled by setFrame(). The game textures are the block atlas and the light map the geometry uses. */
   const S = {
-    frame: 0, dt: 1 / 60, cam: [0, 64, 0], fwd: [0, 0, -1], near: 0.05, far: 256, fov: 70,
+    frame: 0, dt: 1 / 60, time: 0, cam: [0, 64, 0], fwd: [0, 0, -1], near: 0.05, far: 256, fov: 70,
     view: M.identity(), proj: M.identity(), worldTime: 6000, rain: 0, thunder: 0, wetness: 0,
+    // the pose (view, projection, camera) the last drawn frame had: what the pack's gbufferPrevious* and previousCameraPosition are. null
+    // until a frame has been drawn, and again after the picture changes size (the history buffers are new then); the current pose stands in.
+    prev: null, begun: false, dropPrev: false, timePending: false,
     atlasSize: [16, 16], tileSize: 16, atlas: null, lightmap: null, atlasMip: true, overrides: {},
   };
 
@@ -208,8 +211,22 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
    * Only what is given changes; the rest keeps its last value.
    */
   function setFrame(st) {
+    if (S.begun) {
+      // The first setFrame after a frame was drawn starts the next one: the pose the drawn frame had (all of it is still in S, nothing
+      // has been overwritten yet) becomes "the previous frame". A pack that blends the last picture into this one (temporal
+      // anti-aliasing) moves it by the difference between the two poses; with the same pose on both sides the old picture stays where it
+      // was on the screen and smears over the new one as soon as the camera moves or turns. Calling setFrame again before the next
+      // frame is drawn does not move the previous pose, and neither does a frame number that stays the same.
+      S.prev = S.dropPrev ? null : { view: S.view, proj: S.proj, invView: S.invView, invProj: S.invProj, cam: S.cam };
+      S.dropPrev = false;
+      S.begun = false;
+      S.timePending = true;
+    }
     if (st.frame !== undefined) S.frame = st.frame;
     if (st.dt !== undefined) S.dt = st.dt;
+    // frameTimeCounter is the seconds the pack has been running (OptiFine wraps it at an hour): the lengths of the frames added up, not the
+    // frame number times the last frame's length (that jumps by seconds whenever the frame length changes, and every wave and cloud with it)
+    if (S.timePending) { S.time = (S.time + S.dt) % 3600; S.timePending = false; }
     if (st.cameraPos) S.cam = Array.from(st.cameraPos);
     if (st.view) S.view = Float64Array.from(st.view);
     if (st.near !== undefined) S.near = st.near;
@@ -586,19 +603,20 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   function frameUniforms() {
     const f = S.frame;
     const cp = S.cam;
+    const pv = S.prev || { view: S.view, proj: S.proj, invView: S.invView, invProj: S.invProj, cam: S.cam };
     const near = S.near, far = S.far;
     const u = {
       gbufferModelView: S.view, gbufferModelViewInverse: S.invView, gbufferProjection: S.proj, gbufferProjectionInverse: S.invProj,
-      gbufferPreviousModelView: S.view, gbufferPreviousProjection: S.proj,
-      gbufferPreviousModelViewInverse: S.invView, gbufferPreviousProjectionInverse: S.invProj,
+      gbufferPreviousModelView: pv.view, gbufferPreviousProjection: pv.proj,
+      gbufferPreviousModelViewInverse: pv.invView, gbufferPreviousProjectionInverse: pv.invProj,
       shadowModelView: S.shadowView, shadowModelViewInverse: S.invShadowView, shadowProjection: S.shadowProj, shadowProjectionInverse: S.invShadowProj,
-      cameraPosition: cp, previousCameraPosition: cp, eyePosition: cp, relativeEyePosition: [0, 0, 0],
-      cameraPositionInt: cp.map(Math.floor), previousCameraPositionInt: cp.map(Math.floor),
-      cameraPositionFract: cp.map((x) => x - Math.floor(x)), previousCameraPositionFract: cp.map((x) => x - Math.floor(x)),
+      cameraPosition: cp, previousCameraPosition: pv.cam, eyePosition: cp, relativeEyePosition: [0, 0, 0],
+      cameraPositionInt: cp.map(Math.floor), previousCameraPositionInt: pv.cam.map(Math.floor),
+      cameraPositionFract: cp.map((x) => x - Math.floor(x)), previousCameraPositionFract: pv.cam.map((x) => x - Math.floor(x)),
       playerLookVector: S.fwd, sunPosition: S.sunPosView, moonPosition: S.moonPosView, shadowLightPosition: S.shadowLightPosView, upPosition: S.upPosView,
       near, far, viewWidth: W, viewHeight: H, aspectRatio: W / H, centerDepthSmooth: S.centerDepth, eyeAltitude: cp[1], screenBrightness: 0.5,
       eyeBrightness: S.eyeBrightness, eyeBrightnessSmooth: S.eyeBrightness, atlasSize: S.atlasSize, terrainTextureSize: S.atlasSize, terrainIconSize: S.tileSize, hideGUI: 0,
-      worldTime: S.worldTime, worldDay: 0, moonPhase: 0, frameCounter: f, frameTime: S.dt, frameTimeCounter: f * S.dt,
+      worldTime: S.worldTime, worldDay: 0, moonPhase: 0, frameCounter: f, frameTime: S.dt, frameTimeCounter: S.time,
       sunAngle: S.sunAngle, shadowAngle: S.shadowAngle, rainStrength: S.rain, wetness: S.wetness, thunderStrength: S.thunder,
       skyColor: S.skyColor, fogColor: S.fogColor, fogMode: 9729, fogShape: 0, fogDensity: 0.1, fogStart: far * 0.5, fogEnd: far,
       isEyeInWater: 0, heldItemId: 0, heldItemId2: 0, heldBlockLightValue: 0, heldBlockLightValue2: 0,
@@ -914,6 +932,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   function beginFrame(st) {
     if (st) setFrame(st);
     else { FU = frameUniforms(); frameCache = new Map(); }
+    S.begun = true;
     for (const c of customDefs) exprCtx.get(c.name); // evaluate everything once, in file order
     for (const idx of Object.keys(byIndex)) {
       const b = byIndex[idx];
@@ -1008,6 +1027,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   function resize(w, h) {
     if (w === W && h === H) return;
     W = w; H = h;
+    S.prev = null; // the history buffers are made again: there is no previous picture to line the next one up with
+    S.dropPrev = S.begun; // and the pose of the frame drawn so far is not kept as the previous one either
     freeTargets();
     allocateTargets();
   }
@@ -1027,6 +1048,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     quadLocal, worldLocal, formatInfo: (n) => formatInfo(gl, n), shadowResolution: shadowRes, rgbaTexture, mulberry32,
     /** How far from the camera the shadow map reaches (blocks), and whether the pack has a shadow program at all. */
     shadowDistance, hasShadowPass: () => passesOf('SHADOW').length > 0,
+    /** The uniform values worked out for the frame set last (a test aid). */
+    uniformValues: () => FU,
   };
 }
 

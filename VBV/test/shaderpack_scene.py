@@ -50,6 +50,8 @@ def main():
                          "depth) and check the colour and depth that come out")
     ap.add_argument("--probe-distance", type=float, default=12.0, help="with --game: the distance (blocks) of the plane the depth check draws")
     ap.add_argument("--debug-view", default="", help="with --game: show colortexN or depth in the main target instead of the final picture")
+    ap.add_argument("--expect-temporal", action="store_true",
+                    help="with --game: the pack blends frames with the previous one (its programs read the previous-frame camera), so the check of what it is told about the previous frame must find that it matters")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
@@ -59,7 +61,7 @@ def main():
     opts = {"width": args.width, "height": args.height, "frames": args.frames, "worldTime": args.time, "strips": args.strips,
             "noFloat": args.no_float, "noEntity": args.no_entity, "skipShadow": args.no_shadow, "rain": args.rain,
             "alphaRef": args.alpha_ref, "waterAlphaRef": args.water_alpha_ref,
-            "game": args.game, "probeDistance": args.probe_distance, "debugView": args.debug_view,
+            "game": args.game, "probeDistance": args.probe_distance, "debugView": args.debug_view, "expectTemporal": args.expect_temporal,
             "only": [x for x in args.only.split(",") if x] or None, "snap": [x for x in args.snap.split(",") if x]}
 
     if args.probe:
