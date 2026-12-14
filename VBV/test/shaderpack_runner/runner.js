@@ -212,7 +212,7 @@ async function vbvRun(bundle, optsIn) {
         ints.set([a.vbo, a.ibo, a.count, a.base, a.ioff, a.type, a.layer, 0], i * 8);
         floats.set([a.sec.origin[0] - cam[0], a.sec.origin[1] - cam[1], a.sec.origin[2] - cam[2], 0], i * 4);
       });
-      return { count: all.length, shadowFrom: main.length, vbos, ibos, ints, floats };
+      return { count: all.length, shadowFrom: main.length, vbos, ibos, ints, floats, entryOf: all };
     }
     const table = make(true, true);
     table.make = make;
@@ -345,11 +345,13 @@ void main() { float d = texture(uDepth, vUv).r; vec4 v = uInv * vec4(vUv * 2.0 -
       gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, dist);
     }
     let covered = 0, wrongColour = 0, wrongSky = 0;
+    const terrainMask = new Uint8Array(W * H);
     const sky8 = skyClear.slice(0, 3).map((x) => Math.round(x * 255));
     for (let i = 0; i < W * H; i++) {
       const terrain = dist[i * 4 + 1] < 1;
       if (terrain) {
         covered++;
+        terrainMask[i] = 1;
         for (let c = 0; c < 3; c++) if (Math.abs(mainPx[i * 4 + c] - finalPx[i * 4 + c]) > 1) { wrongColour++; break; }
       } else if (skyDrawn) {
         for (let c = 0; c < 3; c++) if (Math.abs(mainPx[i * 4 + c] - finalPx[i * 4 + c]) > 1) { wrongSky++; break; }
@@ -502,6 +504,71 @@ precision highp float; out vec4 o; void main() { o = vec4(1.0, 0.0, 1.0, 1.0); }
         if (changed && hi - lo < 8) report.problems.push('sky: the pack\'s sky is flat (luma ' + Math.round(lo) + ' to ' + Math.round(hi) + '): it should vary with the view direction');
       }
       if (terrainStrong > terrainPx * 0.05) report.problems.push('sky: the sky changed ' + terrainStrong + ' of ' + terrainPx + ' terrain pixels by a lot: it is drawn over the terrain');
+      clearTarget();
+      game.render(frame(0), table); // leave the runtime as it was for the checks that follow
+    }
+    // ---- check 6 (S7a): the terrain's normals. The game's vertex has none, game.js works each quad's normal out from its corners in
+    // a pre-pass. The test world knows the true normal of every vertex, so the scratch buffer is read back and compared with it, and
+    // the pack's own normal buffer (colortex1 shown as a picture) must differ from what the constant up normal gave.
+    if (rt.usesAttribute('vbv_Normal')) {
+      const nk = {};
+      g.checks.normals = nk;
+      const shotN = (on) => {
+        clearTarget();
+        const fr = frame(0);
+        fr.normals = on;
+        if (rt.buffer(1)) fr.debug = 'colortex1';
+        const r = game.render(fr, table);
+        gl.finish();
+        return { r, px: readBack(target.color, W, H, rt.formatInfo('RGBA8')) };
+      };
+      const withN = shotN(true);
+      nk.runs = { on: !!withN.r.normals };
+      // exact: the scratch buffer against the world's own normals
+      let verts = 0, exact = 0, inverted = 0, wrongSlot = 0, skipped = 0;
+      if (withN.r.normals && game.normals.buf) {
+        const nb = game.normals;
+        const raw = new Int8Array(nb.size);
+        gl.bindBuffer(gl.COPY_READ_BUFFER, nb.buf);
+        gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, raw);
+        gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+        for (let i = 0; i < table.shadowFrom; i++) {
+          const e = table.entryOf[i];
+          const quads = e.sec.layers[e.layer];
+          if (nb.off[i] < 0) { skipped += quads.length * 4; continue; }
+          quads.forEach((quad, qi) => quad.forEach((v, n) => {
+            const o = nb.off[i] + (qi * 4 + n) * 4;
+            const want = [v.d[v.src * FLOATS + 7], v.d[v.src * FLOATS + 8], v.d[v.src * FLOATS + 9]];
+            const got = [raw[o] / 127, raw[o + 1] / 127, raw[o + 2] / 127];
+            verts++;
+            if (raw[o + 3] !== 0) wrongSlot++;
+            const dot = want[0] * got[0] + want[1] * got[1] + want[2] * got[2];
+            if (dot > 0.99) exact++; else if (dot < 0) inverted++;
+          }));
+        }
+      }
+      nk.vertices = verts; nk.matching = exact; nk.inverted = inverted; nk.notCovered = skipped; nk.nonZeroFourthByte = wrongSlot;
+      // the picture: the pack's normal buffer differs from the constant up normal's on the faces that do not point up
+      const withoutN = shotN(false);
+      nk.runs.off = !!withoutN.r.normals;
+      // only terrain pixels count (the sky has no normal): the ones the pack's own picture covers, as in the colour check
+      let terrainPx = 0, changed = 0;
+      for (let i = 0; i < W * H; i++) {
+        if (!terrainMask[i]) continue;
+        terrainPx++;
+        const o = i * 4;
+        if (Math.abs(withN.px[o] - withoutN.px[o]) > 2 || Math.abs(withN.px[o + 1] - withoutN.px[o + 1]) > 2 || Math.abs(withN.px[o + 2] - withoutN.px[o + 2]) > 2) changed++;
+      }
+      nk.pictureOfBuffer1 = { pixels: terrainPx, changed };
+      if (!withN.r.normals) report.problems.push('normals: the pack reads the normal but the pre-pass did not run');
+      if (withoutN.r.normals) report.problems.push('normals: the pre-pass ran although the game asked for the constant normal');
+      if (withN.r.normals) {
+        if (verts === 0) report.problems.push('normals: no vertex was checked');
+        if (exact < verts * 0.97) report.problems.push('normals: only ' + exact + ' of ' + verts + ' vertex normals match the world\'s own');
+        if (inverted > verts * 0.01) report.problems.push('normals: ' + inverted + ' of ' + verts + ' vertex normals point the wrong way round');
+        if (wrongSlot) report.problems.push('normals: ' + wrongSlot + ' vertices have a nonzero fourth byte');
+        if (rt.buffer(1) && changed < terrainPx * 0.03) report.problems.push('normals: the pack\'s normal buffer changed on only ' + changed + ' of ' + terrainPx + ' pixels');
+      }
       clearTarget();
       game.render(frame(0), table); // leave the runtime as it was for the checks that follow
     }
