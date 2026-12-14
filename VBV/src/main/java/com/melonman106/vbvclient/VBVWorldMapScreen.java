@@ -11,6 +11,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
@@ -800,7 +801,8 @@ public final class VBVWorldMapScreen extends Screen {
         graphics.fill(left - 1, top + size, left + size + 1, top + size + 1, 0xFFFFFFFF);
         graphics.fill(left - 1, top, left, top + size, 0xFFFFFFFF);
         graphics.fill(left + size, top, left + size + 1, top + size, 0xFFFFFFFF);
-        PlayerSkin skin = player.getSkin();
+        // Player has no skin of its own; the client-side subclass does.
+        PlayerSkin skin = player instanceof AbstractClientPlayer clientPlayer ? clientPlayer.getSkin() : null;
         Identifier texture = skin != null && skin.body() != null ? skin.body().texturePath() : null;
         if (texture != null) {
             VBVUi.head(graphics, texture, left, top, size);
