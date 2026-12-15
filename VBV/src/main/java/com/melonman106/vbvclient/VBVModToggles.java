@@ -1,45 +1,30 @@
 package com.melonman106.vbvclient;
 
 /**
- * Runs a built-in mod's on/off switch for the Launcher.
+ * Reads and runs a built-in mod's on/off switch for the Mods screen and the saved config.
  *
  * <p>It flips the same switch the mod's own config page uses, so the two can never disagree: turning
- * Armor HUD off in the Launcher leaves its config page showing Off, and turning it back on there is
- * seen here. A mod with nothing to switch off (the client entry itself, the bundled pack and the
- * screenshot manager, which only adds a screen) reports {@link #canToggle(String)} false, so the
- * Launcher hides its switch instead of pretending to do something.</p>
+ * Armor HUD off with the Mods screen button leaves its config page showing Off, and turning it back
+ * on there is seen here. A mod with nothing to switch off (the client entry itself, the bundled pack
+ * and the screenshot manager, which only adds a screen) reports {@link #canToggle(String)} false, so
+ * the Mods screen hides its switch instead of pretending to do something.</p>
  */
 public final class VBVModToggles {
+    /** Every mod with a runtime switch, in the order the config lists them. */
+    private static final String[] TOGGLEABLE_IDS = {
+        "ukus-armor-hud", "simple-hud-enhanced", "mouse-tweaks", "appleskin", "gamma-utils", "zoomify",
+        "betterf3", "vbv-minimap", "jade", "betteradvancements", "enchdesc", "shulkerboxtooltip",
+        "custom-crosshair", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads", "punchy",
+        "vbv-optifine", "vbv-first-person-animations", "vbv-polytone"
+    };
+
     private VBVModToggles() {}
 
     /** True when this mod has a runtime switch, so the Mods screen should offer it. */
     public static boolean canToggle(String id) {
         if (id == null) return false;
-        switch (id) {
-            case "ukus-armor-hud":
-            case "simple-hud-enhanced":
-            case "mouse-tweaks":
-            case "appleskin":
-            case "gamma-utils":
-            case "zoomify":
-            case "betterf3":
-            case "vbv-minimap":
-            case "jade":
-            case "betteradvancements":
-            case "enchdesc":
-            case "shulkerboxtooltip":
-            case "custom-crosshair":
-            case "vbv-potion-hud":
-            case "vbv-inventory-sorter":
-            case "chatheads":
-            case "punchy":
-            case "vbv-optifine":
-            case "vbv-first-person-animations":
-            case "vbv-polytone":
-                return true;
-            default:
-                return false;
-        }
+        for (String candidate : TOGGLEABLE_IDS) if (candidate.equals(id)) return true;
+        return false;
     }
 
     /** Whether the mod is on now. Unknown or always-on mods read as on. */
@@ -69,6 +54,20 @@ public final class VBVModToggles {
             case "vbv-polytone": return VBVPolytone.isEnabled();
             default: return true;
         }
+    }
+
+    /**
+     * The ids of every switchable mod that is on now, separated by commas. Saved as
+     * {@code mods.enabled} so the pre-game launcher shows the switches the game really has.
+     */
+    public static String enabledCsv() {
+        StringBuilder out = new StringBuilder();
+        for (String id : TOGGLEABLE_IDS) {
+            if (!isEnabled(id)) continue;
+            if (out.length() > 0) out.append(',');
+            out.append(id);
+        }
+        return out.toString();
     }
 
     /** Switches the mod on or off, turns its feature off at once and saves the choice. */

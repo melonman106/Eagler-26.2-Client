@@ -67,6 +67,7 @@ public final class VBVModdedSettingsScreen extends Screen {
     private Button autoQualityButton;
     private Button lowEndButton;
     private Button longViewButton;
+    private Button ghostButton;
     private Button copyReportButton;
     private int copyLabelTicks;
 
@@ -253,9 +254,13 @@ public final class VBVModdedSettingsScreen extends Screen {
     }
 
     private void buildTools(PageTab tab) {
-        addButton(tab, "Launcher...", button ->
-            VBVNav.open(new VBVModrinthLauncherScreen(this, VBVModrinthLauncherScreen.Page.HOME)));
         addButton(tab, "Mod Settings...", button -> VBVNav.open(new VBVModsScreen(this)));
+        addButton(tab, "Schematics...", button -> VBVNav.open(new VBVLitematicaScreen(this)));
+        ghostButton = addButton(tab, ghostLabel(), button -> {
+            VBVLitematica.toggleGhost();
+            button.setMessage(ghostLabel());
+        });
+        ghostButton.active = VBVLitematica.hasSchematic();
         addButton(tab, "Diagnostics...", button -> VBVNav.open(new VBVDiagnosticsScreen(this)));
         addLink(tab, "GitHub Repo", GITHUB_URL);
         addLink(tab, "Join Discord", DISCORD_URL);
@@ -286,6 +291,18 @@ public final class VBVModdedSettingsScreen extends Screen {
         if (autoQualityButton != null) autoQualityButton.setMessage(autoQualityLabel());
         if (lowEndButton != null) lowEndButton.setMessage(lowEndLabel());
         if (longViewButton != null) longViewButton.setMessage(longViewLabel());
+        if (ghostButton != null) {
+            ghostButton.setMessage(ghostLabel());
+            ghostButton.active = VBVLitematica.hasSchematic();
+        }
+    }
+
+    /** State of the schematic ghost; the button is off while no file is loaded. */
+    private static Component ghostLabel() {
+        if (!VBVLitematica.hasSchematic()) {
+            return Component.literal("Ghost: no schematic");
+        }
+        return Component.literal("Ghost: " + (VBVLitematica.ghostOn() ? "On" : "Off"));
     }
 
     private static Component cullingLabel() {
@@ -333,9 +350,37 @@ public final class VBVModdedSettingsScreen extends Screen {
 
         if (tab.page == Page.PERFORMANCE) {
             layoutPerformance(tab, left, w, top, bottom, bh, gap);
+        } else if (tab.page == Page.TOOLS) {
+            layoutTools(tab, left, w, top, bottom, bh, gap);
         } else {
             layoutStack(tab, left, w, top, bottom, bh, gap);
         }
+    }
+
+    /** Tools is a stack too, but the Schematics button and the Ghost switch share one row. */
+    private void layoutTools(PageTab tab, int left, int w, int top, int bottom, int bh, int gap) {
+        int y = top;
+        int half = (w - 4) / 2;
+        for (int i = 0; i < tab.children.size(); i++) {
+            AbstractWidget child = tab.children.get(i);
+            if (child == ghostButton) {
+                continue;
+            }
+            if (i + 1 < tab.children.size() && tab.children.get(i + 1) == ghostButton) {
+                place(child, left, y, half, bh);
+                place(ghostButton, left + half + 4, y, w - half - 4, bh);
+            } else {
+                place(child, left, y, w, bh);
+            }
+            y += bh + gap;
+        }
+        tab.notes.clear();
+        for (String text : notesFor(tab.page)) {
+            tab.notes.addAll(wrap(text, w));
+        }
+        tab.noteY = y + 4;
+        tab.noteMax = Math.max(0,
+            Math.min(tab.notes.size(), (bottom - tab.noteY) / (font.lineHeight + 1)));
     }
 
     private void layoutPerformance(PageTab tab, int left, int w, int top, int bottom, int bh, int gap) {
@@ -390,11 +435,11 @@ public final class VBVModdedSettingsScreen extends Screen {
             case UI -> new String[] {
                 "Menu Style switches the main menu between the normal VBV menu and the Bedrock-style one.",
                 "Menu Colour sets the accent used by the VBV menus.",
-                "Keybinds rebinds the VBV hotkeys (Mods, World Map, voice chat)."
+                "Keybinds rebinds the VBV hotkeys: Mods, World Map, Zoom, Gamma, Sort, Voice, Schematics and Ghost toggle."
             };
             case TOOLS -> new String[] {
-                "Launcher has the mod on/off switches, instances, storage folder and mod import.",
-                "Mod Settings opens the mod list and each mod's config page; it no longer turns mods off.",
+                "Mod Settings opens the mod list; its crossed-out button turns a mod on and off, and Config opens each mod's page.",
+                "Schematics loads a .litematic ghost; the Ghost button (or its key) shows and hides it.",
                 "Diagnostics shows what loaded, the frame breakdown and the memory used.",
                 "GitHub Repo and Join Discord open the source code and the community chat in a new tab; hover to see the address."
             };

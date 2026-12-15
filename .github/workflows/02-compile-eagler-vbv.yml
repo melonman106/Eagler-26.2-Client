@@ -107,6 +107,7 @@ jobs:
         shell: bash
         env:
           VBV_CLIENT_VERSION: ${{ inputs.client_version }}
+          VBV_BUILD_COMMIT: ${{ github.sha }}
         run: |
           set -Eeuo pipefail
           trap 'status=$?; echo "::error::Injection step failed at line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
@@ -332,6 +333,13 @@ jobs:
           grep -q 'VBV_PREGAME_LAUNCHER' "$wasm_shell"
           grep -q 'id="launch_countdown_screen"' "$wasm_shell"
           grep -q 'await window.__vbvPregameWait;' "$wasm_shell"
+          grep -q 'id="vbv-build"' "$wasm_shell"
+          # Follow-up features: imported mods' ores, the Litematica ghost and the world backups.
+          grep -q 'VBV_MOD_WORLDGEN' eaglercraft-u2/game/src/main/java/net/minecraft/world/level/chunk/ChunkGenerator.java
+          grep -q 'VBV_SCHEMATIC' eaglercraft-u2/game/src/main/java/net/minecraft/client/Minecraft.java
+          grep -q 'VBV_SCHEMATIC' eaglercraft-u2/game/src/main/java/net/minecraft/client/renderer/LevelRenderer.java
+          grep -q 'VBV_WORLD_BACKUP' eaglercraft-u2/game/src/main/java/net/minecraft/client/Minecraft.java
+          grep -q 'VBV_WORLD_BACKUP' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVStorageScreen.java
           grep -q 'VBV_SKIP_PROFILE' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/Gui.java
           grep -q 'VBV_LOADING_THEME' eaglercraft-u2/game/src/main/java/net/lax1dude/eaglercraft/v1_8/sp/gui/EaglerIntegratedServerBusyScreen.java
           grep -q 'VBV_LOADING_THEME' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/LevelLoadingScreen.java
@@ -637,6 +645,12 @@ jobs:
           compression-level: 0
       - name: Inject visible runtime console into the main standalone HTML
         shell: bash
+        env:
+          # The version file used to fall back to 2.0.0 here because this step had no input, so a 2.5.0
+          # build reported 2.0.0 in vbv-version.txt (and in the .swbn manifest workflow 03 builds from it).
+          CLIENT_VERSION: ${{ inputs.client_version }}
+          VBV_CLIENT_VERSION: ${{ inputs.client_version }}
+          VBV_BUILD_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           cp eaglercraft-26.2-vbv-herz.html eaglercraft-26.2-vbv-herz-pre-console.html
@@ -651,6 +665,9 @@ jobs:
           grep -q 'vbv-webgl-guard' eaglercraft-26.2-vbv-herz.html
           grep -q 'window.__vbvStartServerModule' eaglercraft-26.2-vbv-herz.html
           grep -q 'VBV runtime console (tap to collapse)' eaglercraft-26.2-vbv-herz.html
+          grep -q 'window.__vbvBuild' eaglercraft-26.2-vbv-herz.html
+          grep -q 'vbv-boot-escape' eaglercraft-26.2-vbv-herz.html
+          grep -q 'Eagler-26.2-Client/issues/new' eaglercraft-26.2-vbv-herz.html
           if grep -Fq 'id="vbv-intro"' eaglercraft-26.2-vbv-herz.html; then
             echo "::error::The intro video is still embedded in the final HTML"
             exit 1
@@ -663,6 +680,11 @@ jobs:
           # Read by workflow 03 so the .swbn manifest matches the built client version.
           printf '%s\n' "${CLIENT_VERSION:-2.0.0}" > "$web_root/vbv-version.txt"
           test -s "$web_root/vbv-version.txt"
+          # The page reads this with no-store and offers Reload when the two stamps differ, so a stale
+          # cached page cannot pretend to be the new build.
+          python3 VBV/patch/write_build_stamp.py "$web_root"
+          test -s "$web_root/vbv-build.txt"
+          grep -Fq "${VBV_CLIENT_VERSION:-2.0.0}+" "$web_root/vbv-build.txt"
           cp VBV/patch/vbv-coi-sw.js "$web_root/vbv-sw.js"
           node VBV/patch/inject_error_overlay.js "$web_root/index.html" "$web_root/index.html" --pack-index VBV/patch/.vbv_pack_index.txt
           # The single-file packager injects the storage manager, but the split web page is

@@ -324,6 +324,32 @@
   .vbv-toast.is-warn svg { color: #ffa347; }
   .vbv-toast span { min-width: 0; overflow-wrap: anywhere; }
 
+  /* The build stamp sits in the footer and on the Settings page, so an old page is obvious. The bar
+     appears only when the copy in the browser does not match the build the host serves. */
+  .vbv-build-bar { position: fixed; left: 16px; bottom: 16px; z-index: 6; display: flex; align-items: center; gap: 10px; max-width: min(520px, calc(100vw - 32px)); padding: 10px 12px; border: 1px solid #28553a; border-radius: 12px; background: var(--surface-2); color: var(--text-bright); font-size: 14px; line-height: 1.4; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+  .vbv-build-bar[hidden] { display: none; }
+  .vbv-build-bar svg { width: 20px; height: 20px; flex: none; color: var(--green); }
+  .vbv-build-bar span { min-width: 0; overflow-wrap: anywhere; }
+  /* The boot page has no way back on its own. This bar is created on Play and removed when the game
+     reports that it loaded, so a boot that hangs is never a dead end. */
+  /* Top right: the runtime console owns the bottom of the page after Play, so a control there
+     would sit under it and never be clickable. */
+  .vbv-boot-escape { position: fixed; right: 12px; top: 12px; z-index: 2147483647; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #34363c; border-radius: 12px; background: rgba(22, 24, 28, 0.94); color: #b0bac5; font: 500 13px/1.35 inter, sans-serif; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+  .vbv-boot-escape span { min-width: 0; max-width: min(46vw, 320px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vbv-boot-escape button { height: 30px; padding: 0 12px; border-radius: 9px; background: #42444a; color: #ffffff; font: 600 13px/1 inter, sans-serif; cursor: pointer; }
+  .vbv-boot-escape button:hover { filter: brightness(1.2); }
+  .vbv-boot-escape button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  @media (pointer: coarse) {
+    .vbv-btn, .vbv-btn.small { min-height: 44px; }
+    .vbv-iconbtn { width: 40px; height: 40px; }
+    .vbv-navbtn { width: 48px; height: 48px; }
+    .vbv-hbtn { width: 36px; height: 36px; }
+    .vbv-pregame button, .vbv-pregame a { touch-action: manipulation; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vbv-pregame *, .vbv-pregame *::before, .vbv-pregame *::after { transition: none !important; animation: none !important; }
+  }
+
   @media (max-width: 980px) {
     .vbv-viewport { padding: 20px; }
     .vbv-jump-row .vbv-menu-btn { display: none; }
@@ -537,7 +563,7 @@
           <div class="vbv-page-head">
             <div>
               <h1>Instances</h1>
-              <p>Each set keeps its own built-in switches. Imported mods stay as loaded for this boot.</p>
+              <p>Each set keeps its own built-in and imported switches.</p>
             </div>
             <div class="vbv-page-actions">
               <span class="vbv-badge" id="vbv-instances-count">3 sets</span>
@@ -552,7 +578,7 @@
             <button type="button" class="vbv-sort" data-sort><svg aria-hidden="true"><use href="#vbvi-sort"></use></svg><span data-sort-label>Name</span><svg class="chev" aria-hidden="true"><use href="#vbvi-chevron-down"></use></svg></button>
           </div>
           <div class="vbv-grid" id="vbv-instances-grid"></div>
-          <p class="vbv-note">The active instance is used at Play. Create, rename or delete sets in the in-game Launcher.</p>
+          <p class="vbv-note">The active instance is used at Play. Create, rename or delete sets here; the Mods page sets the switches of the active one.</p>
         </section>
 
         <section class="vbv-view" data-view="mods" hidden>
@@ -729,6 +755,10 @@
               <div class="vbv-row-copy"><strong>Version</strong><small>VBV for Eaglercraft 26.2</small></div>
               <div class="vbv-row-side"><span class="vbv-badge grey">0.24.2 layout</span></div>
             </div>
+            <div class="vbv-row">
+              <div class="vbv-row-copy"><strong>Build</strong><small id="vbv-build-detail">Reading the build stamp...</small></div>
+              <div class="vbv-row-side"><span class="vbv-badge grey" id="vbv-build-short">dev</span></div>
+            </div>
           </div>
           <div class="vbv-panel">
             <div class="vbv-panel-head"><h2>In the game</h2><p>These open from the game menu after Play.</p></div>
@@ -773,7 +803,7 @@
             </div>
           </div>
         </div>
-        <div class="vbv-side-foot">VBV Launcher · Eaglercraft 26.2</div>
+        <div class="vbv-side-foot">VBV Launcher · Eaglercraft 26.2 · <span id="vbv-build">dev</span></div>
       </aside>
     </div>
   </div>
@@ -813,6 +843,12 @@
   </div>
   <div class="vbv-menu" id="vbv-menu" hidden role="menu" aria-label="Instance actions"></div>
   <div class="vbv-toast" id="vbv-toast" role="status" aria-live="polite" hidden><svg aria-hidden="true"><use href="#vbvi-info"></use></svg><span></span></div>
+
+  <div class="vbv-build-bar" id="vbv-build-bar" role="status" aria-live="polite" hidden>
+    <svg aria-hidden="true"><use href="#vbvi-info"></use></svg>
+    <span id="vbv-build-bar-text">A newer build is ready.</span>
+    <button type="button" class="vbv-btn small green" id="vbv-build-reload">Reload</button>
+  </div>
 </div>
 
 <script>
@@ -846,6 +882,9 @@
   ];
   var PVP_OFF = { "ukus-armor-hud": 1, "simple-hud-enhanced": 1, "vbv-minimap": 1, "jade": 1, "chatheads": 1, "betterf3": 1, "vbv-potion-hud": 1, "appleskin": 1 };
   var MOD_IDS = MODS.map(function (m) { return m.id; });
+  // The switches a brand-new profile starts with, matching the game's own defaults.
+  var DEFAULT_OFF = { "vbv-minimap": 1, "custom-crosshair": 1, "punchy": 1, "vbv-first-person-animations": 1 };
+  var DEFAULT_ON = MOD_IDS.filter(function (id) { return !DEFAULT_OFF[id]; });
   var PAGE_META = {
     home: { label: "Home", icon: "vbvi-play-o" },
     instances: { label: "Instances", icon: "vbvi-layers" },
@@ -901,14 +940,13 @@
   }
   function allIds() { return MOD_IDS.slice(); }
   function defaults() {
-    var all = allIds();
     return {
       active: "default",
       order: ["default", "pvp", "shaders"],
       sets: {
-        default: { id: "default", name: "Default", builtins: all.slice(), importedIds: [] },
-        pvp: { id: "pvp", name: "PvP", builtins: all.filter(function (id) { return !PVP_OFF[id]; }), importedIds: [] },
-        shaders: { id: "shaders", name: "Shaders", builtins: all.slice(), importedIds: [] }
+        default: { id: "default", name: "Default", builtins: DEFAULT_ON.slice(), importedIds: [] },
+        pvp: { id: "pvp", name: "PvP", builtins: DEFAULT_ON.filter(function (id) { return !PVP_OFF[id]; }), importedIds: [] },
+        shaders: { id: "shaders", name: "Shaders", builtins: DEFAULT_ON.slice(), importedIds: [] }
       }
     };
   }
@@ -2017,7 +2055,7 @@
     }
     var id = "custom-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
     var source = active();
-    state.sets[id] = { id: id, name: name, builtins: allIds(), importedIds: effectiveImported(source).slice(), importedTouched: true };
+    state.sets[id] = { id: id, name: name, builtins: source.builtins.slice(), importedIds: effectiveImported(source).slice(), importedTouched: true, builtinDelta: Object.create(null) };
     saveImportedTouched(id);
     state.order.push(id);
     state.active = id;
@@ -2057,6 +2095,11 @@
     }
     openModalId = id;
     modal.hidden = false;
+    // Move the focus into the dialog: a keyboard or screen-reader user must not stay on the page
+    // behind it. A text field wins over the close button, so the name field is ready to type in.
+    var target = modal.querySelector('input:not([disabled]), select:not([disabled])')
+      || modal.querySelector('button:not([disabled]), a[href]');
+    if (target) { try { target.focus(); } catch (e) {} }
   }
   function closeModal(id) {
     if (!openModalId) return false;
@@ -2085,21 +2128,28 @@
     openModal("vbv-confirm-dialog", document.activeElement);
     ok.focus();
   }
-  function fromConfig() {
+  function configValue(key) {
     var raw;
     try { raw = localStorage.getItem(STORE_KEY); } catch (e) { return null; }
     if (!raw) return null;
     var text;
     try { text = decodeB64(raw); } catch (e) { return null; }
-    var value = null;
     var lines = text.split("\n");
     for (var i = 0; i < lines.length; i++) {
       var at = lines[i].indexOf("=");
-      if (at > 0 && lines[i].slice(0, at) === INSTANCES_KEY) {
-        value = unescapeConfig(lines[i].slice(at + 1));
-        break;
-      }
+      if (at > 0 && lines[i].slice(0, at) === key) return unescapeConfig(lines[i].slice(at + 1));
     }
+    return null;
+  }
+  // The game writes the mods that are really on with every save. Follow that list, not the
+  // instance copy, so a switch changed in the game or on a mod's own page is never turned back.
+  function liveBuiltins() {
+    var value = configValue("mods.enabled");
+    if (value == null) return null;
+    return value.split(",").map(function (id) { return id.trim(); }).filter(Boolean);
+  }
+  function fromConfig() {
+    var value = configValue(INSTANCES_KEY);
     if (value == null) return null;
     var rows = value.split("\n");
     var active = "";
@@ -2181,8 +2231,25 @@
   function loadState() {
     loadLauncherMods();
     state = fromConfig() || defaults();
+    // The active instance is what the game runs now, so its built-in switches follow the saved
+    // game switches. Switch a mod off in the game and it stays off at Play.
+    var live = liveBuiltins();
+    if (live) {
+      var current = state.sets[state.active] || state.sets[state.order[0]];
+      if (current) current.builtins = live.slice();
+    }
+    // Imported switches follow the store the game last started with for the active instance.
+    // Other sets keep their own saved lists and apply them only when picked at Play.
+    if (launcherModsKnown) {
+      var currentSet = state.sets[state.active] || state.sets[state.order[0]];
+      if (currentSet) currentSet.importedIds = cacheEnabledIds();
+    }
     state.order.forEach(function (id) {
-      if (state.sets[id]) state.sets[id].importedTouched = !!importedTouched[id];
+      if (!state.sets[id]) return;
+      // Switches changed on this page while the full live list is unknown (an older profile
+      // without mods.enabled): Play sends only these edits, so no other mod is switched off.
+      state.sets[id].builtinDelta = Object.create(null);
+      state.sets[id].importedTouched = !!importedTouched[id];
     });
     loadIconMap();
     return state;
@@ -2212,6 +2279,78 @@
       }, 5000);
     }
   }
+  // Build identity. The split site serves vbv-build.txt with the same stamp, so a mismatch means
+  // this page is older than the build on the host; that is what a stale cache looks like.
+  var BUILD = "__VBV_BUILD__";
+  var BUILT = "__VBV_BUILD_DATE__";
+  window.__vbvBuild = { id: BUILD, date: BUILT };
+  function paintBuild() {
+    var foot = $("vbv-build");
+    if (foot) foot.textContent = BUILD;
+    var detail = $("vbv-build-detail");
+    if (detail) detail.textContent = "Built " + BUILT + " · " + BUILD;
+    var short = $("vbv-build-short");
+    if (short) short.textContent = BUILT;
+  }
+  function newerBuild(stamp) {
+    var bar = $("vbv-build-bar");
+    var label = $("vbv-build-bar-text");
+    if (!bar || !label) return;
+    label.textContent = "A newer build is ready (" + stamp + "). Reload to use it.";
+    bar.hidden = false;
+    var reload = $("vbv-build-reload");
+    if (reload) reload.onclick = function () { location.reload(); };
+  }
+  function checkBuild() {
+    // The single-file page has no folder to ask, and a development stamp has nothing to compare.
+    if (!/^[0-9]/.test(BUILD) || BUILD.indexOf("+dev") >= 0) return;
+    try {
+      fetch("./vbv-build.txt", { cache: "no-store" }).then(function (response) {
+        return response.ok ? response.text() : "";
+      }).then(function (text) {
+        var stamp = String(text || "").trim();
+        if (stamp && stamp !== BUILD) newerBuild(stamp);
+      })["catch"](function () {});
+    } catch (e) {}
+  }
+  // One way back from the boot page. Created on Play, removed once the game reports that it loaded,
+  // because a reload after that would throw the session away. The text repeats the boot step so a
+  // slow start is not a silent page.
+  var bootEscapeWatch = null;
+  window.__vbvBootEscape = function (show) {
+    var bar = $("vbv-boot-escape");
+    if (!show) {
+      if (bootEscapeWatch !== null) { clearInterval(bootEscapeWatch); bootEscapeWatch = null; }
+      if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+      return;
+    }
+    if (bar) return;
+    bar = document.createElement("div");
+    bar.id = "vbv-boot-escape";
+    bar.className = "vbv-boot-escape";
+    var text = document.createElement("span");
+    text.id = "vbv-boot-escape-text";
+    text.textContent = "Starting the game...";
+    var back = document.createElement("button");
+    back.type = "button";
+    back.id = "vbv-boot-escape-back";
+    back.textContent = "Back to launcher";
+    back.title = "Reload the page and show the launcher again";
+    back.onclick = function () { location.reload(); };
+    bar.appendChild(text);
+    bar.appendChild(back);
+    document.body.appendChild(bar);
+    bootEscapeWatch = setInterval(function () {
+      if (window.__loaded === true) {
+        if (bootEscapeWatch !== null) { clearInterval(bootEscapeWatch); bootEscapeWatch = null; }
+        if (bar.parentNode) bar.parentNode.removeChild(bar);
+        return;
+      }
+      var step = document.getElementById("boot_status");
+      var label = step && step.textContent ? String(step.textContent).trim() : "";
+      text.textContent = label ? "Stuck? " + label : "Starting the game...";
+    }, 1000);
+  };
   function crumbs() {
     var meta = PAGE_META[page] || PAGE_META.home;
     var crumb = $("vbv-crumb-text");
@@ -3099,7 +3238,7 @@
     var el = $("vbv-storage-value");
     if (!el) return;
     if (!window.VBVStorage) {
-      el.textContent = "Storage tools are not available in this build. Use the in-game Launcher.";
+      el.textContent = "Storage tools are not available in this build.";
       el.className = "vbv-storage-value";
       return;
     }
@@ -3173,11 +3312,22 @@
     toast(saved ? "Preparing the game..." : "Preparing the game. The instance could not be saved, but Play will still use it.", saved);
     scanModsNow().then(function () {
       var item = active();
-      // Omit the imported part only when this launcher has never seen the game's imported
-      // mods. An empty third part is meaningful: the player turned every imported mod off.
+      // Send a list only when this page knows it is current. The flags tell the game which
+      // lists it may apply, so a stale copy cannot turn a mod off; an empty list with its flag
+      // set means the player turned every mod of that kind off. Bit 1 is the built-in list,
+      // bit 2 the imported list, bit 4 built-in edits (id:1 / id:0) for an older profile whose
+      // live list is unknown, so only the switches changed on this page are applied.
+      var builtinsKnown = liveBuiltins() !== null;
+      var edits = [];
+      if (!builtinsKnown) {
+        Object.keys(item.builtinDelta || {}).forEach(function (modId) {
+          if (MOD_IDS.indexOf(modId) >= 0) edits.push(modId + ":" + (item.builtinDelta[modId] ? 1 : 0));
+        });
+      }
       var importedKnown = item.importedTouched || (item.importedIds || []).length > 0 || launcherModsKnown;
-      window.__vbvPreGameLaunch = item.id + "|" + item.builtins.join(",")
-        + (importedKnown ? "|" + (item.importedIds || []).join(",") : "");
+      var flags = (builtinsKnown ? 1 : 0) | (edits.length ? 4 : 0) | (importedKnown ? 2 : 0);
+      window.__vbvPreGameLaunch = item.id + "|" + (builtinsKnown ? item.builtins.join(",") : edits.join(","))
+        + "|" + (importedKnown ? (item.importedIds || []).join(",") : "") + "|" + flags;
       if (typeof window.__vbvBeginLoad !== "function") {
         toast("The game boot hook is missing from this build.", false);
         playing = false;
@@ -3201,6 +3351,7 @@
     var item = active();
     var next = !hasBuiltin(item, id);
     setBuiltin(item, id, next);
+    item.builtinDelta[id] = next;
     renderMods();
     toast((next ? "On: " : "Off: ") + modName(id), true);
   }
@@ -3210,6 +3361,7 @@
     // through All on and All off, the same way the config parser does.
     var unknown = item.builtins.filter(function (id) { return MOD_IDS.indexOf(id) < 0; });
     item.builtins = on ? allIds().concat(unknown) : unknown;
+    MOD_IDS.forEach(function (id) { item.builtinDelta[id] = !!on; });
     renderMods();
     renderJump();
     renderLibrary();
@@ -3390,6 +3542,7 @@
     window.__vbvLauncherReady = true;
     return;
   }
+  paintBuild();
   try {
     loadState();
     bindSearch("vbv-search", "home");
@@ -3397,6 +3550,7 @@
     bindSearch("vbv-search-mods", "mods");
     render();
     showPage("home", true);
+    checkBuild();
     storageStatus();
     initProfileSettings();
     initAvatar();

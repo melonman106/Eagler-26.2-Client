@@ -156,7 +156,7 @@ Mods that depend on Fabric Loader or Fabric API load because the client reports 
 parts of Fabric API a data mod can really use — item settings, vanilla creative tabs, resource loading and item
 registration — are backed by real code. A mod can add items, blocks, crops, effects, potions, HUD panels and crafting recipes, and (in `events.json`) rules that react to item use, block breaking, mob deaths and similar events with effects, items, sounds, particles or — once the player switches on **Allow cmds** — game commands (entities and tags are accepted but ignored). See
 [`docs/importable-mods.md`](docs/importable-mods.md) for the format, the Fabric table, safe mode (`?nomods=1`, `?safe`) and the
-limits, and `VBV/examples/` for three example mods (items; Fabric-style; events). Zips can also be dropped into a `Mods` folder inside the Storage folder: the game reads it at every start, so mods can be added, replaced and removed while it is closed (**Set folder** on the Imported Mods screen). A mod can also declare `permissions` (`hud`, `chat`, `commands`, `world_map`, `server`) so its details page shows what it uses before it is trusted, and `VBV/tools/check-mod.sh <mod.zip>` checks a zip's textures, tags, icon and limits with the same reader the game uses. `VBV/tools/mod-bundle.sh` builds and checks shareable `.vbvpack` packs and `vbvmods:` links, and **Open pack** on the Imported Mods screen reads one from the clipboard through the same verified installer. Mods can also ship `entities.json` and `worldgen.json`; both are read and checked now, but new mob types and ore placement are not applied to the game yet. Each mod has a per-server rule (**Servers** button: off, every server, or only chosen servers); when you join a server the client sends it a list of the enabled mods allowed there, plus the loader and Fabric API entries clearly marked as emulated. Forge, NeoForge and Quilt are accepted as faked dependencies only. It has not been run in the game yet.
+limits, and `VBV/examples/` for three example mods (items; Fabric-style; events). Zips can also be dropped into a `Mods` folder inside the Storage folder: the game reads it at every start, so mods can be added, replaced and removed while it is closed (**Set folder** on the Imported Mods screen). A mod can also declare `permissions` (`hud`, `chat`, `commands`, `world_map`, `server`) so its details page shows what it uses before it is trusted, and `VBV/tools/check-mod.sh <mod.zip>` checks a zip's textures, tags, icon and limits with the same reader the game uses. `VBV/tools/mod-bundle.sh` builds and checks shareable `.vbvpack` packs and `vbvmods:` links, and **Open pack** on the Imported Mods screen reads one from the clipboard through the same verified installer. Mods can also ship `entities.json` and `worldgen.json`; both are read and checked, and the ores in `worldgen.json` are placed in newly generated chunks when you host the world (singleplayer or LAN). New mob types, plant patches and loot or spawn changes are still read only. Each mod has a per-server rule (**Servers** button: off, every server, or only chosen servers); when you join a server the client sends it a list of the enabled mods allowed there, plus the loader and Fabric API entries clearly marked as emulated. Forge, NeoForge and Quilt are accepted as faked dependencies only. It has not been run in the game yet.
 
 ### Resource pack options (Respackopts)
 
@@ -182,6 +182,7 @@ It uses the Chromium File System Access API when available, while retaining the 
 - **Storage Information:** View managed file sizes and browser storage estimates.
 - **Write Protection:** Detect filesystem write failures and report errors.
 - **World Map Backups:** Preserve previous world-map versions.
+- **World Backups:** A `.vbvworld` copy of a singleplayer world is written to `Worlds/` after it closes, and the Worlds screen can back up, list and restore one. A restore always lands in a new save folder, so an existing world is never overwritten.
 
 ### Managed Directory Structure
 
@@ -240,7 +241,7 @@ Some browser restrictions still apply:
 - Browsers do not expose the exact remaining free space of an arbitrary selected folder.
 - Folder permissions may need to be granted again after restarting the browser.
 - IndexedDB is still required for saved folder handles and fallback metadata.
-- Actual singleplayer world saves have not yet been redirected to the managed `Worlds/` directory.
+- Singleplayer world saves still live in browser storage, because the game writes them synchronously and a picked folder is asynchronous. The client copies a closed world into `Worlds/<name>.vbvworld` instead, and restores from that copy. A world is not saved into the folder while it is open.
 - Automatic application of stored resource packs, datapacks, and server settings still requires integration with the corresponding Eaglercraft runtime systems.
 
 ---
@@ -553,18 +554,16 @@ The repository also contains experimental work toward bringing Litematica functi
 
 The separate preparation workflow imports upstream Litematica and MaLiLib source snapshots and generates a compatibility audit.
 
-The current browser-compatible first-stage implementation focuses on:
+The current browser-compatible implementation covers the read-and-look part:
 
-- Importing `.litematic` files.
-- Reading schematic data.
-- Displaying schematic regions.
-- Showing dimensions.
-- Displaying palette information.
-- Displaying block counts.
+- Imports `.litematic` files: gzip NBT, both of Litematica's packed block-state layouts, and regions with a negative size.
+- Reads the palette (with block properties), the block states and the union box of all regions.
+- Draws the schematic as a translucent ghost with a bright frame at the origin, a one-layer view, a 90° rotation and a move-to-player control.
+- Shows the dimensions, the palette and the block count. **N** opens the screen in a world, or use Options > Modded Settings > Tools > Schematics. **H** turns the ghost on or off while you play, and the **Ghost** button on the Tools page does the same. Change both keys in Options > Modded Settings > Keybinds.
 
-Full Litematica functionality is not yet implemented.
+Placement, selection tools and blockstate-property decoding are not implemented yet: the ghost is read only and never writes into the world. The ghost has not been run in the game yet, because this repository has no full build on the machine that wrote it.
 
-Remaining work includes blockstate-property decoding, ghost-schematic rendering, placement and selection tools, and additional configuration features.
+Remaining work includes turning a palette entry back into a real block state, placement with an undo, and additional configuration features.
 
 The upstream Fabric JARs are reference builds only and are not injected into the browser client.
 

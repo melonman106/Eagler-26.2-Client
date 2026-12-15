@@ -87,6 +87,18 @@ jobs:
         shell: bash
         run: bash VBV/test/run-cem-variant-tests.sh
 
+      - name: Run the mod worldgen checks
+        shell: bash
+        run: bash VBV/test/run-mod-worldgen-tests.sh
+
+      - name: Run the Litematica reader checks
+        shell: bash
+        run: bash VBV/test/run-litematica-tests.sh
+
+      - name: Run the world backup archive checks
+        shell: bash
+        run: bash VBV/test/run-world-backup-tests.sh
+
       - name: Run the WebGL2 cloud-shader checks
         shell: bash
         run: bash VBV/test/run-cloud-web-tests.sh
@@ -94,6 +106,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      - name: Run the world backup browser-bridge checks
+        shell: bash
+        run: node VBV/test/world_backup_browser_test.js
 
       - name: Syntax-check the JavaScript inside @JSBody scripts
         shell: bash

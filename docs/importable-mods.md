@@ -68,7 +68,7 @@ my_mod.zip
 ├── spawns.json          optional: biome spawn changes (read now, applied later)
 ├── render.json          optional: block tints and sky colours (read now, applied later)
 ├── entities.json        optional: mob definitions (read and checked; not registered yet)
-├── worldgen.json        optional: ores and plant patches (read and checked; not applied yet)
+├── worldgen.json        optional: ores (placed in new chunks) and plant patches (read only)
 ├── assets/<mod id>/
 │   ├── textures/item/<item>.png     one per item (textures/block/ also works)
 │   ├── textures/block/<block>.png   block and crop textures
@@ -789,10 +789,13 @@ at start-up**:
 ## Limits worth knowing
 
 * Items (including tools and armor), blocks, crops, effects, potions, HUD panels, buttons, conditional item models,
-  throwable projectiles, recipes, event rules, tags, cross-mod interop and the server-to-mod bridge. Loot pools, spawn
-  rules, render tints, mob definitions (`entities.json`) and world generation (`worldgen.json`) are read, checked and
-  shown on the details page, but they are not applied to the game yet: no new mob type is registered, no ore is placed
-  and no loot pool or spawn list is changed. `projectiles.json` uses vanilla projectile entities instead.
+  throwable projectiles, recipes, event rules, tags, cross-mod interop and the server-to-mod bridge. The ores in
+  `worldgen.json` are placed in newly generated chunks: the integrated server runs the mod's rules after the game's own
+  features, so they apply in singleplayer and in a LAN world you host. Loot pools, spawn rules, render tints, plant
+  patches (`worldgen.json`) and mob definitions (`entities.json`) are read, checked and shown on the details page, but
+  they are not applied to the game yet: no new mob type is registered, no plant is placed and no loot pool or spawn
+  list is changed. A remote server generates its own chunks, so it cannot receive your mod's ores.
+  `projectiles.json` uses vanilla projectile entities instead.
 * No Java: entrypoints, mixins and jars are never run.
 * **Multiplayer:** there is no id sync. A server that does not know the items cannot use them; do not expect imported
   items to work on servers. `events.json` and `interop.json` runs happen on the integrated server, so on a remote server

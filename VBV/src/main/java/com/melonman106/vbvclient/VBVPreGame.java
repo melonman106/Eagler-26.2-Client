@@ -10,13 +10,23 @@ import org.teavm.jso.JSBody;
  * Carries the pre-game launcher's choice into the game.
  *
  * <p>The launcher is a plain HTML page, so it cannot call the Java client. Its Play button writes
- * {@code instanceId|builtinId,builtinId|importedId,importedId} to
- * {@code window.__vbvPreGameLaunch}. Built-in switches are live, so the client applies them once it
- * starts. Imported mods are registered much earlier, while the registries are filled, so
- * {@link #applyImportedBeforeLoad(ModStore)} writes those switches to the mod store from
- * {@code ModBootstrap} before it plans the mod list.</p>
+ * {@code instanceId|builtinId,builtinId|importedId,importedId|flags} to
+ * {@code window.__vbvPreGameLaunch}. The flags say which lists are authoritative: bit 1 (value 1)
+ * for the built-in switches, bit 2 (value 2) for the imported switches and bit 4 (value 4) for
+ * built-in edits ({@code id:1} on, {@code id:0} off) made on an older profile whose live list the
+ * page does not know yet. The page sets a bit only when it has the switch list, so a copy saved
+ * by the launcher cannot turn a mod off. A value without the flags part comes from an older page;
+ * both lists are applied, as before. Built-in
+ * switches are live, so the client applies them once it starts. Imported mods are registered much
+ * earlier, while the registries are filled, so {@link #applyImportedBeforeLoad(ModStore)} writes
+ * those switches to the mod store from {@code ModBootstrap} before it plans the mod list.</p>
  */
 public final class VBVPreGame {
+    private static final int BUILTINS = 1;
+    private static final int IMPORTED = 2;
+    /** The built-ins field lists only switches changed on the page, as {@code id:1} or {@code id:0}. */
+    private static final int BUILTINS_DELTA = 4;
+
     private VBVPreGame() {}
 
     @JSBody(script = "try { return typeof window.__vbvPreGameLaunch === 'string' ? window.__vbvPreGameLaunch : ''; } catch (e) { return ''; }")
@@ -68,15 +78,53 @@ public final class VBVPreGame {
         String[] parts = raw.split("\\|", -1);
         if (parts.length < 2) return;
         String instanceId = parts[0].trim();
-        Set<String> builtins = splitIds(parts[1]);
-        VBVInstances.applyLauncherChoice(instanceId, builtins);
+        int flags = flags(parts);
+        if (parts.length >= 4 && (flags & BUILTINS_DELTA) != 0) {
+            // An older profile has no saved live list yet: apply only what the player changed on the page.
+            Set<String> wanted = new LinkedHashSet<>(VBVInstances.clientBuiltins());
+            applyBuiltinEdits(wanted, parts[1]);
+            VBVInstances.applyLauncherChoice(instanceId, wanted);
+            return;
+        }
+        boolean builtinsKnown = parts.length < 4 || (flags & BUILTINS) != 0;
+        VBVInstances.applyLauncherChoice(instanceId, builtinsKnown ? splitIds(parts[1]) : null);
     }
 
-    /** The imported ids in {@code instance|builtins|imported}, or null for the old two-part form. */
+    /** Applies {@code id:1} (on) and {@code id:0} (off) edits to a copy of the live switches. */
+    private static void applyBuiltinEdits(Set<String> wanted, String list) {
+        if (list == null) return;
+        for (String entry : list.split(",")) {
+            String clean = entry.trim();
+            if (clean.isEmpty()) continue;
+            String[] pair = clean.split(":", -1);
+            if (pair.length != 2) continue;
+            String id = pair[0].trim();
+            if (!VBVModToggles.canToggle(id)) continue;
+            String state = pair[1].trim();
+            if ("1".equals(state) || "true".equals(state)) wanted.add(id);
+            else if ("0".equals(state) || "false".equals(state)) wanted.remove(id);
+        }
+    }
+
+    /**
+     * The imported ids in {@code instance|builtins|imported|flags}, or null when the launcher did
+     * not send an authoritative imported list (including the old two-part form).
+     */
     static Set<String> importedIds(String raw) {
         if (raw == null) return null;
         String[] parts = raw.split("\\|", -1);
-        return parts.length > 2 ? splitIds(parts[2]) : null;
+        if (parts.length < 3) return null;
+        if (parts.length >= 4 && (flags(parts) & IMPORTED) == 0) return null;
+        return splitIds(parts[2]);
+    }
+
+    private static int flags(String[] parts) {
+        if (parts.length < 4) return 0;
+        try {
+            return Integer.parseInt(parts[3].trim());
+        } catch (RuntimeException ignored) {
+            return 0;
+        }
     }
 
     private static Set<String> splitIds(String list) {

@@ -23,10 +23,9 @@ import java.util.regex.Pattern;
  *                  "tries": 24, "spread": 6, "biomes": ["minecraft:plains"] } ] }
  * }</pre>
  *
- * <p><b>Status:</b> the file is read, checked and shown, and {@link #place(Def, long, int, int)} computes the ore
- * positions deterministically so the maths is testable, but this client does not hook the chunk generator yet: a world
- * generated here is unchanged. Plant patches are parsed only, because placing them needs the world's height map, which
- * is game-side.</p>
+ * <p><b>Status:</b> the ores are placed in newly generated chunks by {@code VBVModWorldgen}, which the integrated
+ * server calls from the chunk generator; {@link #place(Def, long, int, int)} is the deterministic position maths that
+ * hook uses. Plant patches are parsed only, because placing them needs the world's height map, which is game-side.</p>
  *
  * <p>No game classes are used here, so a plain-JVM test can read the file and check the placement.</p>
  */

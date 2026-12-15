@@ -10,11 +10,13 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Named launcher instances. Each one remembers which switchable built-in mods and which imported mods are on.
+ * Named pre-game launcher instances. Each one remembers which switchable built-in mods and which imported mods are on.
  *
- * <p>Built-in mods switch live through {@link VBVModToggles}. Imported mods are registered once at start-up, so a
- * change there only takes effect after the page reloads; {@link #apply(Instance)} reports that case and the launcher
- * offers the reload button.</p>
+ * <p>The live switches stay in the game's saved settings. The pre-game page reads them from {@code mods.enabled} and
+ * sends its choice as {@code instanceId|builtins|imported|flags}; {@link #applyLauncherChoice(String, Set)} applies
+ * the built-in list only when the page knows it is current, and leaves the live switches alone when it does not.
+ * Imported switches are registered once at start-up, so the page sends them only when it knows them;
+ * {@code ModBootstrap} writes them to the mod store before it plans the mod list.</p>
  */
 public final class VBVInstances {
     private static final String KEY = "launcher.instances.v1";
@@ -31,8 +33,6 @@ public final class VBVInstances {
      * client classes, can compile this class and keep the empty default.
      */
     private static volatile Supplier<Set<String>> builtinSeed = () -> new LinkedHashSet<>();
-    /** True after an imported switch; only a page reload can put the new set into the running game. */
-    private static boolean importedPending;
 
     private VBVInstances() {}
 
@@ -49,27 +49,9 @@ public final class VBVInstances {
             this.builtins = new LinkedHashSet<>(builtins);
             this.imported = new LinkedHashSet<>(imported);
         }
-
-        Instance copy(String newId, String newName) {
-            return new Instance(newId, newName, builtins, imported);
-        }
-
-        public int builtinCount() { return builtins.size(); }
-        public int importedCount() { return imported.size(); }
     }
 
-    /** What applying an instance changed. */
-    public static final class Applied {
-        public final boolean importedChanged;
-        public final boolean failed;
-
-        Applied(boolean importedChanged, boolean failed) {
-            this.importedChanged = importedChanged;
-            this.failed = failed;
-        }
-    }
-
-    public static synchronized void load() {
+    private static synchronized void load() {
         if (loaded) return;
         loaded = true;
         try {
@@ -119,109 +101,15 @@ public final class VBVInstances {
         save();
     }
 
-    public static synchronized List<Instance> all() {
-        load();
-        return INSTANCES;
-    }
-
-    public static synchronized Instance active() {
+    private static Instance active() {
         load();
         Instance active = find(activeId);
         return active != null ? active : INSTANCES.get(0);
     }
 
-    public static synchronized Instance find(String id) {
+    private static Instance find(String id) {
         for (Instance instance : INSTANCES) if (instance.id.equals(id)) return instance;
         return null;
-    }
-
-    public static synchronized void setActive(String id) {
-        load();
-        if (find(id) != null) {
-            activeId = id;
-            save();
-        }
-    }
-
-    public static synchronized Instance create(String name) {
-        load();
-        String clean = name == null ? "" : name.replace('\t', ' ').replace('\n', ' ').trim();
-        if (clean.isEmpty()) clean = "New Instance";
-        if (clean.length() > 28) clean = clean.substring(0, 28);
-        String id = "inst-" + System.currentTimeMillis();
-        Instance source = active();
-        Instance created = source.copy(id, clean);
-        INSTANCES.add(created);
-        activeId = id;
-        save();
-        return created;
-    }
-
-    public static synchronized boolean delete(String id) {
-        load();
-        if (INSTANCES.size() <= 1) return false;
-        Instance instance = find(id);
-        if (instance == null) return false;
-        INSTANCES.remove(instance);
-        if (activeId.equals(id)) activeId = INSTANCES.get(0).id;
-        save();
-        return true;
-    }
-
-    /** True while an imported switch is waiting for the page reload. */
-    public static synchronized boolean importedPending() {
-        return importedPending;
-    }
-
-    /** Applies the active set. Returns whether imported mods need the page reload. */
-    public static synchronized Applied applyActive() {
-        return apply(active());
-    }
-
-    public static synchronized Applied apply(Instance instance) {
-        if (instance == null) return new Applied(false, true);
-        boolean failed = false;
-        List<String> builtins = new ArrayList<>();
-        for (VBVModInfo info : VBVClient.getMods()) {
-            if (VBVModToggles.canToggle(info.id())) builtins.add(info.id());
-        }
-        for (String id : builtins) {
-            boolean wanted = instance.builtins.contains(id);
-            if (VBVModToggles.isEnabled(id) != wanted) {
-                try {
-                    VBVModToggles.setEnabled(id, wanted, false);
-                } catch (RuntimeException error) {
-                    failed = true;
-                }
-            }
-        }
-        try {
-            VBVConfigStore.saveAll();
-        } catch (RuntimeException ignored) {
-            failed = true;
-        }
-
-        ModStore store = ModPlatform.store();
-        if (store != null) {
-            for (ModStore.Installed mod : store.installed()) {
-                boolean wanted = instance.imported.contains(mod.id());
-                if (mod.enabled() != wanted) {
-                    importedPending = true;
-                    if (!store.setEnabled(mod.id(), wanted)) failed = true;
-                }
-            }
-        }
-        if (importedPending) VBVLauncherMods.refresh();
-        return new Applied(importedPending, failed);
-    }
-
-    /** Switches one built-in mod in the active instance and applies it at once. */
-    public static synchronized void setBuiltin(String id, boolean enabled) {
-        load();
-        Instance active = active();
-        if (enabled) active.builtins.add(id); else active.builtins.remove(id);
-        save();
-        VBVModToggles.setEnabled(id, enabled);
     }
 
     /**
@@ -229,24 +117,33 @@ public final class VBVInstances {
      * Imported switches are written to the mod store by {@code ModBootstrap} before registration,
      * and the launcher saves its imported set with the instance, so this method leaves imported
      * mods alone. A file added to the Mods folder during this start stays in every instance.
+     *
+     * @param builtins the built-in switches the launcher chose, or null when it sent no
+     *                 authoritative list (then the game's saved switches stay as they are)
      */
     public static synchronized void applyLauncherChoice(String id, Set<String> builtins) {
         load();
         Instance target = id == null ? null : find(id);
         if (target == null) target = active();
         target.builtins.clear();
-        if (builtins != null) target.builtins.addAll(builtins);
+        if (builtins == null) {
+            target.builtins.addAll(currentBuiltins());
+        } else {
+            target.builtins.addAll(builtins);
+        }
         activeId = target.id;
         save();
-        for (VBVModInfo info : VBVClient.getMods()) {
-            if (!VBVModToggles.canToggle(info.id())) continue;
-            boolean wanted = target.builtins.contains(info.id());
-            try {
-                if (VBVModToggles.isEnabled(info.id()) != wanted) {
-                    VBVModToggles.setEnabled(info.id(), wanted, false);
+        if (builtins != null) {
+            for (VBVModInfo info : VBVClient.getMods()) {
+                if (!VBVModToggles.canToggle(info.id())) continue;
+                boolean wanted = target.builtins.contains(info.id());
+                try {
+                    if (VBVModToggles.isEnabled(info.id()) != wanted) {
+                        VBVModToggles.setEnabled(info.id(), wanted, false);
+                    }
+                } catch (RuntimeException ignored) {
+                    // A feature that cannot switch must not stop the rest of the launcher choice.
                 }
-            } catch (RuntimeException ignored) {
-                // A feature that cannot switch must not stop the rest of the launcher choice.
             }
         }
         try {
@@ -256,18 +153,14 @@ public final class VBVInstances {
         }
     }
 
-    /** Switches one imported mod in the active instance. Returns true when the page must reload. */
-    public static synchronized boolean setImported(String id, boolean enabled) {
+    /** Keeps the active instance's imported list in step with a switch made in Imported Mods. */
+    public static synchronized void rememberImported(String id, boolean enabled) {
+        if (id == null || id.isEmpty()) return;
         load();
         Instance active = active();
         if (enabled) active.imported.add(id); else active.imported.remove(id);
         save();
-        ModStore store = ModPlatform.store();
-        if (store == null) return false;
-        store.setEnabled(id, enabled);
         VBVLauncherMods.refresh();
-        importedPending = true;
-        return true;
     }
 
     /**
@@ -290,16 +183,19 @@ public final class VBVInstances {
             if (id == null || id.isBlank()) continue;
             for (Instance instance : INSTANCES) changed |= instance.imported.add(id);
         }
-        if (changed) save();
+        if (changed) {
+            save();
+            VBVLauncherMods.refresh();
+        }
     }
 
-    /** A newly imported mod joins the active set and waits for the page reload. */
+    /** A newly imported mod joins the active set. */
     public static synchronized void addImported(String id) {
         if (id == null || id.isBlank()) return;
         load();
         active().imported.add(id);
         save();
-        importedPending = true;
+        VBVLauncherMods.refresh();
     }
 
     /** A removed mod leaves every instance, so a later import starts clean. */
@@ -309,10 +205,10 @@ public final class VBVInstances {
         boolean changed = false;
         for (Instance instance : INSTANCES) changed |= instance.imported.remove(id);
         if (changed) save();
-        importedPending = true;
+        VBVLauncherMods.refresh();
     }
 
-    public static synchronized void save() {
+    private static void save() {
         StringBuilder raw = new StringBuilder();
         raw.append("active=").append(activeId).append('\n');
         for (Instance instance : INSTANCES) {

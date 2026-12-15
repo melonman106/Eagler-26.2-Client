@@ -63,6 +63,9 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_cloud_rendering.py",
     "patch_advancement_enchdesc_hooks.py",
     "patch_social_hook.py",
+    "patch_mod_worldgen.py",
+    "patch_litematica.py",
+    "patch_world_backup.py",
 )
 missing_scripts = [name for name in REQUIRED_PATCH_SCRIPTS if not (PATCH_DIR / name).is_file()]
 if missing_scripts:
@@ -113,6 +116,9 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(shaderpack_hooks)",
     "subprocess.run([sys.executable, str(advancement_enchdesc_hooks)",
     "subprocess.run([sys.executable, str(social_hook)",
+    "subprocess.run([sys.executable, str(mod_worldgen)",
+    "subprocess.run([sys.executable, str(litematica)",
+    "subprocess.run([sys.executable, str(world_backup)",
     "subprocess.run([sys.executable, str(js_long_checker)",
 )
 execution_start = runner_source.find("\n_materialize_eagler_overlay()\n")
@@ -692,6 +698,26 @@ if advancement_enchdesc_hooks.is_file():
 social_hook = PATCH_DIR / "patch_social_hook.py"
 if social_hook.is_file():
     subprocess.run([sys.executable, str(social_hook), *sys.argv[1:]], check=True)
+
+# Imported mods' ores: the rule reader and the position maths are game-free and tested; this one
+# call in ChunkGenerator.applyBiomeDecoration puts the ores into a new chunk. Runs after the mods
+# hooks, so the server side of the mod list is already in place.
+mod_worldgen = PATCH_DIR / "patch_mod_worldgen.py"
+if mod_worldgen.is_file():
+    subprocess.run([sys.executable, str(mod_worldgen), *sys.argv[1:]], check=True)
+
+# Litematica-style ghost schematics: the .litematic reader and the ghost mesh are VBV classes; the
+# two hooks only open the screen on L and draw the mesh after the translucent terrain.
+litematica = PATCH_DIR / "patch_litematica.py"
+if litematica.is_file():
+    subprocess.run([sys.executable, str(litematica), *sys.argv[1:]], check=True)
+
+# World backups and per-server packs: Minecraft.tick runs the backup job after a world closes, and a
+# server join applies the profile's saved packs. Must run after post_vbv_fixes.py, which copies the
+# VBVStorage sources this stage edits.
+world_backup = PATCH_DIR / "patch_world_backup.py"
+if world_backup.is_file():
+    subprocess.run([sys.executable, str(world_backup), *sys.argv[1:]], check=True)
 
 # Scan both VBV sources and the fully patched generated workspace. This runs
 # after every source-injection stage and before Gradle/TeaVM compilation.

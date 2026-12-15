@@ -8,7 +8,8 @@ import net.minecraft.client.input.KeyEvent;
  * <p>Every VBV hotkey is a plain GLFW key code kept in {@link VBVConfigStore}, so the player can
  * change it in Options &gt; Modded Settings &gt; Keybinds... The Mods and World Map keys are read by the
  * generated {@code KeyboardHandler} hook; the Zoom and Gamma keys are pushed into their native
- * {@code KeyMapping} objects by {@link VBVExtraFeatures#applyConfiguredBindings()}.</p>
+ * {@code KeyMapping} objects by {@link VBVExtraFeatures#applyConfiguredBindings()}; the Schematics
+ * key and the ghost toggle are polled in the client tick by {@link VBVLitematica#tick}.</p>
  */
 public final class VBVKeybinds {
     public static final int MODS = 0;
@@ -17,7 +18,9 @@ public final class VBVKeybinds {
     public static final int GAMMA = 3;
     public static final int SORT = 4;
     public static final int VOICE = 5;
-    public static final int COUNT = 6;
+    public static final int SCHEMATIC = 6;
+    public static final int GHOST = 7;
+    public static final int COUNT = 8;
 
     public static final int DEFAULT_MODS = 86;   // V
     public static final int DEFAULT_MAP = 77;    // M
@@ -25,25 +28,33 @@ public final class VBVKeybinds {
     public static final int DEFAULT_GAMMA = 71;  // G
     public static final int DEFAULT_SORT = 82;   // R
     public static final int DEFAULT_VOICE = 66;  // B
+    // N, not L: L is vanilla's Advancements key, and N is free in both vanilla and VBV.
+    public static final int DEFAULT_SCHEMATIC = 78; // N
+    public static final int DEFAULT_GHOST = 72;  // H
 
     /** Range of key codes the keybind screen accepts (GLFW keyboard codes). */
     public static final int MIN_CODE = 32;
     public static final int MAX_CODE = 348;
 
-    private static final String[] NAMES = { "Mods menu", "World map", "Zoom", "Gamma", "Sort inventory", "Voice mute" };
-    private static final int[] DEFAULTS = { DEFAULT_MODS, DEFAULT_MAP, DEFAULT_ZOOM, DEFAULT_GAMMA, DEFAULT_SORT, DEFAULT_VOICE };
+    private static final String[] NAMES = { "Mods menu", "World map", "Zoom", "Gamma", "Sort inventory", "Voice mute",
+        "Schematics", "Ghost toggle" };
+    private static final int[] DEFAULTS = { DEFAULT_MODS, DEFAULT_MAP, DEFAULT_ZOOM, DEFAULT_GAMMA, DEFAULT_SORT, DEFAULT_VOICE,
+        DEFAULT_SCHEMATIC, DEFAULT_GHOST };
     private static final int[] CODES = DEFAULTS.clone();
 
     private VBVKeybinds() {}
 
     /** Restores every key from saved settings, falling back to the default for anything invalid. */
-    public static void load(int modsCode, int mapCode, int zoomCode, int gammaCode, int sortCode, int voiceCode) {
+    public static void load(int modsCode, int mapCode, int zoomCode, int gammaCode, int sortCode, int voiceCode,
+                            int schematicCode, int ghostCode) {
         CODES[MODS] = valid(modsCode, DEFAULT_MODS);
         CODES[MAP] = valid(mapCode, DEFAULT_MAP);
         CODES[ZOOM] = valid(zoomCode, DEFAULT_ZOOM);
         CODES[GAMMA] = valid(gammaCode, DEFAULT_GAMMA);
         CODES[SORT] = valid(sortCode, DEFAULT_SORT);
         CODES[VOICE] = valid(voiceCode, DEFAULT_VOICE);
+        CODES[SCHEMATIC] = valid(schematicCode, DEFAULT_SCHEMATIC);
+        CODES[GHOST] = valid(ghostCode, DEFAULT_GHOST);
     }
 
     public static int code(int action) {

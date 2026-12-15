@@ -20,6 +20,8 @@ import re
 import shutil
 import sys
 
+import build_stamp
+
 MARKER = "VBV_PREGAME_LAUNCHER"
 TEMPLATE = Path(__file__).resolve().parent / "pregame_launcher.html"
 REL_JS = "target_teavm/src/web/index.html"
@@ -63,6 +65,15 @@ else:
 
 launcher = TEMPLATE.read_text(encoding="utf-8").strip()
 
+# Build identity: the footer and the Settings page show the same stamp that the host serves in
+# vbv-build.txt, so a page that came from an old cache can be seen at a glance.
+for placeholder in ("__VBV_BUILD__", "__VBV_BUILD_DATE__"):
+    if placeholder not in launcher:
+        raise SystemExit(f"::error::VBV pre-game launcher: {placeholder} is missing from the template")
+launcher = launcher.replace("__VBV_BUILD__", build_stamp.stamp())
+launcher = launcher.replace("__VBV_BUILD_DATE__", build_stamp.built())
+print(f"[VBV pre-game] build stamp {build_stamp.stamp()} (built {build_stamp.built()})")
+
 # The Modrinth mark is a repo asset used by the in-game browser. The launcher is a
 # standalone page and the single-file build has no folder for it, so inline it once.
 logo = Path(__file__).resolve().parent.parent / "PackIcons" / "modrinth.png"
@@ -92,6 +103,8 @@ WASM_GC_HOOK = f"""<!-- {MARKER}: the game waits for Play before it downloads an
       if (gate && gate.parentNode) {{ gate.parentNode.removeChild(gate); }}
       var splash = document.getElementById("loading_screen");
       if (splash) {{ splash.style.display = "flex"; }}
+      // The boot page gets a way back to the launcher; it removes itself once the game loads.
+      if (typeof window.__vbvBootEscape === "function") {{ window.__vbvBootEscape(true); }}
     }};
     window.__vbvBeginLoad = function () {{
       if (window.__vbvPregameStarted) {{ return; }}
@@ -130,8 +143,14 @@ def _verify_common(html, rel):
             raise SystemExit(
                 f"::error::VBV pre-game launcher verification in {rel}: {token!r} found {count} time(s); expected {expected}"
             )
-    if "__VBV_MODRINTH_LOGO__" in html:
-        raise SystemExit(f"::error::VBV pre-game launcher: the Modrinth logo placeholder remains in {rel}")
+    for placeholder in ("__VBV_MODRINTH_LOGO__", "__VBV_BUILD__", "__VBV_BUILD_DATE__"):
+        if placeholder in html:
+            raise SystemExit(f"::error::VBV pre-game launcher: the {placeholder} placeholder remains in {rel}")
+    if build_stamp.stamp() not in html:
+        raise SystemExit(f"::error::VBV pre-game launcher: the build stamp is missing from {rel}")
+    # Defined once by the launcher script and called from the page's own boot code.
+    if html.count("window.__vbvBootEscape") < 2:
+        raise SystemExit(f"::error::VBV pre-game launcher: the boot page has no way back in {rel}")
 
 
 def patch_js_page(html):
@@ -158,7 +177,8 @@ def patch_js_page(html):
         + "\t\t\t\t\tvar gate = document.getElementById(\"vbv_pregame_gate\");\n"
         + "\t\t\t\t\tif(gate && gate.parentNode) { gate.parentNode.removeChild(gate); }\n"
         + "\t\t\t\t\tvar reveal = document.getElementById(\"loading_screen\");\n"
-        + "\t\t\t\t\tif(reveal) { reveal.style.display = \"flex\"; }\n",
+        + "\t\t\t\t\tif(reveal) { reveal.style.display = \"flex\"; }\n"
+        + "\t\t\t\t\tif (window.__vbvBootEscape) { window.__vbvBootEscape(true); }\n",
         1,
     )
 

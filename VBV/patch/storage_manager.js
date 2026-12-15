@@ -83,6 +83,153 @@
   async function downloadScreenshot(path){try{const file=await fetchScreenshotFile(path);if(!file)return false;const url=URL.createObjectURL(file);const el=document.createElement("a");el.style.display="none";el.href=url;el.download=file.name||"screenshot.png";document.body.appendChild(el);el.click();document.body.removeChild(el);setTimeout(function(){URL.revokeObjectURL(url);},60000);return true;}catch(e){writeError=String(e&&e.message||e);updateStatus();return false;}}
   async function deleteScreenshot(path){const text=String(path||"");if(root&&text.indexOf("Screenshots/")===0){try{const slash=text.lastIndexOf("/");const folder=await dir(text.slice(0,slash),false);await folder.removeEntry(text.slice(slash+1));}catch(e){writeError=String(e&&e.message||e);updateStatus();return false;}}writeScreenshotEntries(screenshotEntries().filter(function(e){return e.path!==path;}));revision++;updateStatus();return true;}
 
+  // World backups. The game copies a world into a small versioned archive, writes it to Worlds/,
+  // and hands the bytes here; the file lands in Worlds/<name>.vbvworld. A restore reads it back. The
+  // game side is synchronous, so the folder is listed into a cache and a read reports through a job object
+  // that the game polls each tick, the same shape the Mods folder uses.
+  const WORLD_DIR = "Worlds";
+  let worldJob = { state: "idle", kind: "", name: "", size: 0, error: "", bytes: null };
+  let worldEntries = [], worldScan = "idle", worldGeneration = 0;
+  function worldSafeName(name) {
+    let safe = String(name || "world").replace(/[^A-Za-z0-9._() -]/g, "_");
+    if (!/\.vbvworld$/i.test(safe)) safe += ".vbvworld";
+    return safe;
+  }
+  function worldJobStart(kind, name) { worldJob = { state: "working", kind: kind, name: String(name || ""), size: 0, error: "", bytes: null }; }
+  function worldJobFail(error) { worldJob.state = "error"; worldJob.error = String(error && error.message || error); writeError = worldJob.error; updateStatus(); }
+  async function worldFolder(create) { return dir(WORLD_DIR, !!create); }
+  function worldRefresh() {
+    if (worldScan === "working") return;
+    worldScan = "working";
+    (async function () {
+      const out = [];
+      try {
+        if (root) {
+          const folder = await worldFolder(false);
+          for await (const [name, handle] of folder.entries()) {
+            if (!handle || handle.kind !== "file" || !/\.vbvworld$/i.test(name)) continue;
+            const file = await handle.getFile();
+            out.push({ name: name, size: file.size, at: file.lastModified });
+          }
+        }
+      } catch (e) {
+        if (!e || e.name !== "NotFoundError") writeError = String(e && e.message || e);
+      }
+      out.sort(function (a, b) { return b.at - a.at; });
+      worldEntries = out;
+      worldScan = "ready";
+      worldGeneration++;
+      revision++;
+      updateStatus();
+    })();
+  }
+  function worldList() {
+    if (worldScan === "idle") worldRefresh();
+    return JSON.stringify(worldEntries);
+  }
+  async function worldSave(name, view) {
+    const safe = worldSafeName(name);
+    worldJobStart("save", safe);
+    try {
+      if (!root) throw new Error("No storage folder is connected. Choose one in Storage first.");
+      const folder = await worldFolder(true);
+      const handle = await folder.getFileHandle(safe, { create: true });
+      const writer = await handle.createWritable();
+      await writer.write(new Blob([view]));
+      await writer.close();
+      worldJob.size = view.byteLength;
+      worldJob.state = "done";
+      worldRefresh();
+      return true;
+    } catch (e) { worldJobFail(e); return false; }
+  }
+  function worldRead(name) {
+    const safe = worldSafeName(name);
+    worldJobStart("read", safe);
+    (async function () {
+      try {
+        if (!root) throw new Error("No storage folder is connected.");
+        const folder = await worldFolder(false);
+        const file = await (await folder.getFileHandle(safe)).getFile();
+        if (file.size > 256 * 1024 * 1024) throw new Error("This backup is larger than the 256 MB restore limit.");
+        worldJob.bytes = new Int8Array(await file.arrayBuffer());
+        worldJob.size = file.size;
+        worldJob.state = "ready";
+      } catch (e) { worldJobFail(e); }
+    })();
+  }
+  async function worldDelete(name) {
+    try {
+      if (!root) return false;
+      const folder = await worldFolder(false);
+      await folder.removeEntry(worldSafeName(name));
+      worldRefresh();
+      return true;
+    } catch (e) { worldJobFail(e); return false; }
+  }
+  function worldState() { return String(worldJob.state || "idle"); }
+  function worldError() { return String(worldJob.error || ""); }
+  function worldBytes() { return worldJob.bytes || null; }
+  function worldClear() { worldJob = { state: "idle", kind: "", name: "", size: 0, error: "", bytes: null }; }
+  function worldScanState() { return String(worldScan); }
+  function worldListGeneration() { return worldGeneration; }
+
+  // Per-server packs: a profile keeps the pack ids that were selected when the player captured them.
+  function profileEntry(address) { const addr = normalizedAddress(address); return addr ? profileList().find(p => normalizedAddress(p.address) === addr) || null : null; }
+  function profilePacks(address) {
+    const p = profileEntry(address);
+    return JSON.stringify({ global: p && Array.isArray(p.resourcePacks) ? p.resourcePacks : [], server: p && Array.isArray(p.serverResourcePacks) ? p.serverResourcePacks : [] });
+  }
+  function packIdList(json) {
+    try { const list = JSON.parse(json); return Array.isArray(list) ? list.filter(x => typeof x === "string" && x).slice(0, 64) : []; } catch (e) { return []; }
+  }
+  function setProfilePacks(address, globalJson, serverJson) {
+    const addr = normalizedAddress(address);
+    if (!addr) return false;
+    const list = profileList();
+    let p = list.find(x => normalizedAddress(x.address) === addr);
+    if (!p) { p = { id: "server-" + Date.now().toString(36), name: addr, address: addr, settings: {} }; list.push(p); }
+    p.resourcePacks = packIdList(globalJson);
+    p.serverResourcePacks = packIdList(serverJson);
+    p.datapacks = Array.isArray(p.datapacks) ? p.datapacks : [];
+    p.serverDatapacks = Array.isArray(p.serverDatapacks) ? p.serverDatapacks : [];
+    saveProfiles(list);
+    return true;
+  }
+  // Resource Packs/Servers/<address>/ holds zips for one server; the folder name is the lower-case address
+  // with anything outside a-z0-9._- replaced by _ (so play.example.net:25565 becomes play.example.net_25565).
+  const serverPackQueue = [];
+  let serverPackScan = "idle";
+  function serverPackFolderName(address) { return String(address || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "_"); }
+  async function runServerPackScan(address) {
+    serverPackScan = "working";
+    serverPackQueue.length = 0;
+    try {
+      if (!root) throw new Error("No storage folder is connected.");
+      const name = serverPackFolderName(address);
+      if (!name) throw new Error("No server address was given.");
+      let folder = null;
+      try { folder = await dir("Resource Packs/Servers/" + name, false); }
+      catch (e) { if (e && e.name === "NotFoundError") { serverPackScan = "ready"; return; } throw e; }
+      for await (const [file, handle] of folder.entries()) {
+        if (!handle || handle.kind !== "file" || !/\.zip$/i.test(file)) continue;
+        const blob = await handle.getFile();
+        if (blob.size > 64 * 1024 * 1024) continue;
+        serverPackQueue.push({ name: file, bytes: new Int8Array(await blob.arrayBuffer()) });
+      }
+      serverPackScan = "ready";
+    } catch (e) {
+      serverPackScan = "error";
+      writeError = String(e && e.message || e);
+      updateStatus();
+    }
+  }
+  function serverPackScanStart(address) { runServerPackScan(address); }
+  function serverPackState() { return String(serverPackScan); }
+  function serverPackCount() { return serverPackQueue.length; }
+  function serverPackName(i) { const p = serverPackQueue[i]; return p ? String(p.name) : ""; }
+  function serverPackBytes(i) { const p = serverPackQueue[i]; return p ? p.bytes : null; }
+
   // Mods folder. Zips placed in Mods/ of the storage folder are read before the game starts, so a mod can be added,
   // changed or removed while the game is closed. The browser can only read files asynchronously, so the folder is read
   // here (modsReady, awaited by the start-up script) and the game then asks for the result with the synchronous
@@ -137,7 +284,7 @@
     return Promise.race([window.VBVStorage.initialize(), new Promise(function (resolve) { setTimeout(resolve, 8000); })]).then(function () { return true; }, function () { return false; });
   }
   function openUI(){if(window.VBVStorageNativeRequested)window.dispatchEvent(new CustomEvent("vbv:storage-native-open"));}
-  window.VBVStorage={version:6,openUI,chooseFolder,reconnect:(()=>reconnect(true)),getTextSync,setTextSync,removeText,revision:()=>revision,refresh:()=>{revision++;updateStatus();},updateServer:matchServer,saveProfile,getProfilesText,profileRenderDistance,deleteProfile,importFile,saveScreenshotData,screenshotsText:screenshotIndex,openScreenshot,downloadScreenshot,deleteScreenshot,status:()=>({connected:!!root,folder:rootName,revision,activeAddress,activeProfile,writeError}),initialize(){if(!initPromise)initPromise=runInitialize();return initPromise;},modsReady,modsScanStart:()=>{startModsScan();},modsScanning:()=>!!modsRun,modsGeneration:()=>modsDone,modsState:()=>String(modsSnap.state||"off"),modsFolderName:()=>String(modsSnap.folder||""),modsError:()=>String(modsSnap.error||""),modsCount:()=>modsSnap.files.length,modsFileName:(i)=>{const f=modsFile(i);return f?String(f.name):"";},modsFileSize:(i)=>{const f=modsFile(i);return f?Number(f.size)||0:0;},modsFileModified:(i)=>{const f=modsFile(i);return f?Number(f.modified)||0:0;},modsFileTooBig:(i)=>{const f=modsFile(i);return !!(f&&f.tooBig);},modsFileBytes:(i)=>{const f=modsFile(i);return f&&f.bytes?f.bytes:null;},modsRelease:()=>{for(const f of modsSnap.files)f.bytes=null;}};
+  window.VBVStorage={version:7,openUI,chooseFolder,reconnect:(()=>reconnect(true)),getTextSync,setTextSync,removeText,revision:()=>revision,refresh:()=>{revision++;updateStatus();},updateServer:matchServer,saveProfile,getProfilesText,profileRenderDistance,deleteProfile,importFile,saveScreenshotData,screenshotsText:screenshotIndex,openScreenshot,downloadScreenshot,deleteScreenshot,status:()=>({connected:!!root,folder:rootName,revision,activeAddress,activeProfile,writeError}),initialize(){if(!initPromise)initPromise=runInitialize();return initPromise;},worldList,worldRefresh,worldScanState,worldListGeneration,worldSave,worldRead,worldDelete,worldState,worldError,worldBytes,worldClear,profilePacks,setProfilePacks,serverPackScan:serverPackScanStart,serverPackState,serverPackCount,serverPackName,serverPackBytes,modsReady,modsScanStart:()=>{startModsScan();},modsScanning:()=>!!modsRun,modsGeneration:()=>modsDone,modsState:()=>String(modsSnap.state||"off"),modsFolderName:()=>String(modsSnap.folder||""),modsError:()=>String(modsSnap.error||""),modsCount:()=>modsSnap.files.length,modsFileName:(i)=>{const f=modsFile(i);return f?String(f.name):"";},modsFileSize:(i)=>{const f=modsFile(i);return f?Number(f.size)||0:0;},modsFileModified:(i)=>{const f=modsFile(i);return f?Number(f.modified)||0:0;},modsFileTooBig:(i)=>{const f=modsFile(i);return !!(f&&f.tooBig);},modsFileBytes:(i)=>{const f=modsFile(i);return f&&f.bytes?f.bytes:null;},modsRelease:()=>{for(const f of modsSnap.files)f.bytes=null;}};
   async function runInitialize(){try{const saved=await kvLoadAll();for(const [k,v] of saved)cache.set(k,v);}catch(_){}try{const h=await handleGet("root");if(h){savedHandleSeen=true;savedName=h.name||"";}if(h&&await permission(h,false)){root=h;rootName=h.name||"Eaglercraft Storage";await ensureLayout();await loadProfiles();revision++;}}catch(_){}updateStatus();try{await startModsScan();}catch(_){}}
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>window.VBVStorage.initialize());else window.VBVStorage.initialize();
 })();

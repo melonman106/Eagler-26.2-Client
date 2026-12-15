@@ -121,11 +121,17 @@ function diag() {
     var used = heapUsedMb(), limit = heapLimitMb();
     return used >= 0 ? "jsHeap " + used + " MB used / limit " + limit + " MB" : "jsHeap n/a";
   }
+  // The launcher writes the stamp into this page. A report without it cannot be matched to a build.
+  function buildText() {
+    try { var b = window.__vbvBuild; if (b && b.id) return b.id + (b.date ? " (" + b.date + ")" : ""); } catch(e) {}
+    try { var el = document.getElementById("vbv-build"); if (el) return String(el.textContent || "").trim(); } catch(e) {}
+    return "";
+  }
   function report() {
     var out = [], status = "", stage = "?";
     try { status = stageText(); } catch(e) {}
     try { var s = window.__eaglerCrashJournal && window.__eaglerCrashJournal.snapshot(); if (s) stage = s.stage + " (" + s.state + ")"; } catch(e) {}
-    out.push("VBV RUNTIME CONSOLE  elapsed " + secs(Date.now() - t0) + "   main-thread max block " + secs(maxGap));
+    out.push("VBV RUNTIME CONSOLE  build " + (buildText() || "unknown") + "  elapsed " + secs(Date.now() - t0) + "   main-thread max block " + secs(maxGap));
     out.push("screen text : " + status);
     out.push("loader stage: " + stage + "   loaded=" + !!window.__loaded + (window.__err ? "   __err=" + window.__err : ""));
     out.push(memory());
@@ -184,7 +190,27 @@ function diag() {
       } catch(e) { btn.textContent = "Save failed"; }
       setTimeout(function() { btn.textContent = "Save report"; }, 2000);
     };
-    bar.appendChild(title); bar.appendChild(btn);
+    // One click turns the log into a bug report. The full text goes to the clipboard and the issue
+    // opens with the short version, because a log this size does not fit in a URL. Nothing is sent
+    // until the player presses Create in GitHub, and nothing leaves the page before that.
+    var reportBtn = document.createElement("button");
+    reportBtn.textContent = "Report";
+    reportBtn.onclick = function(ev) {
+      ev.stopPropagation();
+      var full = report();
+      var copied = false;
+      try { navigator.clipboard.writeText(full); copied = true; } catch(e) {}
+      var lines = full.split("\n").slice(0, 8).map(function(line) { return short(line, 200); });
+      if (lines.length > 1) lines.splice(1, 0, "build: " + (buildText() || "unknown"));
+      lines.push("", copied ? "(the full log is on the clipboard; paste it below)" : "(use Save report for the full log)");
+      var url = "https://github.com/melonman106/Eagler-26.2-Client/issues/new?labels=bug&title="
+        + encodeURIComponent("Runtime report: " + (buildText() || "unknown build"))
+        + "&body=" + encodeURIComponent(lines.join("\n"));
+      window.open(url, "_blank", "noopener");
+      reportBtn.textContent = copied ? "Copied" : "Opened";
+      setTimeout(function() { reportBtn.textContent = "Report"; }, 2500);
+    };
+    bar.appendChild(title); bar.appendChild(btn); bar.appendChild(reportBtn);
     pre = document.createElement("pre");
     pre.style.cssText = "margin:0;padding:6px 8px;white-space:pre-wrap;word-break:break-word;user-select:text";
     box.appendChild(bar); box.appendChild(pre); host.appendChild(box); return true;

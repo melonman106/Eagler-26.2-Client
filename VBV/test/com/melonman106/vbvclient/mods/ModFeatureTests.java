@@ -612,7 +612,7 @@ final class ModFeatureTests {
         files.put("worldgen.json", text(json));
         ModPackage pkg = ModPackage.read(zipBytes(files));
         check(pkg.ok() && pkg.worldgen != null && pkg.kinds.contains("worldgen"), "a worldgen mod reads: " + pkg.problems);
-        check(TestKit.any(pkg.warnings, "does not add ores"), "the details warn that worldgen is not applied yet");
+        check(TestKit.any(pkg.warnings, "ores are placed in new chunks"), "the details say the ores are placed and the plants are not");
     }
 
     static void applicationHelpers() {

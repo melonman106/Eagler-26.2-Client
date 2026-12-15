@@ -268,7 +268,9 @@ public final class VBVConfigStore {
             integer("keys.zoom", VBVKeybinds.DEFAULT_ZOOM, VBVKeybinds.MIN_CODE, VBVKeybinds.MAX_CODE),
             integer("keys.gamma", VBVKeybinds.DEFAULT_GAMMA, VBVKeybinds.MIN_CODE, VBVKeybinds.MAX_CODE),
             integer("keys.sort", VBVKeybinds.DEFAULT_SORT, VBVKeybinds.MIN_CODE, VBVKeybinds.MAX_CODE),
-            integer("keys.voice", VBVKeybinds.DEFAULT_VOICE, VBVKeybinds.MIN_CODE, VBVKeybinds.MAX_CODE));
+            integer("keys.voice", VBVKeybinds.DEFAULT_VOICE, VBVKeybinds.MIN_CODE, VBVKeybinds.MAX_CODE),
+            integer("keys.schematic", VBVKeybinds.DEFAULT_SCHEMATIC, VBVKeybinds.MIN_CODE, VBVKeybinds.MAX_CODE),
+            integer("keys.ghost", VBVKeybinds.DEFAULT_GHOST, VBVKeybinds.MIN_CODE, VBVKeybinds.MAX_CODE));
 
         // The stored format is versioned so a later build can migrate a key whose
         // meaning changed instead of guessing from its value. Version 2 added the
@@ -332,6 +334,10 @@ public final class VBVConfigStore {
                 VBVPerf.setBootProfilePending(true);
             }
         }
+
+        // The pre-game launcher reads this list to show the switches the game really has. It is
+        // written here and in saveAll(), so a switch changed on any page is followed, not undone.
+        write("mods.enabled", VBVModToggles.enabledCsv());
 
         // One write after every value was read successfully. The earlier per-step flush could
         // persist a partially loaded config when a later read threw mid-way through loadAll().
@@ -553,6 +559,9 @@ public final class VBVConfigStore {
         write("keys.gamma", VBVKeybinds.code(VBVKeybinds.GAMMA));
         write("keys.sort", VBVKeybinds.code(VBVKeybinds.SORT));
         write("keys.voice", VBVKeybinds.code(VBVKeybinds.VOICE));
+        write("keys.schematic", VBVKeybinds.code(VBVKeybinds.SCHEMATIC));
+        write("keys.ghost", VBVKeybinds.code(VBVKeybinds.GHOST));
+        write("mods.enabled", VBVModToggles.enabledCsv());
         flush();
     }
 }

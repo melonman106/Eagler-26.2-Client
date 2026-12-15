@@ -63,7 +63,7 @@ public final class ModPackage {
     public final ModRender.Def render;
     /** Mobs from entities.json (empty when it has none); read and validated, not registered with the game yet. */
     public final List<ModEntities.Def> entities;
-    /** Ore and plant rules from worldgen.json, or null when the mod has none; read and validated, not applied yet. */
+    /** Ore and plant rules from worldgen.json, or null when the mod has none; ores are placed, plants are read only. */
     public final ModWorldgen.Def worldgen;
     /** Every kept file by its cleaned path inside the zip (for example {@code assets/ruby/textures/item/ruby.png}). */
     public final Map<String, byte[]> files;
@@ -390,7 +390,7 @@ public final class ModPackage {
             worldgen = parsed.worldgen();
             problems.addAll(parsed.problems());
             warnings.addAll(parsed.warnings());
-            if (!worldgen.isEmpty()) warnings.add("worldgen.json is read and checked, but this version does not add ores or plants to new chunks yet.");
+            if (!worldgen.isEmpty()) warnings.add("worldgen.json: ores are placed in new chunks in singleplayer; plant patches are read and checked, but not placed yet.");
         }
 
         // Language files must be valid, or they are dropped rather than breaking the game's language loading.
