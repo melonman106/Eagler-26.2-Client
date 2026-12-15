@@ -84,6 +84,10 @@ public final class VBVArmorHud {
         if (!VBVArmorHudConfig.enabled) return;
         Minecraft minecraft = Minecraft.getInstance();
         if (!(minecraft.getCameraEntity() instanceof Player player)) return;
+        // Spectator mode shows no armor HUD, for the local player or the spectated player.
+        if (player.isSpectator()) return;
+        if (minecraft.gameMode != null ? minecraft.gameMode.isSpectator()
+                : (minecraft.player != null && minecraft.player.isSpectator())) return;
         Font font = minecraft.font;
 
         List<ItemStack> items = armorItems(player);

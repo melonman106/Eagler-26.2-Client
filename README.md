@@ -82,10 +82,10 @@ The client can play the first-person hand animations of **Punchy** resource pack
 - Integrated resource-pack client mods.
 - Customizable brightness and gamma.
 - Zoom controls.
-- AppleSkin-style food information.
+- AppleSkin-style food information (Survival and Adventure only).
 - Jade-style block and entity information.
 - Shulker box previews.
-- Armor HUD and additional HUD elements.
+- Armor HUD (hidden in Spectator mode) and additional HUD elements.
 - Potion HUD with effect icons, amplifiers and remaining time; while it is enabled it replaces the vanilla effect icons.
 - Inventory Sorter for the 27 backpack slots, or the open chest, barrel, ender chest or shulker box; partial stacks of the same item are merged into full stacks (normal pick-up clicks, hotbar untouched).
 - Screenshot Manager: F2 captures are written into the storage folder's `Screenshots/` directory.
@@ -97,6 +97,7 @@ The client can play the first-person hand animations of **Punchy** resource pack
 - Per-server profiles.
 - Resource-pack and datapack organization.
 - Custom first-person functionality.
+- Pressing F1 hides the whole HUD, including the VBV HUD overlays; press F1 again to show it.
 - Browser-compatible standalone HTML output.
 
 ---
@@ -111,7 +112,7 @@ The client uses Java source injection to integrate the modifications directly in
 
 | Modification | Functionality |
 |---|---|
-| AppleSkin | Food and saturation information |
+| AppleSkin | Food and saturation information (Survival and Adventure only) |
 | Gamma Utils | Configurable brightness and gamma |
 | Jade | Target information and position controls |
 | Zoomify | Hold and toggle zoom |
@@ -119,7 +120,7 @@ The client uses Java source injection to integrate the modifications directly in
 | BetterF3 | Expanded debug information |
 | Better Advancements | Full-window advancement tree with side tabs, zoom, drag and requirement details |
 | Enchantment Descriptions | A short description under each enchantment name in item tooltips |
-| Armor HUD | Displays equipped armor information |
+| Armor HUD | Displays equipped armor information (hidden in Spectator mode) |
 | Simple HUD Enhanced | Additional HUD functionality |
 | Mouse Tweaks | Improved inventory interaction |
 | Worldmap | Worldmap and explored-chunk mapping |

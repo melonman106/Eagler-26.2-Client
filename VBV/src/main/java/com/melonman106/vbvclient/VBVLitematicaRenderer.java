@@ -38,7 +38,7 @@ public final class VBVLitematicaRenderer {
     private static final int FILL = 0x2E8CD7F0;
     private static final int OUTLINE = 0xD9C8F6FF;
     private static final int SLICE = 0x99F2C15A;
-    private static final int EDGE = 0.02F;
+    private static final float EDGE = 0.02F;
     /** Palette tints for the layer view; a few colours are enough to tell blocks apart. */
     private static final int[] TINTS = {
         0xAEE6FF, 0xFFD59A, 0xB7F0B0, 0xFFB3C7, 0xD8C2FF, 0xFFF0A0, 0x9FE0D8, 0xF0B8FF,

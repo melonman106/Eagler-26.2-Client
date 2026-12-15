@@ -8,10 +8,12 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
 
 /**
  * Native AppleSkin port: a saturation overlay on the hunger bar and, like the original, a flashing
- * preview of how much hunger and saturation the food in your hand will restore.
+ * preview of how much hunger and saturation the food in your hand will restore. Shown in Survival
+ * and Adventure only, because those are the modes that use the hunger bar.
  */
 public final class VBVAppleSkin {
     private static boolean enabled = true;
@@ -57,6 +59,9 @@ public final class VBVAppleSkin {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         if (player == null || minecraft.level == null) return;
+        // Survival and Adventure only: Creative and Spectator do not use the hunger bar.
+        GameType gameMode = minecraft.gameMode != null ? minecraft.gameMode.getPlayerMode() : player.gameMode();
+        if (gameMode == null || !gameMode.isSurvival()) return;
 
         int foodLevel = Math.max(0, Math.min(20, player.getFoodData().getFoodLevel()));
         float saturation = Math.max(0.0F, Math.min(20.0F, player.getFoodData().getSaturationLevel()));

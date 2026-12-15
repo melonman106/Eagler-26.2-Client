@@ -197,6 +197,10 @@ public final class VBVExtraFeatures {
     /** Full replacement for vanilla F3, called from DebugScreenOverlay rather than Hud. */
     public static void renderDebug(GuiGraphicsExtractor graphics) {
         if (!betterF3Enabled || !debugHudEnabled) return;
+        // Like vanilla F3, hide with the HUD when F1 is pressed, unless a screen is open.
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.gui != null && minecraft.gui.hud != null
+                && minecraft.gui.hud.isHidden() && minecraft.gui.screen() == null) return;
         VBVBetterF3.render(graphics);
     }
 }
