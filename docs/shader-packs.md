@@ -2,7 +2,7 @@
 
 > **Status: in progress. The game side is written but has never been run in the game.** Eight stages exist: S1 (the pack reader), S2
 > (the GLSL translator), S3 (the pass plan and a stand-alone test runner), S4a (the in-page runtime and the terrain feed), S4b (the
-> hook in the game's renderer, a Shader Packs screen and the glue between them), S5 (the shadow pass), S6a (the pack's own sky) and S7a (the terrain's normals). S1 to S4a
+> hook in the game's renderer, a Shader Packs screen and the glue between them), S5 (the shadow pass), S6a (the pack's own sky) and S7a (the terrain's normals), then a fix for a fuzzy picture (the previous-frame camera). S1 to S4a
 > are covered by tests that run without the game, S2 to S4a also in a headless browser. S4b, S5, S6a and S7a are checked by compiling them against the game's real
 > source, by applying their patch to the generated game, by plain-JVM tests of the parts that need no game classes, and by running their
 > page side in a headless browser. **Nothing has been seen in the running game**, so whether a pack actually shows up there is not known yet.
@@ -584,6 +584,57 @@ It does not detect an out-of-range vertex read, which the browser's robust buffe
   error in the pass falls back and is reported, with the picture and the other checks intact.
 * The patch chain, the compile check against the game's real source and all plain tests are unchanged by this stage (it is page code only;
   the hook's summary line now also says `normals`).
+
+## The fuzzy picture: what the pack is told about the previous frame (compiled and tested, never run in the game)
+
+After the first in-game tries the project owner reported that some packs looked very fuzzy. The cause found, with a measured before and after,
+is in the runtime, not in the filtering of the block textures (the game's own terrain sampler and the pack's atlas sampler both filter the
+same way, and the pack's picture is copied into the game 1:1, with no scaling).
+
+**The cause.** `runtime.js` gave the pack *this* frame's camera as the previous frame's: `gbufferPreviousModelView`,
+`gbufferPreviousProjection` (and their inverses), `previousCameraPosition` and its `Int` / `Fract` forms all held the current values.
+Complementary Reimagined has temporal anti-aliasing on by default (`DETAIL_QUALITY` 2, the default, defines `TAA`): every frame it
+blends the last picture into the new one, looking each pixel up in the last picture at the place it was on the screen then, which it works out
+from those uniforms. With the current camera in their place the lookup finds the same screen position, so while the camera moves or
+turns the old picture stays put and smears over the new one. A still camera hides it, which is why the browser tests (all static) never
+showed it.
+
+**The fix** (page code only, no Java):
+
+* The runtime keeps the pose (view, projection, camera) of the last frame it drew and hands that over as the previous-frame uniforms. The
+  first `setFrame` after a drawn frame makes that pose "the previous one"; further `setFrame` calls before the next frame is drawn, or a
+  frame number that does not change, do not move it. The first frame, and the first frame after the picture changed size (the history
+  buffers are allocated again, so there is no previous picture), get the current pose, which is what OptiFine does too.
+* `frameTimeCounter` was `frame number x last frame length`, which jumps by seconds whenever the frame length changes (every wave and
+  cloud pattern with it, which also reads as shimmer). It now adds the frame lengths up, as OptiFine does, wrapped at 3600 s.
+* `rt.uniformValues()` (a test aid) returns the uniforms worked out for the frame set last.
+
+**How it is checked** (all in the headless browser; the game was not run):
+
+* New demo pack `VBV/examples/shaderpacks/vbv_demo_temporal`: a composite pass that blends every frame with the last one the way TAA does
+  (history buffer `colortex2` with `colortex2Clear = false`, a lookup through the previous-frame uniforms, no clamping to the neighbours).
+  The terrain colour in it is a smooth pattern that depends only on the point's place in the world, so a right lookup gives the same
+  colour again and a wrong one does not. It runs in CI (workflow 07) with `--expect-temporal`.
+* New check 7 of `run-shaderpack-scene.sh --game`. (a) The numbers: after frames with different cameras the previous-frame uniforms are the
+  last frame's camera (position, `Int`, `Fract`, view, and inverses that really invert), the projection pair is right, calling `setFrame` twice before a
+  frame leaves them alone, after a resize they are the current camera, `frameCounter` is the frame number, and `frameTimeCounter` grows by the
+  length of each frame whatever the frame numbers are. (b) The picture: the camera walks and turns for six frames, and the last picture is compared with the same
+  camera rendered with empty history, once with the real previous-frame numbers and once with this frame's put in their place (the old
+  behaviour, through the frame's `uniforms` override). The harness moves the draw table's section offsets with the camera, so the geometry
+  moves the way it does in the game. The real numbers must come out less than half as far from the reference as the old ones.
+* Results (mean absolute difference from the no-history picture, 0 to 255): the temporal demo pack **1.68 with the fix and 19.94 with the old
+  behaviour**; Complementary r5.10 (not in the repository) **1.28 against 4.19**, and the old-behaviour picture is visibly blurred and smeared while the
+  fixed one is as crisp as a frame without history. The two other demo packs do not blend frames: both differences are 0, and the check
+  does not apply to them.
+* Breaking the fix makes it fail, each in its own way: the old behaviour (7 numbers wrong and the picture difference equal), a resize that
+  keeps the previous pose, a `setFrame` that moves the previous pose every time, and the old clock formula (1.02 and 9.08 s steps for 0.02 and 0.05).
+* While writing the check, a mistake in the check itself turned up and was fixed: the hook check reused a camera the temporal check had
+  turned, and the draw table was not moved with the camera, which made the pack's correct reprojection look wrong.
+
+**What has not been checked.** Whether this is the whole of what the project owner saw: only what is above was measured. If a pack still looks soft
+in the game with a still camera, the next suspects (not yet examined) would be the game's own resolution scale and the pack's own sharpening
+and filter options. The picture is checked at 480 x 270 in software GL, not at the game's size. The game itself was not run, and that the
+game hands over the poses the way the harness does is the same assumption as for the rest of the hook.
 
 ## What the pack does not draw yet
 

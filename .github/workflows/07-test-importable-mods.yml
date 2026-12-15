@@ -149,3 +149,12 @@ jobs:
           SHADERPACK_DIR: VBV/examples/shaderpacks/vbv_demo_shadows
           SCENE_ARGS: "--game --frames 1"
         run: bash VBV/test/run-shaderpack-scene.sh
+
+      # A pack that blends every frame with the last one, as temporal anti-aliasing does: the camera moves for a few frames and the picture
+      # has to stay as it is without history. Told this frame's camera as the previous one, the picture smears (the fuzzy picture).
+      - name: Draw the temporal demo pack with a moving camera in Chromium
+        shell: bash
+        env:
+          SHADERPACK_DIR: VBV/examples/shaderpacks/vbv_demo_temporal
+          SCENE_ARGS: "--game --frames 1 --expect-temporal"
+        run: bash VBV/test/run-shaderpack-scene.sh
