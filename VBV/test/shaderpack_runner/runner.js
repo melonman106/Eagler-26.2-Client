@@ -256,8 +256,9 @@ async function vbvRun(bundle, optsIn) {
     const target = makeTarget(W, H);
     const skyClear = [S.skyColor[0], S.skyColor[1], S.skyColor[2], 1];
     const gameProj = VbvPack.reversedProjection(opts.fov, W / H, near, far);
+    const baseView = S.view; // the runtime replaces S.view with every frame's, so the frames below keep the first one
     const frame = (f) => ({
-      frame: f, dt: 1 / 60, cameraPos: cam, view: S.view, fov: opts.fov, near, far, worldTime: opts.worldTime, rain: opts.rain,
+      frame: f, dt: 1 / 60, cameraPos: cam, view: baseView, fov: opts.fov, near, far, worldTime: opts.worldTime, rain: opts.rain,
       atlasSize: [ATLAS, ATLAS], tileSize: TILE, atlas: atlas.tex, atlasMip: true, lightmap: lightmap.tex,
       width: W, height: H, gameProj: Array.from(gameProj), target: { fbo: target.fbo }, debug: opts.debugView || undefined,
     });
@@ -569,6 +570,122 @@ precision highp float; out vec4 o; void main() { o = vec4(1.0, 0.0, 1.0, 1.0); }
         if (wrongSlot) report.problems.push('normals: ' + wrongSlot + ' vertices have a nonzero fourth byte');
         if (rt.buffer(1) && changed < terrainPx * 0.03) report.problems.push('normals: the pack\'s normal buffer changed on only ' + changed + ' of ' + terrainPx + ' pixels');
       }
+      clearTarget();
+      game.render(frame(0), table); // leave the runtime as it was for the checks that follow
+    }
+    // ---- check 7 (temporal): what the pack is told about the previous frame. A pack that blends the last picture into this one (temporal
+    // anti-aliasing: Complementary has it on by default) lines the old picture up with the camera of the last frame; told this frame's
+    // camera instead, it lines nothing up, and the picture smears over itself whenever the camera moves or turns. (a) The numbers: after
+    // frames with different cameras, the previous-frame uniforms are the last frame's camera, they stay put when the next frame's state
+    // is set more than once, they are this frame's after a resize, and frameTimeCounter adds the lengths of the frames up. (b) The
+    // picture: the camera moves and turns for a few frames; the last picture is compared with a frame that has no history to blend (the
+    // same camera, freshly allocated buffers), once with the real previous-frame numbers and once with this frame's put in their place.
+    {
+      const tk = {};
+      g.checks.temporal = tk;
+      const cam0 = Array.from(cam);
+      const yawed = (deg) => {
+        const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+        return V.normalize([fwd[0] * c + fwd[2] * s, fwd[1], -fwd[0] * s + fwd[2] * c]);
+      };
+      // frame number f, and the k-th step of a camera path that walks and turns a little each step
+      const poseFrame = (f, k, dt) => {
+        const fr = frame(f);
+        fr.cameraPos = [cam0[0] + 0.07 * k, cam0[1], cam0[2] + 0.05 * k];
+        fr.view = M.lookRotation(yawed(0.6 * k));
+        fr.dt = dt === undefined ? 1 / 60 : dt;
+        return fr;
+      };
+      // the draw table holds each section's offset from the camera: moving the camera moves them the other way
+      const tableAt = (p) => {
+        const fl = Float32Array.from(table.floats);
+        for (let i = 0; i < table.count; i++) for (let k = 0; k < 3; k++) fl[i * 4 + k] -= p[k] - cam[k];
+        return Object.assign({}, table, { floats: fl });
+      };
+      const near4 = (a, b, eps) => a.length === b.length && Array.from(a).every((x, i) => Math.abs(x - b[i]) <= eps);
+      const drawPose = (f, k, dt) => {
+        clearTarget();
+        const fr = poseFrame(f, k, dt);
+        const r = game.render(fr, tableAt(fr.cameraPos));
+        gl.finish();
+        return { fr, r, u: Object.assign({}, rt.uniformValues()) };
+      };
+      const bad = [];
+      const a = drawPose(300, 0), b = drawPose(301, 1, 0.02), c = drawPose(302, 2, 0.05);
+      if (!a.r.ran || !b.r.ran || !c.r.ran) bad.push('a frame did not run');
+      const fract = (p) => p.map((x) => x - Math.floor(x));
+      if (!near4(b.u.cameraPosition, b.fr.cameraPos, 1e-9)) bad.push('cameraPosition is not this frame\'s');
+      if (!near4(b.u.previousCameraPosition, a.fr.cameraPos, 1e-9)) bad.push('previousCameraPosition is not the last frame\'s');
+      if (!near4(b.u.previousCameraPositionFract, fract(a.fr.cameraPos), 1e-9) || !near4(b.u.previousCameraPositionInt, a.fr.cameraPos.map(Math.floor), 1e-9)) bad.push('previousCameraPositionInt/Fract are not the last frame\'s');
+      if (!near4(b.u.gbufferModelView, b.fr.view, 1e-9)) bad.push('gbufferModelView is not this frame\'s');
+      if (!near4(b.u.gbufferPreviousModelView, a.fr.view, 1e-9)) bad.push('gbufferPreviousModelView is not the last frame\'s');
+      if (near4(b.u.gbufferPreviousModelView, b.u.gbufferModelView, 1e-9)) bad.push('the previous view matrix equals this frame\'s although the camera turned');
+      if (!near4(M.mul(b.u.gbufferPreviousModelViewInverse, b.u.gbufferPreviousModelView), M.identity(), 1e-6)) bad.push('gbufferPreviousModelViewInverse is not the inverse');
+      if (!near4(b.u.gbufferPreviousProjection, b.u.gbufferProjection, 1e-9) || !near4(M.mul(b.u.gbufferPreviousProjectionInverse, b.u.gbufferPreviousProjection), M.identity(), 1e-6)) bad.push('gbufferPreviousProjection(Inverse) is wrong');
+      if (!near4(c.u.previousCameraPosition, b.fr.cameraPos, 1e-9)) bad.push('the third frame\'s previousCameraPosition is not the second\'s');
+      // the clock: the frame lengths added up, whatever the frame numbers are
+      tk.clock = { second: +(b.u.frameTimeCounter - a.u.frameTimeCounter).toFixed(6), third: +(c.u.frameTimeCounter - b.u.frameTimeCounter).toFixed(6) };
+      if (Math.abs(tk.clock.second - 0.02) > 1e-6 || Math.abs(tk.clock.third - 0.05) > 1e-6) bad.push('frameTimeCounter does not add the frame lengths up (' + tk.clock.second + ', ' + tk.clock.third + ' for 0.02, 0.05)');
+      if (b.u.frameCounter !== 301) bad.push('frameCounter is not the frame number');
+      // setting the state of the next frame more than once does not move the previous frame's camera
+      rt.setFrame(poseFrame(303, 3));
+      rt.setFrame(poseFrame(303, 4));
+      if (!near4(rt.uniformValues().previousCameraPosition, c.fr.cameraPos, 1e-9)) bad.push('setFrame twice before a frame moved previousCameraPosition');
+      // after a resize the buffers are new, and there is no previous picture: the previous camera is this frame's
+      drawPose(304, 4);
+      rt.resize(W + 2, H);
+      rt.resize(W, H);
+      rt.setFrame(poseFrame(305, 5));
+      {
+        const u = rt.uniformValues();
+        if (!near4(u.previousCameraPosition, u.cameraPosition, 1e-9) || !near4(u.gbufferPreviousModelView, u.gbufferModelView, 1e-9)) bad.push('after a resize the previous camera is not this frame\'s');
+      }
+      tk.numbers = bad.length ? 'wrong' : 'ok';
+      for (const m of bad) report.problems.push('temporal: ' + m);
+
+      // (b) the picture
+      const STEPS = 5;
+      const asCurrent = (fr) => {
+        const v = Float64Array.from(fr.view), p = fr.cameraPos;
+        return {
+          gbufferPreviousModelView: v, gbufferPreviousModelViewInverse: M.invert(v), gbufferPreviousProjection: S.proj, gbufferPreviousProjectionInverse: S.invProj,
+          previousCameraPosition: p, previousCameraPositionInt: p.map(Math.floor), previousCameraPositionFract: fract(p),
+        };
+      };
+      const shot = (name) => {
+        images[name] = imageOf(target.color, W, H, rt.formatInfo('RGBA8'), false);
+        return readBack(target.color, W, H, rt.formatInfo('RGBA8'));
+      };
+      const path = (old, name) => {
+        rt.resize(W + 2, H); // the history buffers start empty (game.render sizes them back)
+        for (let k = 0; k <= STEPS; k++) {
+          clearTarget();
+          const fr = poseFrame(400 + k, k);
+          if (old) fr.uniforms = asCurrent(fr);
+          game.render(fr, tableAt(fr.cameraPos));
+          gl.finish();
+        }
+        return shot(name);
+      };
+      const moving = path(false, 'game_temporal_moving');
+      const movingOld = path(true, 'game_temporal_moving_old');
+      rt.resize(W + 2, H);
+      clearTarget();
+      game.render(poseFrame(400 + STEPS, STEPS), tableAt(poseFrame(0, STEPS).cameraPos));
+      gl.finish();
+      const fresh = shot('game_temporal_fresh');
+      const meanDiff = (x, y) => {
+        let sum = 0;
+        for (let i = 0; i < x.length; i += 4) sum += Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]);
+        return sum / (3 * (x.length / 4));
+      };
+      tk.picture = { steps: STEPS, meanDiffFromFreshFrame: +meanDiff(moving, fresh).toFixed(3), meanDiffWithThisFramesCameraAsPrevious: +meanDiff(movingOld, fresh).toFixed(3) };
+      const withFix = tk.picture.meanDiffFromFreshFrame, without = tk.picture.meanDiffWithThisFramesCameraAsPrevious;
+      // A pack that does not blend frames gives the same picture either way (both differences are about the same); a pack that does must
+      // come out much closer with the real numbers
+      tk.packBlendsFrames = without > 1.5 && without > withFix * 1.5;
+      if (opts.expectTemporal && !(without > 1.5)) report.problems.push('temporal: the pack should blend frames but the picture did not depend on the previous camera (' + without + ')');
+      if (without > 1.5 && !(withFix < without * 0.5)) report.problems.push('temporal: with the real previous camera the picture is still far from a frame without history (' + withFix + ' against ' + without + ' with this frame\'s camera as the previous one)');
       clearTarget();
       game.render(frame(0), table); // leave the runtime as it was for the checks that follow
     }
