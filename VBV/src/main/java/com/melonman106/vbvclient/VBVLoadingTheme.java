@@ -9,16 +9,16 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
  *
  * <p>Before this, opening a world dropped you onto the vanilla busy screen (tiled dirt background,
  * one status line) and, on the single-thread path, the vanilla {@code LevelLoadingScreen} with its
- * green progress bar - neither of which matched the dark, gold boot screen and main menu.</p>
+ * green progress bar - neither of which matched the dark, gold loading look and main menu.</p>
  *
- * <p>Both screens now draw the same parts as the boot screen: the {@code #08070D} backdrop with the
- * accent glow, the VBV wordmark and edition line, and a segmented bar with a light that keeps
- * travelling along it. That last part matters on a slow machine: when the percentage sits still for
+ * <p>Both screens now draw the VBV loading look: the black backdrop with the accent glow, the VBV
+ * wordmark and edition line, and a segmented bar with a light that keeps travelling along it. That
+ * last part matters on a slow machine: when the percentage sits still for
  * several seconds because one generation step is running, the bar still moves, so the screen never
  * looks frozen.</p>
  */
 public final class VBVLoadingTheme {
-    /** Same backdrop as the boot screen, so the hand-off between them is seamless. */
+    /** Same black backdrop as the boot screen, so the hand-off between them is seamless. */
     public static final int BACKGROUND = VBVBootScreen.BACKGROUND;
 
     private VBVLoadingTheme() {}

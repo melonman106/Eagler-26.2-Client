@@ -314,10 +314,10 @@ proportion at any window size or GUI scale (a lower GUI scale just makes the tex
   updates); an announcement that was already shown is remembered, so it is not repeated every
   launch. Each row has a small **X** on its right edge that dismisses that notification. Hovering the
   bell shows its tooltip. The panel is drawn above the menu and closes when you click outside it.
-- The launch countdown and the early-load page that prints "Unpacking assets..." use the same dark
-  VBV screen as the in-game loader: wordmark, accent rule, segmented bar with a travelling highlight,
-  the percentage on the right and the running step on the left, so a cold start is one continuous
-  screen instead of two white pages followed by the real one.
+- The launch countdown and the early-load page that prints "Unpacking assets..." use the same
+  monochrome Mojang screen as the in-game loader: a pure black page with the white "Mojang Studios"
+  wordmark in the centre and a white frame with a white progress fill near the bottom, and no other
+  text, so a cold start is one continuous screen instead of two white pages followed by the real one.
 - The world-loading screens use the same look as the menu: while the integrated server starts
   ("Starting up integrated server", "Preparing spawn area") and while the single-thread path builds
   terrain, you get the dark backdrop, the VBV wordmark and the segmented bar instead of the tiled
@@ -327,11 +327,11 @@ proportion at any window size or GUI scale (a lower GUI scale just makes the tex
   the spawn area is generated.
 - The game opens on the main menu. The profile/skin screen that upstream puts in front of the title
   screen is skipped at start-up (it is still one click away on the title screen and in Extras > Hero).
-- **Loading screen**: while resources reload, the red Mojang screen is replaced by a dark VBV screen
-  with the wordmark, a segmented progress bar with a sweeping light (so you can tell the game is
-  still working when the percentage sits still), the name of the loading step that is running, the
-  step count, elapsed time and a rotating tip. It is drawn with a few flat rectangles per frame so
-  it stays cheap on low-power machines. The asset pack is one compressed stream that used to be
+- **Loading screen**: while resources reload, the red Mojang screen is replaced by a black screen
+  with the white "Mojang Studios" wordmark in the centre and a white frame with a white progress
+  fill near the bottom, and no other text, matching the classic monochrome Mojang loading screen.
+  It is drawn with two logo blits and a few flat rectangles per frame so it stays cheap on low-power
+  machines. The asset pack is one compressed stream that used to be
   unpacked in a single blocking call, which froze the tab for seconds on a slow machine; it is now
   unpacked in 24 ms slices (only after the first 1.5 s, so fast machines pay nothing) and the bar
   moves through it, with the asset count and unpack time written to the log. The page that appears before the game starts (the browser
@@ -595,7 +595,7 @@ on the selected branch (or a specific build run ID).
 2. Select `02 - Compile HTML (Eaglercraft 26.2 VBV + Herz)`.
 3. Select **Run workflow**.
 4. Type the **Client version** the build should report (for example `2.5.0`; default `2.0.0`).
-   It is stamped into `VBVClient.VERSION`, shown on the boot and loading screens, in the Mods list
+   It is stamped into `VBVClient.VERSION`, shown on the world-loading screens, in the Mods list
    and in F3, and it is the version the GitHub release check compares against, so a release tagged
    `2.5.0` is not offered as an update to a `2.5.0` build.
 5. Wait for the build to finish successfully.

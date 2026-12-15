@@ -578,7 +578,7 @@ if cit_hooks.is_file():
     subprocess.run([sys.executable, str(cit_hooks), *sys.argv[1:]], check=True)
 
 # Boot pages: the launch countdown and the early-load splash that prints "Unpacking assets..." are
-# rebuilt in the same dark VBV style as the in-game loading screen. Markup and CSS only.
+# rebuilt in the same black-and-white Mojang style as the in-game loading overlay. Markup and CSS only.
 boot_splash = PATCH_DIR / "patch_boot_splash.py"
 if boot_splash.is_file():
     subprocess.run([sys.executable, str(boot_splash), *sys.argv[1:]], check=True)

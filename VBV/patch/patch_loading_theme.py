@@ -9,7 +9,7 @@ Two screens appear between the main menu and the world:
 * ``LevelLoadingScreen`` - the single-thread path, with vanilla's "Downloading terrain" text and a
   thin green bar.
 
-Both now draw the same backdrop, wordmark and segmented bar as the VBV boot screen, with a highlight
+Both now draw the VBV loading look (black backdrop, gold wordmark and segmented bar) with a highlight
 that keeps moving and an elapsed-time counter, so a slow world shows that it is still working.
 ``EaglerWorldgenExecutor``'s first generation bursts are also shortened so the page repaints more
 often while the spawn area is generated.
@@ -106,7 +106,7 @@ if MARKER not in level:
         "      if (this.loadTracker.hasProgress()) {\n"
         "         this.drawProgressBar(graphics, xCenter - 100, textTop + 9 + 3, 200, 2, this.smoothedProgress);\n"
         "      }\n",
-        f"      // {MARKER}: the same wordmark and segmented bar as the boot screen.\n"
+        f"      // {MARKER}: the VBV wordmark and segmented bar instead of the vanilla green bar.\n"
         "      com.melonman106.vbvclient.VBVLoadingTheme.shell(graphics, this.width, this.height,\n"
         "         this.loadTracker.hasProgress() ? this.smoothedProgress : -1.0F, \"BUILDING TERRAIN\",\n"
         "         System.currentTimeMillis() - this.vbvOpenedAt);\n",

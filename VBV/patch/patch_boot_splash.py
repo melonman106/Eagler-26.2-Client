@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Give the pre-game pages the VBV boot screen look.
+"""Give the pre-game pages the monochrome Mojang Studios boot screen look.
 
 Two web pages exist in the U2 workspace and only one of them ships:
 
@@ -12,12 +12,19 @@ Two web pages exist in the U2 workspace and only one of them ships:
 
 The Wasm-GC shell used to start at once on a plain white page, so the launcher
 never appeared and the boot text was the first thing the player saw. Both pages
-now get the same dark VBV boot screen, and the launcher patch installs the
-pre-game launcher on both. Nothing about the loading order changes here; only
-the markup and the style of the pre-game pages.
+get the same black boot page as the in-game loader: a pure black backdrop, the
+white Mojang Studios wordmark in the centre and a white outlined progress bar
+near the bottom, with no other text on screen. The launcher patch installs the
+pre-game launcher on both pages. Nothing about the loading order changes here;
+only the markup and the style of the pre-game pages.
+
+The wordmark is the composed logo artwork from
+``resources/assets/vbvclient/textures/gui/mojang_studios.png`` (the same white
+logo the in-game boot screen draws from the vanilla logo atlas), inlined as a
+data URI so the single-file page needs no extra request.
 """
 from pathlib import Path
-import os
+import base64
 import re
 import sys
 
@@ -26,6 +33,16 @@ REL_JS = "target_teavm/src/web/index.html"
 REL_WASM_GC = "target_teavm_wasm_gc/src/web/index.html"
 BOOT_FN_COMMENT_JS = "// Java updates the early boot status and progress bar."
 BOOT_FN_COMMENT_WASM_GC = "// Java updates the early boot UI and harness log."
+LOGO_PLACEHOLDER = "__VBV_BOOT_LOGO__"
+LOGO_PATH = (
+    Path(__file__).resolve().parent
+    / "resources"
+    / "assets"
+    / "vbvclient"
+    / "textures"
+    / "gui"
+    / "mojang_studios.png"
+)
 
 if len(sys.argv) < 2:
     raise SystemExit("::error::Generated U2 workspace path was not supplied")
@@ -34,71 +51,49 @@ ROOT = Path(sys.argv[1]).resolve()
 for rel in (REL_JS, REL_WASM_GC):
     if not (ROOT / rel).is_file():
         raise SystemExit(f"::error::{rel} is missing")
+if not LOGO_PATH.is_file():
+    raise SystemExit(f"::error::VBV boot splash needs the Mojang Studios logo asset: {LOGO_PATH}")
 
-ACCENT = "#E8B44A"
-ACCENT_DARK = "#B98A2E"
-ACCENT_LIGHT = "#FFD98A"
-BG = "#08070D"
-DIM = "#8b8b96"
-EDITION = "EAGLER 26.2 EDITION"
-_build_version = os.environ.get("VBV_CLIENT_VERSION", "").strip()
-if re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._+-]{0,31}", _build_version):
-    EDITION += f" · v{_build_version}"
+LOGO_URI = "data:image/png;base64," + base64.b64encode(LOGO_PATH.read_bytes()).decode("ascii")
 
-LOADING = f"""\t\t<!-- {MARKER}: the pre-game pages use the same dark VBV screen as the in-game loader. -->
+LOADING = """\t\t<!-- VBV_BOOT_SPLASH: the pre-game pages show the monochrome Mojang Studios boot screen, like the in-game loader. -->
 \t\t<style>
-\t\t\t@keyframes vbvSweep {{ from {{ left: -14%; }} to {{ left: 100%; }} }}
-\t\t\t@media (prefers-reduced-motion: reduce) {{ .vbv_sweep {{ animation: none !important; }} }}
+\t\t\t#loading_screen.minecraft-stage { background: #000000 !important; }
+\t\t\t#loading_screen .vbv_boot_logo { display: block; width: 100%; height: auto; pointer-events: none; }
+\t\t\t#vbv_pct { display: none; }
 \t\t</style>
-\t\t<div id="loading_screen" style="margin:0;position:fixed;inset:0;z-index:2147483646;background:{BG};display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none;-webkit-user-select:none;font-family:'Trebuchet MS','Segoe UI',sans-serif;">
-\t\t\t<div style="position:absolute;left:0;right:0;bottom:0;height:55%;background:radial-gradient(ellipse at 50% 125%, rgba(232,180,74,0.20), rgba(232,180,74,0) 70%);pointer-events:none;"></div>
-\t\t\t<div style="position:absolute;left:0;right:0;top:0;height:26%;background:linear-gradient(to bottom, rgba(0,0,0,0.55), rgba(0,0,0,0));pointer-events:none;"></div>
-\t\t\t<div style="position:relative;width:min(78vmin,760px);text-align:center;padding:0 4vw;box-sizing:border-box;">
-\t\t\t\t<div id="vbv_boot_head">
-\t\t\t\t\t<div style="font-weight:800;letter-spacing:0.34em;font-size:clamp(42px,9vmin,92px);line-height:1;color:#ffffff;text-shadow:0 0 22px rgba(232,180,74,0.35);">VBV</div>
-\t\t\t\t\t<div style="margin:12px auto 0;width:34%;height:1px;background:{ACCENT};opacity:0.9;"></div>
-\t\t\t\t\t<div style="margin-top:9px;letter-spacing:0.42em;font-size:clamp(9px,1.5vmin,12px);color:{DIM};">{EDITION}</div>
+\t\t<div id="loading_screen" style="margin:0;position:fixed;inset:0;z-index:2147483646;background:#000000;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none;-webkit-user-select:none;font-family:'Trebuchet MS','Segoe UI',sans-serif;">
+\t\t\t<div id="vbv_boot_head" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(55vw,98vh);pointer-events:none;">
+\t\t\t\t<img class="vbv_boot_logo" alt="Mojang Studios" src="__VBV_BOOT_LOGO__">
+\t\t\t</div>
+\t\t\t<div id="boot_progress" style="position:absolute;left:50%;top:83%;transform:translate(-50%,-50%);width:min(55vw,98vh);height:clamp(12px,2.2vh,20px);box-sizing:border-box;border:2px solid #ffffff;padding:2px;background:#000000;visibility:hidden;pointer-events:none;">
+\t\t\t\t<div id="boot_progress_bar" style="width:0%;height:100%;background:#ffffff;transition:width 120ms linear;"></div>
+\t\t\t</div>
+\t\t\t<div id="boot_status" style="position:absolute;left:0;top:0;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;">Starting up&#8230;</div>
+\t\t\t<div id="vbv_pct">0%</div>
+\t\t</div>
+"""
+
+COUNTDOWN = """\t\t<!-- VBV_BOOT_SPLASH: the launch countdown matches the black-and-white boot screen instead of a white page. -->
+\t\t<div id="launch_countdown_screen" style="margin:0;position:fixed;inset:0;z-index:2147483647;background:#000000;width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;font-family:'Trebuchet MS','Segoe UI',sans-serif;">
+\t\t\t<img alt="Mojang Studios" src="__VBV_BOOT_LOGO__" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(55vw,98vh);height:auto;pointer-events:none;">
+\t\t\t<div style="position:absolute;left:50%;top:83%;transform:translate(-50%,-50%);width:min(55vw,98vh);">
+\t\t\t\t<div style="box-sizing:border-box;height:clamp(12px,2.2vh,20px);border:2px solid #ffffff;padding:2px;background:#000000;">
+\t\t\t\t\t<div id="launchCountdownProgress" style="width:0%;height:100%;background:#ffffff;"></div>
 \t\t\t\t</div>
-\t\t\t\t<div style="margin-top:clamp(26px,7vmin,62px);display:flex;align-items:flex-end;justify-content:space-between;gap:14px;">
-\t\t\t\t\t<div style="text-align:left;min-width:0;">
-\t\t\t\t\t\t<div style="letter-spacing:0.18em;font-size:clamp(9px,1.5vmin,11px);color:{ACCENT};">NOW LOADING</div>
-\t\t\t\t\t\t<div id="boot_status" style="margin-top:5px;font-size:clamp(11px,1.8vmin,14px);line-height:1.35;color:#e8e8ee;min-height:1.2em;word-break:break-word;">Starting up&#8230;</div>
-\t\t\t\t\t</div>
-\t\t\t\t\t<div id="vbv_pct" style="font-weight:700;font-size:clamp(24px,5vmin,42px);line-height:1;color:#ffffff;flex:none;">0%</div>
+\t\t\t\t<div style="margin-top:18px;text-align:center;">
+\t\t\t\t\t<button id="skipCountdown" autofocus style="font:inherit;font-size:clamp(11px,1.6vmin,14px);letter-spacing:0.12em;padding:6px 20px;cursor:pointer;color:#ffffff;background:#000000;border:2px solid #ffffff;">SKIP</button>
 \t\t\t\t</div>
-\t\t\t\t<div id="boot_progress" style="visibility:hidden;margin-top:14px;width:100%;height:10px;background:rgba(255,255,255,0.10);position:relative;overflow:hidden;">
-\t\t\t\t\t<div id="boot_progress_bar" style="width:0%;height:100%;background:linear-gradient(90deg,{ACCENT_DARK},{ACCENT} 55%,{ACCENT_LIGHT});transition:width 120ms linear;"></div>
-\t\t\t\t\t<div style="position:absolute;inset:0;background-image:repeating-linear-gradient(90deg, {BG} 0 6px, rgba(8,7,13,0) 6px 8px);pointer-events:none;"></div>
-\t\t\t\t\t<div class="vbv_sweep" style="position:absolute;top:0;bottom:0;width:14%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,0.30),rgba(255,255,255,0));animation:vbvSweep 1.8s linear infinite;"></div>
-\t\t\t\t</div>
-\t\t\t\t<div style="margin-top:11px;display:flex;justify-content:space-between;font-size:clamp(9px,1.4vmin,11px);color:#6c6c78;letter-spacing:0.08em;">
-\t\t\t\t\t<span>VBV CLIENT</span><span>EAGLERCRAFT 26.2</span>
-\t\t\t\t</div>
+\t\t\t\t<span id="launchCountdownNumber" style="display:none;">2</span>
 \t\t\t</div>
 \t\t</div>
 """
 
-COUNTDOWN = f"""\t\t<!-- {MARKER}: the launch countdown matches the boot screen instead of a white page. -->
-\t\t<div id="launch_countdown_screen" style="margin:0;position:fixed;inset:0;z-index:2147483647;background:{BG};width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;font-family:'Trebuchet MS','Segoe UI',sans-serif;">
-\t\t\t<div style="position:absolute;left:0;right:0;bottom:0;height:55%;background:radial-gradient(ellipse at 50% 125%, rgba(232,180,74,0.18), rgba(232,180,74,0) 70%);pointer-events:none;"></div>
-\t\t\t<div style="position:relative;width:min(78vmin,760px);padding:0 4vw;text-align:center;box-sizing:border-box;">
-\t\t\t\t<div style="font-weight:800;letter-spacing:0.34em;font-size:clamp(40px,8vmin,84px);line-height:1;color:#ffffff;text-shadow:0 0 22px rgba(232,180,74,0.35);">VBV</div>
-\t\t\t\t<div style="margin:12px auto 0;width:34%;height:1px;background:{ACCENT};opacity:0.9;"></div>
-\t\t\t\t<div style="margin-top:10px;letter-spacing:0.42em;font-size:clamp(9px,1.5vmin,12px);color:{DIM};">EAGLERCRAFT 26.2</div>
-\t\t\t\t<div style="margin-top:clamp(26px,7vmin,58px);letter-spacing:0.14em;font-size:clamp(10px,1.7vmin,13px);color:{ACCENT};">LAUNCHING IN <span id="launchCountdownNumber">2</span></div>
-\t\t\t\t<div style="margin-top:12px;width:100%;height:10px;background:rgba(255,255,255,0.10);position:relative;overflow:hidden;">
-\t\t\t\t\t<div id="launchCountdownProgress" style="background:linear-gradient(90deg,{ACCENT_DARK},{ACCENT} 55%,{ACCENT_LIGHT});width:0%;height:100%;"></div>
-\t\t\t\t\t<div style="position:absolute;inset:0;background-image:repeating-linear-gradient(90deg, {BG} 0 6px, rgba(8,7,13,0) 6px 8px);pointer-events:none;"></div>
-\t\t\t\t</div>
-\t\t\t\t<div style="margin-top:22px;">
-\t\t\t\t\t<button id="skipCountdown" autofocus style="font:inherit;font-size:clamp(12px,1.9vmin,15px);letter-spacing:0.12em;padding:10px 26px;cursor:pointer;color:#f4e7c8;background:rgba(232,180,74,0.10);border:1px solid rgba(232,180,74,0.55);border-radius:2px;">SKIP</button>
-\t\t\t\t</div>
-\t\t\t</div>
-\t\t</div>
-"""
+LOADING = LOADING.replace(LOGO_PLACEHOLDER, LOGO_URI)
+COUNTDOWN = COUNTDOWN.replace(LOGO_PLACEHOLDER, LOGO_URI)
 
 NEW_FN = (
-    "\t\t\t\t// VBV_BOOT_SPLASH: Java updates the boot status, the bar and the percent readout.\n"
+    "\t\t\t\t// VBV_BOOT_SPLASH: Java updates the hidden boot status, the white bar and the percent readout.\n"
     "\t\t\t\twindow.__eaglerBoot = function(pct, text) {\n"
     "\t\t\t\t\ttry {\n"
     "\t\t\t\t\t\tvar shown = typeof pct === \"number\" ? Math.max(0, Math.min(100, pct)) : null;\n"
@@ -167,10 +162,10 @@ def _patch_sound_gate(text, rel):
         )
     return gate.sub(
         lambda m: m.group(1)
-        + "\t\t\t\t\t\t\t\t\tvar head = document.getElementById(\"vbv_boot_head\");\n"
-        + "\t\t\t\t\t\t\t\t\tif(head) { head.style.display = \"none\"; }\n"
-        + "\t\t\t\t\t\t\t\t\tvar pctEl = document.getElementById(\"vbv_pct\");\n"
-        + "\t\t\t\t\t\t\t\t\tif(pctEl) { pctEl.style.display = \"none\"; }\n",
+        + "\t\t\t\t\t\t\tvar head = document.getElementById(\"vbv_boot_head\");\n"
+        + "\t\t\t\t\t\t\tif(head) { head.style.display = \"none\"; }\n"
+        + "\t\t\t\t\t\t\tvar pctEl = document.getElementById(\"vbv_pct\");\n"
+        + "\t\t\t\t\t\t\tif(pctEl) { pctEl.style.display = \"none\"; }\n",
         text,
         count=1,
     )
@@ -210,9 +205,12 @@ def patch_js_page(text):
     text = _replace_boot_function(text, REL_JS, BOOT_FN_COMMENT_JS, NEW_FN)
     text = _patch_sound_gate(text, REL_JS)
     text = _patch_countdown_timer(text, REL_JS)
-    for token in (MARKER, "vbv_boot_head", "vbv_pct", "launchCountdownProgress", "launchCounter > 20"):
+    for token in (MARKER, "vbv_boot_head", "vbv_pct", "boot_progress_bar", "boot_status",
+                  "id=\"loading_screen\"", "launchCountdownProgress", "launchCounter > 20"):
         if token not in text:
             raise SystemExit(f"::error::VBV boot splash verification failed in {REL_JS}, missing: {token}")
+    if LOGO_PLACEHOLDER in text:
+        raise SystemExit(f"::error::VBV boot splash: logo placeholder remains in {REL_JS}")
     return text
 
 
@@ -220,11 +218,14 @@ def patch_wasm_gc_page(text):
     """The shipped Wasm-GC shell has no countdown; the launcher patch adds it."""
     text = _replace_pre_game_blocks(text, REL_WASM_GC, countdown=False)
     text = _replace_boot_function(text, REL_WASM_GC, BOOT_FN_COMMENT_WASM_GC, NEW_FN_WASM_GC)
-    for token in (MARKER, "vbv_boot_head", "vbv_pct", "boot_progress_bar", "BOOTSTAGE:"):
+    for token in (MARKER, "vbv_boot_head", "vbv_pct", "boot_progress_bar", "boot_status",
+                  "id=\"loading_screen\"", "BOOTSTAGE:"):
         if token not in text:
             raise SystemExit(f"::error::VBV boot splash verification failed in {REL_WASM_GC}, missing: {token}")
     if 'id="launch_countdown_screen"' in text:
         raise SystemExit(f"::error::VBV boot splash: {REL_WASM_GC} unexpectedly has a countdown block")
+    if LOGO_PLACEHOLDER in text:
+        raise SystemExit(f"::error::VBV boot splash: logo placeholder remains in {REL_WASM_GC}")
     return text
 
 
@@ -232,7 +233,7 @@ for rel, patch_page in ((REL_JS, patch_js_page), (REL_WASM_GC, patch_wasm_gc_pag
     path = ROOT / rel
     text = path.read_text(encoding="utf-8")
     if MARKER in text:
-        print(f"[VBV boot] {rel} already has the VBV boot pages")
+        print(f"[VBV boot] {rel} already has the monochrome boot pages")
         continue
     path.write_text(patch_page(text), encoding="utf-8")
-    print(f"[VBV boot] dark boot page installed in {rel}")
+    print(f"[VBV boot] monochrome Mojang boot page installed in {rel}")

@@ -227,7 +227,7 @@ if loading_assets.exists():
 suppress_vanilla_title_branding(); patch_title_screen(); configure_panorama_overlay(); patch_platform_input_raf(); remove_oxer_credit()
 
 def patch_startup_console():
-    """Replace the Mojang logo / red background / plain bar on the loading overlay with VBVBootScreen."""
+    """Point the loading overlay's background, logo and bar at VBVBootScreen (monochrome Mojang style)."""
     candidates = list(GAME.rglob("LoadingOverlay.java"))
     if not candidates:
         raise RuntimeError("LoadingOverlay.java not found for the VBV boot screen")
@@ -237,7 +237,7 @@ def patch_startup_console():
     if marker in source:
         return
 
-    # 1) Backdrop colours: the red Mojang colour and the optional black one both become the VBV backdrop.
+    # 1) Backdrop colours: the red Mojang colour and the optional black one both become the black boot backdrop.
     for old in ("   private static final int LOGO_BACKGROUND_COLOR = ARGB.color(255, 239, 50, 61);\n",
                 "   private static final int LOGO_BACKGROUND_COLOR_DARK = ARGB.color(255, 0, 0, 0);\n"):
         if source.count(old) != 1:
@@ -258,7 +258,7 @@ def patch_startup_console():
     if end < start:
         raise RuntimeError("Loading overlay render anchors are out of order")
     replacement = (
-        "      // " + marker + ": VBV loading screen instead of the Mojang logo and plain progress bar.\n"
+        "      // " + marker + ": monochrome Mojang-style boot screen from VBVBootScreen.\n"
         "      float actualProgress = this.reload.getActualProgress();\n"
         "      this.currentProgress = Mth.clamp(this.currentProgress * 0.95F + actualProgress * 0.050000012F, 0.0F, 1.0F);\n"
         "      com.melonman106.vbvclient.VBVBootScreen.render(graphics, width, height, this.currentProgress, logoAlpha,\n"
@@ -266,6 +266,6 @@ def patch_startup_console():
     )
     source = source[:start] + replacement + source[end:]
     path.write_text(source, encoding="utf-8")
-    print("[VBV] Loading overlay now draws the VBV boot screen.")
+    print("[VBV] Loading overlay now draws the monochrome Mojang boot screen.")
 
 patch_startup_console()

@@ -269,7 +269,7 @@ function vbvPatchStandaloneHtml(source) {
   }
 
   if (!html.includes("[VBV runtime]")) {
-    const bootMarker = '<div id="boot_status">';
+    const bootMarker = '<div id="boot_status"';
     const diagnostic = '<script>window.addEventListener("error",function(e){console.error("[VBV runtime] uncaught startup error:",e.error||e.message,e.filename||"",e.lineno||"");});window.addEventListener("unhandledrejection",function(e){console.error("[VBV runtime] unhandled startup rejection:",e.reason);});console.info("[VBV runtime] standalone bootstrap loaded");</script>';
     const bootPos = html.indexOf(bootMarker);
     if (bootPos >= 0) html = html.slice(0, bootPos) + diagnostic + html.slice(bootPos);
