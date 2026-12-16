@@ -40,10 +40,14 @@ public final class GlslTranslator {
         "TRIPWIRE", "PARTICLES", "CLOUDS", "RAIN_SNOW", "WORLD_BORDER", "HAND_TRANSLUCENT"
     };
 
-    /** The macros a shader source sees: the loader's ({@link ShaderPack#loaderMacros()}) and the render stages. */
+    /** The macros a shader source sees: the loader's ({@link ShaderPack#loaderMacros()}), the render stages and the quality factors. */
     public static Map<String, String> sourceMacros() {
         Map<String, String> m = new LinkedHashMap<>(ShaderPack.loaderMacros());
         for (int i = 0; i < RENDER_STAGES.length; i++) m.put("MC_RENDER_STAGE_" + RENDER_STAGES[i], Integer.toString(i));
+        // the "render quality" and "shadow quality" of OptiFine's settings as float macros (1.0 = normal); only shader sources use
+        // them, as numbers (Solas's sharpen filter), so they are not among the loader macros that #if lines in shaders.properties see
+        m.put("MC_RENDER_QUALITY", "1.0");
+        m.put("MC_SHADOW_QUALITY", "1.0");
         return m;
     }
 
@@ -150,6 +154,7 @@ public final class GlslTranslator {
     private static final Map<String, String> UNIFORMS = new LinkedHashMap<>();
     private static final Set<String> ES_BUILTINS = new LinkedHashSet<>();
     private static final Set<String> RESERVED = new LinkedHashSet<>();
+    private static final Set<String> SHADOWED_FUNCTIONS = new LinkedHashSet<>();
     private static final Set<String> NEWER_NAMES = new LinkedHashSet<>(
         java.util.Arrays.asList("modelViewMatrix", "projectionMatrix", "vaPosition", "vaNormal"));
 
@@ -208,6 +213,13 @@ public final class GlslTranslator {
             "gl_MaxFragmentUniformVectors", "gl_MaxDrawBuffers", "gl_MinProgramTexelOffset", "gl_MaxProgramTexelOffset"
         }) ES_BUILTINS.add(n);
 
+        // functions ES 3.00 has and GLSL 1.20 does not: an old pack may use these words as the names of variables (the block texture sampler
+        // is named "texture" in a lot of packs), which would hide the function that texture2D becomes
+        for (String w : new String[] {
+            "texture", "round", "roundEven", "trunc", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "isnan", "isinf", "transpose",
+            "inverse", "determinant", "outerProduct"
+        }) SHADOWED_FUNCTIONS.add(w);
+
         // words GLSL 1.30 lets a shader use as names that ES 3.00 keeps for itself
         for (String w : new String[] {
             "coherent", "resource", "atomic_uint", "patch", "sample", "subroutine", "common", "partition", "active", "asm", "class",
@@ -228,6 +240,7 @@ public final class GlslTranslator {
         final Set<String> helpers = new LinkedHashSet<>();
         final List<String> problems = new ArrayList<>();
         boolean usesFog;
+        boolean usesFogFragCoord;
         int textureMatrices;
 
         Rename(Stage stage, int maxDrawBuffers, ShaderIncludes.SourceMap map) {
@@ -296,6 +309,11 @@ public final class GlslTranslator {
                     out.add(new Tok(Tok.PUNCT, "*", t.line));
                     out.add(new Tok(Tok.IDENT, "vbv_ProjectionMatrixInverse", t.line));
                     out.add(new Tok(Tok.PUNCT, ")", t.line));
+                    continue;
+                }
+                if (SHADOWED_FUNCTIONS.contains(id) && !(i + 1 < n && in.get(i + 1).is("("))) {
+                    // not a call: a variable (or field) that has the name of a function ES 3.00 has and the pack's GLSL does not
+                    out.add(t.withText("vbv_v_" + id));
                     continue;
                 }
                 out.add(t.withText(replace(t, id)));
@@ -370,6 +388,10 @@ public final class GlslTranslator {
                     textureMatrices = 8;
                     builtins.add("TextureMatrix");
                     return "vbv_TextureMatrix";
+                case "gl_FogFragCoord":
+                    // the one old built-in varying packs still use (the distance the vertex shader works out for the fog)
+                    usesFogFragCoord = true;
+                    return "vbv_FogFragCoord";
                 case "gl_Fog":
                     usesFog = true;
                     builtins.add("Fog");
@@ -412,6 +434,7 @@ public final class GlslTranslator {
                 if (decl != null) h.append(decl).append('\n');
             }
             if (textureMatrices > 0) h.append("uniform mat4 vbv_TextureMatrix[").append(textureMatrices).append("];\n");
+            if (usesFogFragCoord) h.append(stage == Stage.VERTEX ? "out" : "in").append(" float vbv_FogFragCoord;\n");
             if (usesFog) {
                 h.append("struct vbv_FogParameters { vec4 color; float density; float start; float end; float scale; };\n");
                 h.append("uniform vbv_FogParameters vbv_Fog;\n");

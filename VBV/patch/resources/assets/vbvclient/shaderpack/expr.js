@@ -1,6 +1,8 @@
 // The expression language of `uniform.float.NAME = ...` and `variable.float.NAME = ...` lines in shaders.properties, as far as
-// the packs use it: numbers, names (with .x/.y/.z/.w), + - * / %, comparisons, && || !, and the functions if(), in(), smooth(),
-// min, max, clamp, abs, sqrt, floor, ... Booleans are 0 and 1. Names it cannot find evaluate to 0 and are listed in `unknown`.
+// the packs use it: numbers, names (with .x/.y/.z/.w, and .col.row for one element of a matrix: gbufferProjection.1.1),
+// + - * / %, comparisons, && || !, and the functions if(), in(), smooth(), min, max, clamp, abs, sqrt, floor, ... and the
+// vector makers vec2(a, b), vec3(...), vec4(...) for `uniform.vec2.NAME = ...` lines (they give an array of 2, 3 or 4 numbers).
+// Booleans are 0 and 1. Names it cannot find evaluate to 0 and are listed in `unknown`.
 // The same file runs in the test runner and in the game (the game does not need a Java copy: the pack's uniforms are evaluated
 // in the page, next to the programs that use them). Exports to globalThis.VbvPack.
 (function () {
@@ -9,7 +11,7 @@
 const ExprLang = (() => {
   function tokenize(src) {
     const out = [];
-    const re = /\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+)|([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z]+)?)|(&&|\|\||<=|>=|==|!=|[-+*\/%<>!(),?:]))/y;
+    const re = /\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+)|([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z]+|\.\d+\.\d+)?)|(&&|\|\||<=|>=|==|!=|[-+*\/%<>!(),?:]))/y;
     let pos = 0;
     while (pos < src.length) {
       re.lastIndex = pos;
@@ -97,6 +99,14 @@ const ExprLang = (() => {
     return tree;
   }
 
+  function fill(a, n) {
+    const out = [];
+    for (const x of a) if (Array.isArray(x)) out.push(...x); else out.push(x);
+    if (out.length === 1) while (out.length < n) out.push(out[0]);
+    while (out.length < n) out.push(0);
+    return out.slice(0, n);
+  }
+
   const FN = {
     sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan,
     sqrt: Math.sqrt, abs: Math.abs, floor: Math.floor, ceil: Math.ceil, exp: Math.exp, log: Math.log,
@@ -107,6 +117,9 @@ const ExprLang = (() => {
     clamp: (x, a, b) => Math.min(Math.max(x, a), b),
     lerp: (a, b, t) => a + (b - a) * t,
     pow: Math.pow, atan2: Math.atan2, fmod: (a, b) => a % b,
+    // vector makers: a single value fills every slot, like GLSL
+    vec2: (...a) => fill(a, 2), vec3: (...a) => fill(a, 3), vec4: (...a) => fill(a, 4),
+    ivec2: (...a) => fill(a, 2).map(Math.trunc), ivec3: (...a) => fill(a, 3).map(Math.trunc), ivec4: (...a) => fill(a, 4).map(Math.trunc),
     equals: (a, b, eps) => (Math.abs(a - b) <= eps ? 1 : 0),
     between: (x, a, b) => (x >= a && x <= b ? 1 : 0),
   };

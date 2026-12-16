@@ -37,6 +37,7 @@ const BLEND_FACTORS = ['ZERO', 'ONE', 'SRC_COLOR', 'ONE_MINUS_SRC_COLOR', 'DST_C
 
 /** The meaning of a sampler name: {kind: 'color'|'depth'|'shadowDepth'|'shadowColor'|'noise'|'atlas'|'lightmap'|'normals'|'specular', index}. */
 function samplerMeaning(name) {
+  name = name.replace(/^vbv_v_/, ''); // the translator renames variables that have the name of a function ES 3.00 has (a sampler called texture)
   let m = /^colortex(\d{1,2})$/.exec(name);
   if (m) return { kind: 'color', index: +m[1] };
   const fixed = { gcolor: 0, gdepth: 1, gnormal: 2, composite: 3, gaux1: 4, gaux2: 5, gaux3: 6, gaux4: 7 };
@@ -576,6 +577,14 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     return BIOME_IDS.get(name);
   }
   const customByName = new Map(customDefs.map((c) => [c.name, c]));
+  // the whole value of one custom uniform (a vec2 uniform gives both numbers), worked out once a frame
+  function customValue(name) {
+    if (frameCache.has(name)) return frameCache.get(name);
+    const c = customByName.get(name);
+    const v = c.tree ? ExprLang.evaluate(c.tree, exprCtx) : 0;
+    frameCache.set(name, v);
+    return v;
+  }
   const exprCtx = {
     get dt() { return S.dt; }, smooth: smoothState, unknown: unknownIdentifiers,
     get(name) {
@@ -584,17 +593,15 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
       const field = dot < 0 ? null : name.slice(dot + 1);
       let v;
       if (customByName.has(base)) {
-        if (frameCache.has(base)) v = frameCache.get(base);
-        else {
-          const c = customByName.get(base);
-          v = c.tree ? ExprLang.evaluate(c.tree, exprCtx) : 0;
-          frameCache.set(base, v);
-        }
+        v = customValue(base);
       } else if (base in FU) v = FU[base];
       else if (base.startsWith('BIOME_')) return biomeId(base);
       else if (base in consts && parseNumber(consts[base]) !== undefined) v = parseNumber(consts[base]);
       else return undefined;
       if (field === null) return Array.isArray(v) || ArrayBuffer.isView(v) ? v[0] : v;
+      // .col.row picks one element of a matrix (they are stored column by column): gbufferProjection.1.1
+      const cell = /^([0-3])\.([0-3])$/.exec(field);
+      if (cell) return v && v.length === 16 ? v[Number(cell[1]) * 4 + Number(cell[2])] : undefined;
       const idx = { x: 0, y: 1, z: 2, w: 3, r: 0, g: 1, b: 2, a: 3 }[field];
       return v && idx !== undefined ? v[idx] : undefined;
     },
@@ -624,6 +631,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
       entityId: 0, blockEntityId: 0, currentRenderedItemId: 0, renderStage: 0, instanceId: 0, entityColor: [0, 0, 0, 0], lightningBoltPosition: [0, 0, 0, 0],
       biome: 1, biome_category: 1, biome_precipitation: 1, temperature: 0.8, rainfall: 0.4,
       endFlashIntensity: 0,
+      // the Overworld: it has a sky and no ceiling, and its ambient light is 0 (the shadow pass and the other dimensions are not in yet)
+      hasSkylight: 1, hasCeiling: 0, ambientLight: 0,
     };
     return Object.assign(u, S.overrides);
   }
@@ -653,7 +662,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   function uniformValue(key, local, pass) {
     if (key in local) return local[key];
     if (key in FU) return FU[key];
-    if (customByName.has(key)) return exprCtx.get(key);
+    if (customByName.has(key)) return customValue(key);
     const dflt = pass.defaults && pass.defaults[key];
     if (dflt !== undefined) {
       const v = parseDefault(pass.uniforms && pass.uniforms[key], dflt);

@@ -18,13 +18,16 @@ public final class ShaderPack {
      * Macros the loader defines for {@code shaders.properties} and the id lists. (Shader sources get more, later.) This
      * client does not claim to be Iris: no {@code IS_IRIS}, no {@code IRIS_FEATURE_*}. {@code MC_VERSION} is 260200 for
      * 26.2, larger than any 1.x number so that "at least 1.16.5" style checks hold.
+     * <p>{@code MC_OS_MAC} is defined although this is a browser: it is the macro packs use to say "no image load/store, no
+     * compute shaders" (macOS stops at OpenGL 4.1), and WebGL2 has exactly those limits. A pack that has coloured lighting
+     * through images (Solas's floodfill) then switches it off by itself instead of reading an image that is never written.
      */
     public static Map<String, String> loaderMacros() {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("MC_VERSION", "260200");
         m.put("MC_GL_VERSION", "330");
         m.put("MC_GLSL_VERSION", "330");
-        m.put("MC_OS_OTHER", "");
+        m.put("MC_OS_MAC", "");
         m.put("MC_GL_VENDOR_OTHER", "");
         m.put("MC_GL_RENDERER_OTHER", "");
         return m;
