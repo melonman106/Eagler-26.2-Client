@@ -65,6 +65,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_social_hook.py",
     "patch_mod_worldgen.py",
     "patch_litematica.py",
+    "patch_slice_guard.py",
     "patch_world_backup.py",
 )
 missing_scripts = [name for name in REQUIRED_PATCH_SCRIPTS if not (PATCH_DIR / name).is_file()]
@@ -118,6 +119,7 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(social_hook)",
     "subprocess.run([sys.executable, str(mod_worldgen)",
     "subprocess.run([sys.executable, str(litematica)",
+    "subprocess.run([sys.executable, str(slice_guard)",
     "subprocess.run([sys.executable, str(world_backup)",
     "subprocess.run([sys.executable, str(js_long_checker)",
 )
@@ -711,6 +713,12 @@ if mod_worldgen.is_file():
 litematica = PATCH_DIR / "patch_litematica.py"
 if litematica.is_file():
     subprocess.run([sys.executable, str(litematica), *sys.argv[1:]], check=True)
+
+# Slice guard: GPU buffer uploads clip to their destination slice instead of throwing, and the CPU
+# staging copy builds its view without the injected ByteBuffer.slice(int,int) overload.
+slice_guard = PATCH_DIR / "patch_slice_guard.py"
+if slice_guard.is_file():
+    subprocess.run([sys.executable, str(slice_guard), *sys.argv[1:]], check=True)
 
 # World backups and per-server packs: Minecraft.tick runs the backup job after a world closes, and a
 # server join applies the profile's saved packs. Must run after post_vbv_fixes.py, which copies the

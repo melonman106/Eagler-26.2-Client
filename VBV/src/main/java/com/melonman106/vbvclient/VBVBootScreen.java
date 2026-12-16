@@ -1,17 +1,19 @@
 package com.melonman106.vbvclient;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 /**
  * Boot loading screen: the monochrome Mojang Studios screen shown by {@code LoadingOverlay} while
  * the resources reload at start-up.
  *
- * <p>It uses the vanilla dark loading-overlay layout: a pure black backdrop, the white Mojang
- * Studios wordmark centred on the screen, and a thin white frame with a white progress fill near
- * the bottom. No tips, stage labels, percentages or edition text are drawn, so the start-up wait
- * matches the classic black-and-white Mojang loading screen.</p>
+ * <p>It uses the classic black-and-white Mojang loading layout: a pure black backdrop, the white
+ * Mojang Studios wordmark centred on the screen, a percentage readout above the bar and a thin
+ * white frame with a white progress fill near the bottom. No tips, stage labels or edition text are
+ * drawn. The world-loading screens ({@link VBVLoadingTheme}) use the same drawing code.</p>
  *
  * {@code patch/apply_dungeons_home.py} hooks {@link #render} into {@code LoadingOverlay} and points
  * the overlay's background colour at {@link #BACKGROUND}. The web boot page installed by
@@ -28,8 +30,25 @@ public final class VBVBootScreen {
 
     private VBVBootScreen() {}
 
+    /** Y of the centre of the white progress bar. */
+    static int barY(int height) {
+        return (int) (height * 0.8325F);
+    }
+
+    /** Y of the percentage text drawn above the progress bar. */
+    private static int percentY(int height) {
+        return barY(height) - 17;
+    }
+
+    /** Bottom edge of the wordmark, so other loading widgets stay clear of the logo. */
+    static int logoBottom(int width, int height) {
+        double logoHeight = Math.min(width * 0.75D, height) * 0.25D;
+        int halfHeight = (int) (logoHeight * 0.5D);
+        return height / 2 + (int) logoHeight - halfHeight;
+    }
+
     /**
-     * Draws one frame.
+     * Draws one frame: the white wordmark, the percentage above the bar and the white bar.
      *
      * @param progress   smoothed reload progress, 0..1
      * @param logoAlpha  0..1, visibility of the logo and bar while the overlay fades in
@@ -62,13 +81,14 @@ public final class VBVBootScreen {
             return;
         }
         int barWhite = fade(0xFFFFFFFF, barVisible);
-        int barY = (int) (height * 0.8325F);
+        int barY = barY(height);
         int x0 = centerX - halfWidth;
         int x1 = centerX + halfWidth;
         int y0 = barY - BAR_HALF;
         int y1 = barY + BAR_HALF;
         int inner = x1 - x0 - 4;
-        int filled = Math.min(inner, Math.max(0, (int) Math.ceil(inner * clamp01(progress))));
+        float shown = clamp01(progress);
+        int filled = Math.min(inner, Math.max(0, (int) Math.ceil(inner * shown)));
         if (filled > 0) {
             graphics.fill(x0 + 2, y0 + 2, x0 + 2 + filled, y1 - 2, barWhite);
         }
@@ -76,6 +96,14 @@ public final class VBVBootScreen {
         graphics.fill(x0 + 1, y1 - 1, x1 - 1, y1, barWhite);
         graphics.fill(x0, y0, x0 + 1, y1, barWhite);
         graphics.fill(x1 - 1, y0, x1, y1, barWhite);
+
+        // Percentage readout just above the bar, so the wait shows exact progress (1, 12, 54, ...).
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft != null && minecraft.font != null) {
+            int percent = Math.max(0, Math.min(100, Math.round(shown * 100.0F)));
+            graphics.centeredText(minecraft.font, Component.literal(percent + "%"), centerX,
+                percentY(height), barWhite);
+        }
     }
 
     private static float clamp01(float v) {

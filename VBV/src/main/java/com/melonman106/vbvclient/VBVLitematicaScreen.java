@@ -12,7 +12,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 /**
- * "Schematics": load a {@code .litematic} file, place its ghost, turn it, and look at one layer.
+ * "Schematics": load a {@code .litematic} file, place its ghost, turn it, look at one layer and
+ * turn Place blocks on or off.
  *
  * <p>The screen is opened with the Schematics key (default {@code N}) while the player is in a
  * world, or from Modded Settings &gt; Tools (see {@link VBVLitematica#tick}). The file chooser is the
@@ -84,12 +85,27 @@ public final class VBVLitematicaScreen extends Screen {
         clear.active = VBVLitematica.hasSchematic();
         addRenderableWidget(clear);
         y += height20 + 2;
+        Button place = Button.builder(placeLabel(), button -> {
+            VBVLitematica.togglePlaceBlocks();
+            notice = VBVLitematica.placeBlocksOn()
+                ? "Place blocks is on. Keep matching blocks in your hotbar and stay near the ghost."
+                : "Place blocks is off.";
+            noticeBad = false;
+            rebuildWidgets();
+        }).bounds(left, y, rowW, height20).build();
+        place.active = VBVLitematica.hasSchematic();
+        addRenderableWidget(place);
+        y += height20 + 2;
         addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
             .bounds(left, height - 27, rowW, height20).build());
     }
 
     private static Component ghostLabel() {
         return Component.literal("Ghost: " + (VBVLitematica.ghostOn() ? "On" : "Off"));
+    }
+
+    private static Component placeLabel() {
+        return Component.literal("Place blocks: " + (VBVLitematica.placeBlocksOn() ? "On" : "Off"));
     }
 
     private void startImport() {
@@ -114,7 +130,7 @@ public final class VBVLitematicaScreen extends Screen {
             notice = problem;
             noticeBad = true;
         } else {
-            notice = "Loaded " + VBVLitematica.fileName() + ". The ghost is a copy; nothing is placed in the world.";
+            notice = "Loaded " + VBVLitematica.fileName() + ". Turn on Place blocks to build it from your hotbar.";
             noticeBad = false;
         }
         rebuildWidgets();
@@ -142,7 +158,7 @@ public final class VBVLitematicaScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         String heading = title.getString();
         graphics.text(font, heading, width / 2 - font.width(heading) / 2, 12, 0xFFFFFFFF, true);
-        String hint = VBVUi.fit(font, "Read-only ghost. " + VBVKeybinds.keyName(VBVKeybinds.code(VBVKeybinds.SCHEMATIC))
+        String hint = VBVUi.fit(font, "Ghost and block placement. " + VBVKeybinds.keyName(VBVKeybinds.code(VBVKeybinds.SCHEMATIC))
             + " opens this screen; " + VBVKeybinds.keyName(VBVKeybinds.code(VBVKeybinds.GHOST)) + " turns the ghost on or off.",
             width - 16);
         graphics.text(font, hint, width / 2 - font.width(hint) / 2, 24, DIM, true);
@@ -157,6 +173,13 @@ public final class VBVLitematicaScreen extends Screen {
         if (!ghost.isEmpty()) {
             for (String line : wrap(ghost, 1)) {
                 graphics.text(font, line, 12, y, DIM, true);
+                y += font.lineHeight + 2;
+            }
+        }
+        String place = VBVLitematica.placeLine();
+        if (!place.isEmpty()) {
+            for (String line : wrap(place, 1)) {
+                graphics.text(font, line, 12, y, VBVLitematica.placeBlocksOn() ? GOOD : DIM, true);
                 y += font.lineHeight + 2;
             }
         }

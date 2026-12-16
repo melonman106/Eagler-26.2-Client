@@ -73,6 +73,16 @@ public final class VBVInstances {
             INSTANCES.clear();
         }
         if (INSTANCES.isEmpty()) seed();
+        // Litematica joined the switchable mods after the first launcher instances were saved. Add it
+        // once to every saved instance so it starts on like the other defaults; a later choice to
+        // turn it off is kept because the schema marker is already set.
+        if (!"2".equals(VBVConfigStore.readString("launcher.instances.schema", ""))) {
+            for (Instance instance : INSTANCES) {
+                instance.builtins.add("litematica");
+            }
+            VBVConfigStore.writeString("launcher.instances.schema", "2");
+            save();
+        }
         Instance active = find(activeId);
         if (active == null) {
             active = INSTANCES.get(0);

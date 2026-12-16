@@ -13,10 +13,12 @@ Two web pages exist in the U2 workspace and only one of them ships:
 The Wasm-GC shell used to start at once on a plain white page, so the launcher
 never appeared and the boot text was the first thing the player saw. Both pages
 get the same black boot page as the in-game loader: a pure black backdrop, the
-white Mojang Studios wordmark in the centre and a white outlined progress bar
-near the bottom, with no other text on screen. The launcher patch installs the
-pre-game launcher on both pages. Nothing about the loading order changes here;
-only the markup and the style of the pre-game pages.
+white Mojang Studios wordmark in the centre, a white percentage readout above
+the bar and a white outlined progress bar near the bottom. The launcher patch
+installs the pre-game launcher on both pages. Nothing about the loading order
+changes here; only the markup and the style of the pre-game pages. The bar and
+the percentage count through the values in between the reported boot stages,
+so the readout shows 1, 12, 54, ... instead of only large steps.
 
 The wordmark is the composed logo artwork from
 ``resources/assets/vbvclient/textures/gui/mojang_studios.png`` (the same white
@@ -60,13 +62,13 @@ LOADING = """\t\t<!-- VBV_BOOT_SPLASH: the pre-game pages show the monochrome Mo
 \t\t<style>
 \t\t\t#loading_screen.minecraft-stage { background: #000000 !important; }
 \t\t\t#loading_screen .vbv_boot_logo { display: block; width: 100%; height: auto; pointer-events: none; }
-\t\t\t#vbv_pct { display: none; }
+\t\t\t#vbv_pct { position: absolute; left: 50%; top: 83%; transform: translate(-50%, calc(-100% - clamp(20px, 3.4vh, 34px))); color: #ffffff; font-size: clamp(12px, 2.1vh, 20px); line-height: 1; letter-spacing: 0.06em; white-space: nowrap; pointer-events: none; }
 \t\t</style>
 \t\t<div id="loading_screen" style="margin:0;position:fixed;inset:0;z-index:2147483646;background:#000000;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none;-webkit-user-select:none;font-family:'Trebuchet MS','Segoe UI',sans-serif;">
 \t\t\t<div id="vbv_boot_head" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(55vw,98vh);pointer-events:none;">
 \t\t\t\t<img class="vbv_boot_logo" alt="Mojang Studios" src="__VBV_BOOT_LOGO__">
 \t\t\t</div>
-\t\t\t<div id="boot_progress" style="position:absolute;left:50%;top:83%;transform:translate(-50%,-50%);width:min(55vw,98vh);height:clamp(12px,2.2vh,20px);box-sizing:border-box;border:2px solid #ffffff;padding:2px;background:#000000;visibility:hidden;pointer-events:none;">
+\t\t\t<div id="boot_progress" style="position:absolute;left:50%;top:83%;transform:translate(-50%,-50%);width:min(55vw,98vh);height:clamp(12px,2.2vh,20px);box-sizing:border-box;border:2px solid #ffffff;padding:2px;background:#000000;pointer-events:none;">
 \t\t\t\t<div id="boot_progress_bar" style="width:0%;height:100%;background:#ffffff;transition:width 120ms linear;"></div>
 \t\t\t</div>
 \t\t\t<div id="boot_status" style="position:absolute;left:0;top:0;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;">Starting up&#8230;</div>
@@ -93,18 +95,37 @@ LOADING = LOADING.replace(LOGO_PLACEHOLDER, LOGO_URI)
 COUNTDOWN = COUNTDOWN.replace(LOGO_PLACEHOLDER, LOGO_URI)
 
 NEW_FN = (
-    "\t\t\t\t// VBV_BOOT_SPLASH: Java updates the hidden boot status, the white bar and the percent readout.\n"
+    "\t\t\t\t// VBV_BOOT_SPLASH: Java updates the hidden boot status, the white bar and the percentage above it.\n"
     "\t\t\t\twindow.__eaglerBoot = function(pct, text) {\n"
     "\t\t\t\t\ttry {\n"
-    "\t\t\t\t\t\tvar shown = typeof pct === \"number\" ? Math.max(0, Math.min(100, pct)) : null;\n"
     "\t\t\t\t\t\tvar st = document.getElementById(\"boot_status\");\n"
     "\t\t\t\t\t\tif(st && text) { st.textContent = text; }\n"
-    "\t\t\t\t\t\tvar bar = document.getElementById(\"boot_progress_bar\");\n"
-    "\t\t\t\t\t\tif(bar && shown !== null) { bar.style.width = shown + \"%\"; }\n"
-    "\t\t\t\t\t\tvar wrap = document.getElementById(\"boot_progress\");\n"
-    "\t\t\t\t\t\tif(wrap) { wrap.style.visibility = \"visible\"; }\n"
-    "\t\t\t\t\t\tvar pctEl = document.getElementById(\"vbv_pct\");\n"
-    "\t\t\t\t\t\tif(pctEl && shown !== null) { pctEl.textContent = Math.round(shown) + \"%\"; }\n"
+    "\t\t\t\t\t\tvar shown = typeof pct === \"number\" ? Math.max(0, Math.min(100, pct)) : null;\n"
+    "\t\t\t\t\t\tvar load = document.getElementById(\"loading_screen\");\n"
+    "\t\t\t\t\t\tif(load && typeof pct === \"number\" && pct >= 80) { load.classList.add(\"minecraft-stage\"); }\n"
+    "\t\t\t\t\t\tif(shown === null) { return; }\n"
+    "\t\t\t\t\t\tvar anim = window.__vbvBootAnim;\n"
+    "\t\t\t\t\t\tif(!anim) { anim = window.__vbvBootAnim = { shown: 0, target: 0, raf: 0, last: 0 }; }\n"
+    "\t\t\t\t\t\t// Count through the numbers between the reported stages, so the readout shows\n"
+    "\t\t\t\t\t\t// 1, 12, 54 ... instead of only jumping from one coarse stage to the next.\n"
+    "\t\t\t\t\t\tanim.target = Math.max(anim.target, anim.shown, shown);\n"
+    "\t\t\t\t\t\tif(anim.raf || anim.shown >= anim.target) { return; }\n"
+    "\t\t\t\t\t\tvar request = window.requestAnimationFrame ? function(fn) { return window.requestAnimationFrame(fn); } : function(fn) { return setTimeout(function() { fn(Date.now()); }, 16); };\n"
+    "\t\t\t\t\t\tvar tick = function(ts) {\n"
+    "\t\t\t\t\t\t\ttry {\n"
+    "\t\t\t\t\t\t\t\tvar dt = anim.last ? Math.min(100, Math.max(1, ts - anim.last)) : 16;\n"
+    "\t\t\t\t\t\t\t\tanim.last = ts;\n"
+    "\t\t\t\t\t\t\t\t// About 60% per second, so each integer shows up as the bar moves.\n"
+    "\t\t\t\t\t\t\t\tanim.shown = Math.min(anim.target, anim.shown + Math.max(0.3, dt * 0.06));\n"
+    "\t\t\t\t\t\t\t\tvar bar = document.getElementById(\"boot_progress_bar\");\n"
+    "\t\t\t\t\t\t\t\tif(bar) { bar.style.width = anim.shown + \"%\"; }\n"
+    "\t\t\t\t\t\t\t\tvar pe = document.getElementById(\"vbv_pct\");\n"
+    "\t\t\t\t\t\t\t\tif(pe) { pe.textContent = Math.round(anim.shown) + \"%\"; }\n"
+    "\t\t\t\t\t\t\t\tanim.raf = anim.shown < anim.target ? request(tick) : 0;\n"
+    "\t\t\t\t\t\t\t\tif(!anim.raf) { anim.last = 0; }\n"
+    "\t\t\t\t\t\t\t} catch(e) { anim.raf = 0; anim.last = 0; }\n"
+    "\t\t\t\t\t\t};\n"
+    "\t\t\t\t\t\tanim.raf = request(tick);\n"
     "\t\t\t\t\t} catch(e) {}\n"
     "\t\t\t\t};\n"
 )
@@ -206,7 +227,8 @@ def patch_js_page(text):
     text = _patch_sound_gate(text, REL_JS)
     text = _patch_countdown_timer(text, REL_JS)
     for token in (MARKER, "vbv_boot_head", "vbv_pct", "boot_progress_bar", "boot_status",
-                  "id=\"loading_screen\"", "launchCountdownProgress", "launchCounter > 20"):
+                  "id=\"loading_screen\"", "launchCountdownProgress", "launchCounter > 20",
+                  "anim.target = Math.max(anim.target, anim.shown, shown)"):
         if token not in text:
             raise SystemExit(f"::error::VBV boot splash verification failed in {REL_JS}, missing: {token}")
     if LOGO_PLACEHOLDER in text:
@@ -219,7 +241,8 @@ def patch_wasm_gc_page(text):
     text = _replace_pre_game_blocks(text, REL_WASM_GC, countdown=False)
     text = _replace_boot_function(text, REL_WASM_GC, BOOT_FN_COMMENT_WASM_GC, NEW_FN_WASM_GC)
     for token in (MARKER, "vbv_boot_head", "vbv_pct", "boot_progress_bar", "boot_status",
-                  "id=\"loading_screen\"", "BOOTSTAGE:"):
+                  "id=\"loading_screen\"", "BOOTSTAGE:",
+                  "anim.target = Math.max(anim.target, anim.shown, shown)"):
         if token not in text:
             raise SystemExit(f"::error::VBV boot splash verification failed in {REL_WASM_GC}, missing: {token}")
     if 'id="launch_countdown_screen"' in text:

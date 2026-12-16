@@ -15,7 +15,7 @@ public final class VBVModToggles {
         "ukus-armor-hud", "simple-hud-enhanced", "mouse-tweaks", "appleskin", "gamma-utils", "zoomify",
         "betterf3", "vbv-minimap", "jade", "betteradvancements", "enchdesc", "shulkerboxtooltip",
         "custom-crosshair", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads", "punchy",
-        "vbv-optifine", "vbv-first-person-animations", "vbv-polytone"
+        "vbv-optifine", "vbv-first-person-animations", "vbv-polytone", "litematica"
     };
 
     private VBVModToggles() {}
@@ -52,6 +52,7 @@ public final class VBVModToggles {
             case "vbv-optifine": return VBVCem.isEnabled() || VBVCtm.isEnabled();
             case "vbv-first-person-animations": return VBVFirstPersonAnimations.isEnabled();
             case "vbv-polytone": return VBVPolytone.isEnabled();
+            case "litematica": return VBVLitematica.isEnabled();
             default: return true;
         }
     }
@@ -107,6 +108,7 @@ public final class VBVModToggles {
                 break;
             case "vbv-first-person-animations": VBVFirstPersonAnimations.setEnabled(enabled); break;
             case "vbv-polytone": VBVPolytone.setEnabled(enabled); break;
+            case "litematica": VBVLitematica.setEnabled(enabled); break;
             default: return;
         }
         // The screen can be closed without going through a config page, so write the choice now.

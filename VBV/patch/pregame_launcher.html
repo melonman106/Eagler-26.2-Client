@@ -878,6 +878,7 @@
     { id: "punchy", name: "Punchy", desc: "First-person arm and item motion." },
     { id: "vbv-optifine", name: "OptiFine", desc: "CEM, CTM and emissive textures." },
     { id: "vbv-first-person-animations", name: "First-Person Animations", desc: "Arm swing and use motion." },
+    { id: "litematica", name: "Litematica", desc: "Schematics, ghost view and block placement." },
     { id: "vbv-polytone", name: "Polytone", desc: "Pack colours, models and fog." }
   ];
   var PVP_OFF = { "ukus-armor-hud": 1, "simple-hud-enhanced": 1, "vbv-minimap": 1, "jade": 1, "chatheads": 1, "betterf3": 1, "vbv-potion-hud": 1, "appleskin": 1 };
@@ -2228,6 +2229,16 @@
     importedTouched[id] = true;
     try { localStorage.setItem(IMPORTED_TOUCHED_KEY, JSON.stringify(importedTouched)); } catch (e) {}
   }
+  // Litematica was added after the first launcher profiles were saved. Add it once to every
+  // loaded set so existing profiles start with the new mod on; the saved switches rule after that.
+  function migrateLitematica() {
+    var key = "vbv.litematica.defaultOn";
+    try {
+      if (localStorage.getItem(key)) return false;
+      localStorage.setItem(key, "1");
+    } catch (e) { return false; }
+    return true;
+  }
   function loadState() {
     loadLauncherMods();
     state = fromConfig() || defaults();
@@ -2237,6 +2248,12 @@
     if (live) {
       var current = state.sets[state.active] || state.sets[state.order[0]];
       if (current) current.builtins = live.slice();
+    }
+    if (migrateLitematica()) {
+      state.order.forEach(function (id) {
+        var set = state.sets[id];
+        if (set && set.builtins.indexOf("litematica") < 0) set.builtins.push("litematica");
+      });
     }
     // Imported switches follow the store the game last started with for the active instance.
     // Other sets keep their own saved lists and apply them only when picked at Play.

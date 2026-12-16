@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Put the world-loading screens on the VBV theme and shorten the longest worldgen stalls.
+"""Put the world-loading screens on the monochrome Mojang look and shorten worldgen stalls.
 
 Two screens appear between the main menu and the world:
 
 * ``EaglerIntegratedServerBusyScreen`` - what the browser build shows while the integrated server
   starts ("Starting up integrated server", "Preparing spawn area", ...). It drew the classic tiled
-  dirt menu background behind a single status line.
-* ``LevelLoadingScreen`` - the single-thread path, with vanilla's "Downloading terrain" text and a
-  thin green bar.
+  dirt menu background behind a status line and a button.
+* ``LevelLoadingScreen`` - the single-thread path, with vanilla's "Downloading terrain" text, a
+  chunk map and a thin green bar.
 
-Both now draw the VBV loading look (black backdrop, gold wordmark and segmented bar) with a highlight
-that keeps moving and an elapsed-time counter, so a slow world shows that it is still working.
+Both now draw the monochrome Mojang Studios loading screen from ``VBVLoadingTheme``: pure black
+backdrop, white wordmark, percentage text above the bar and a white outlined bar near the bottom.
 ``EaglerWorldgenExecutor``'s first generation bursts are also shortened so the page repaints more
 often while the spawn area is generated.
 """
@@ -47,9 +47,65 @@ def replace_once(text, anchor, replacement, label):
     return text.replace(anchor, replacement, 1)
 
 
-# ----- 1. the integrated-server busy screen: VBV backdrop, wordmark and bar -----
+# ----- 1. the integrated-server busy screen: monochrome backdrop, wordmark, bar and % -----
 busy_path, busy = read(BUSY_REL)
 if MARKER not in busy:
+    # Widgets move around the centred wordmark: status and elapsed above the percentage line and
+    # the bar, Cancel below the bar.
+    busy = replace_once(
+        busy,
+        "\t\tthis.statusWidget = this.addRenderableWidget(new StringWidget(this.width / 2, this.height / 2 - 30,\n",
+        "\t\tthis.statusWidget = this.addRenderableWidget(new StringWidget(this.width / 2,\n"
+        f"\t\t\t\tcom.melonman106.vbvclient.VBVLoadingTheme.statusY(this.height), // {MARKER}\n",
+        "busy status widget",
+    )
+    busy = replace_once(
+        busy,
+        "\t\tthis.elapsedWidget = this.addRenderableWidget(new StringWidget(this.width / 2, this.height / 2 - 16,\n",
+        "\t\tthis.elapsedWidget = this.addRenderableWidget(new StringWidget(this.width / 2,\n"
+        "\t\t\t\tcom.melonman106.vbvclient.VBVLoadingTheme.elapsedY(this.width, this.height),\n",
+        "busy elapsed widget",
+    )
+    busy = replace_once(
+        busy,
+        "\t\t}).bounds(this.width / 2 - 100, this.height / 2 + 8, 200, 20).build());\n",
+        "\t\t}).bounds(this.width / 2 - 100, com.melonman106.vbvclient.VBVLoadingTheme.buttonY(this.height),\n"
+        "\t\t\t\t200, 20).build());\n",
+        "busy cancel button",
+    )
+    # The status line no longer carries the percentage: VBVLoadingTheme draws it above the bar and
+    # eases it through every value in between.
+    busy = replace_once(
+        busy,
+        "\t\tString message = SingleplayerServerController26.worldStatusString();\n"
+        "\t\tfloat progress = SingleplayerServerController26.worldStatusProgress();\n",
+        "\t\tString message = SingleplayerServerController26.worldStatusString();\n",
+        "busy progress local",
+    )
+    busy = replace_once(
+        busy,
+        "\t\tComponent text = progress > 0.0f\n"
+        "\t\t\t\t? Component.translatableWithFallback(\"singleplayer.busy.progress\", \"%s%s %s%%\", line,\n"
+        "\t\t\t\t\t\t\".\".repeat(dots / 10 + 1), Mth.floor(progress * 100.0f))\n"
+        "\t\t\t\t: Component.translatableWithFallback(\"singleplayer.busy.progressNoPercent\", \"%s%s\", line,\n"
+        "\t\t\t\t\t\t\".\".repeat(dots / 10 + 1));\n",
+        f"\t\t// {MARKER}: the percentage is drawn above the bar by VBVLoadingTheme.\n"
+        "\t\tComponent text = Component.translatableWithFallback(\"singleplayer.busy.progressNoPercent\", \"%s%s\", line,\n"
+        "\t\t\t\t\".\".repeat(dots / 10 + 1));\n",
+        "busy status text",
+    )
+    busy = replace_once(
+        busy,
+        "\t\t\tstatusWidget.setPosition(this.width / 2 - w / 2, this.height / 2 - 30);\n",
+        "\t\t\tstatusWidget.setPosition(this.width / 2 - w / 2, com.melonman106.vbvclient.VBVLoadingTheme.statusY(this.height));\n",
+        "busy status position",
+    )
+    busy = replace_once(
+        busy,
+        "\t\t\telapsedWidget.setPosition(this.width / 2 - w / 2, this.height / 2 - 16);\n",
+        "\t\t\telapsedWidget.setPosition(this.width / 2 - w / 2, com.melonman106.vbvclient.VBVLoadingTheme.elapsedY(this.width, this.height));\n",
+        "busy elapsed position",
+    )
     anchor = (
         "\t@Override\n"
         "\tpublic void extractBackground(final net.minecraft.client.gui.GuiGraphicsExtractor graphics,\n"
@@ -62,15 +118,9 @@ if MARKER not in busy:
         "\t@Override\n"
         "\tpublic void extractBackground(final net.minecraft.client.gui.GuiGraphicsExtractor graphics,\n"
         "\t\t\tfinal int mouseX, final int mouseY, final float a) {\n"
-        f"\t\t// {MARKER}: the VBV loading look instead of the tiled dirt menu background.\n"
-        "\t\t// The bar keeps sweeping while a step is running, so a slow spawn never looks frozen.\n"
-        "\t\tcom.melonman106.vbvclient.VBVLoadingTheme.backdrop(graphics, this.width, this.height);\n"
-        "\t\tfloat vbvProgress = SingleplayerServerController26.worldStatusProgress();\n"
-        "\t\tString vbvStage = humanize(SingleplayerServerController26.worldStatusString());\n"
-        "\t\t// labels off: this screen already draws the status line, the timer and the cancel button.\n"
+        f"\t\t// {MARKER}: the monochrome Mojang loading screen instead of the tiled dirt background.\n"
         "\t\tcom.melonman106.vbvclient.VBVLoadingTheme.shell(graphics, this.width, this.height,\n"
-        "\t\t\t\tvbvProgress > 0.0F ? vbvProgress : -1.0F, vbvStage,\n"
-        "\t\t\t\tSystem.currentTimeMillis() - this.openedAt, false);\n"
+        "\t\t\t\tSingleplayerServerController26.worldStatusProgress());\n"
         "\t}\n"
     )
     busy = replace_once(busy, anchor, replacement, "busy screen background")
@@ -79,39 +129,34 @@ if MARKER not in busy:
 else:
     print("[VBV loading] integrated-server busy screen already themed")
 
-# ----- 2. LevelLoadingScreen: VBV backdrop behind the chunk map, VBV bar under it -----
+# ----- 2. LevelLoadingScreen: the same monochrome screen instead of the chunk map and green bar -----
 level_path, level = read(LEVEL_REL)
 if MARKER not in level:
-    # Start the elapsed timer the first time the screen is shown.
-    level = replace_once(
-        level,
-        "   private float smoothedProgress;\n",
-        "   private float smoothedProgress;\n"
-        f"   private final long vbvOpenedAt = System.currentTimeMillis(); // {MARKER}\n",
-        "level loading screen field",
-    )
-    # Dark backdrop first, so the chunk progress map is drawn on top of it.
-    level = replace_once(
-        level,
-        "      super.extractRenderState(graphics, mouseX, mouseY, a);\n      long current = Util.getMillis();\n",
-        "      super.extractRenderState(graphics, mouseX, mouseY, a);\n"
-        f"      com.melonman106.vbvclient.VBVLoadingTheme.backdrop(graphics, this.width, this.height); // {MARKER}\n"
-        "      long current = Util.getMillis();\n",
-        "level loading screen backdrop",
-    )
-    # Replace vanilla's text + thin green bar with the VBV bar.
-    level = replace_once(
-        level,
+    level_block = (
+        "      int xCenter = this.width / 2;\n"
+        "      int yCenter = this.height / 2;\n"
+        "      ChunkLoadStatusView statusView = this.loadTracker.statusView();\n"
+        "      int textTop;\n"
+        "      if (statusView != null) {\n"
+        "         int size = 2;\n"
+        "         extractChunksForRendering(graphics, xCenter, yCenter, 2, 0, statusView);\n"
+        "         textTop = yCenter - statusView.radius() * 2 - 9 * 3;\n"
+        "      } else {\n"
+        "         textTop = yCenter - 50;\n"
+        "      }\n"
+        "\n"
         "      graphics.centeredText(this.font, DOWNLOADING_TERRAIN_TEXT, xCenter, textTop, -1);\n"
         "      if (this.loadTracker.hasProgress()) {\n"
         "         this.drawProgressBar(graphics, xCenter - 100, textTop + 9 + 3, 200, 2, this.smoothedProgress);\n"
-        "      }\n",
-        f"      // {MARKER}: the VBV wordmark and segmented bar instead of the vanilla green bar.\n"
-        "      com.melonman106.vbvclient.VBVLoadingTheme.shell(graphics, this.width, this.height,\n"
-        "         this.loadTracker.hasProgress() ? this.smoothedProgress : -1.0F, \"BUILDING TERRAIN\",\n"
-        "         System.currentTimeMillis() - this.vbvOpenedAt);\n",
-        "level loading screen progress",
+        "      }\n"
     )
+    level_replacement = (
+        f"      // {MARKER}: the monochrome Mojang loading screen instead of the chunk map,\n"
+        "      // \"Downloading terrain\" line and thin green bar. The percentage sits above the bar.\n"
+        "      com.melonman106.vbvclient.VBVLoadingTheme.shell(graphics, this.width, this.height,\n"
+        "         this.loadTracker.hasProgress() ? this.smoothedProgress : -1.0F);\n"
+    )
+    level = replace_once(level, level_block, level_replacement, "level loading screen progress")
     level_path.write_text(level, encoding="utf-8")
     print("[VBV loading] level loading screen themed")
 else:

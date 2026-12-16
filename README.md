@@ -117,6 +117,7 @@ The client uses Java source injection to integrate the modifications directly in
 | Jade | Target information and position controls |
 | Zoomify | Hold and toggle zoom |
 | ShulkerBoxTooltip | Shulker box previews |
+| Litematica | Schematics as a ghost with a layer view and rotation, plus Place blocks from the hotbar |
 | BetterF3 | Expanded debug information |
 | Better Advancements | Full-window advancement tree with side tabs, zoom, drag and requirement details |
 | Enchantment Descriptions | A short description under each enchantment name in item tooltips |
@@ -315,24 +316,28 @@ proportion at any window size or GUI scale (a lower GUI scale just makes the tex
   updates); an announcement that was already shown is remembered, so it is not repeated every
   launch. Each row has a small **X** on its right edge that dismisses that notification. Hovering the
   bell shows its tooltip. The panel is drawn above the menu and closes when you click outside it.
-- The launch countdown and the early-load page that prints "Unpacking assets..." use the same
-  monochrome Mojang screen as the in-game loader: a pure black page with the white "Mojang Studios"
-  wordmark in the centre and a white frame with a white progress fill near the bottom, and no other
-  text, so a cold start is one continuous screen instead of two white pages followed by the real one.
-- The world-loading screens use the same look as the menu: while the integrated server starts
+- The early-load boot page that prints "Unpacking assets..." uses the same monochrome Mojang
+  screen as the in-game loader: a pure black page with the white "Mojang Studios" wordmark in the
+  centre, a white percentage readout above the bar and a white frame with a white progress fill
+  near the bottom, so a cold start is one continuous screen instead of two white pages followed by
+  the real one. The bar and the percentage count through the values in between the reported steps
+  (1, 12, 54, ...) instead of only jumping from 20 to 40. The legacy launch countdown page (not
+  shown by the shipped launcher) draws the same logo and bar.
+- The world-loading screens use the same monochrome Mojang screen: while the integrated server starts
   ("Starting up integrated server", "Preparing spawn area") and while the single-thread path builds
-  terrain, you get the dark backdrop, the VBV wordmark and the segmented bar instead of the tiled
-  dirt screen and the thin green vanilla bar. The highlight keeps travelling along the bar and the
-  elapsed timer keeps counting while a step runs, so a slow world never looks frozen. The first
-  worldgen bursts are also shorter (48 ms instead of 128 ms), so the page repaints more often while
-  the spawn area is generated.
+  terrain, you get the pure black backdrop, the white "Mojang Studios" wordmark, the percentage
+  above the bar and the white bar instead of the old VBV gold look, tiled dirt screen, chunk map
+  and thin green vanilla bar. The percentage eases through the numbers in between coarse progress
+  reports (1, 12, 54, ...). The elapsed timer and Cancel button stay on the integrated-server
+  screen, and the first worldgen bursts are shorter (48 ms instead of 128 ms), so the page repaints
+  more often while the spawn area is generated.
 - The game opens on the main menu. The profile/skin screen that upstream puts in front of the title
   screen is skipped at start-up (it is still one click away on the title screen and in Extras > Hero).
 - **Loading screen**: while resources reload, the red Mojang screen is replaced by a black screen
-  with the white "Mojang Studios" wordmark in the centre and a white frame with a white progress
-  fill near the bottom, and no other text, matching the classic monochrome Mojang loading screen.
-  It is drawn with two logo blits and a few flat rectangles per frame so it stays cheap on low-power
-  machines. The asset pack is one compressed stream that used to be
+  with the white "Mojang Studios" wordmark in the centre, the percentage readout above the bar and
+  a white frame with a white progress fill near the bottom, matching the classic monochrome Mojang
+  loading screen. It is drawn with two logo blits, one text line and a few flat rectangles per frame
+  so it stays cheap on low-power machines. The asset pack is one compressed stream that used to be
   unpacked in a single blocking call, which froze the tab for seconds on a slow machine; it is now
   unpacked in 24 ms slices (only after the first 1.5 s, so fast machines pay nothing) and the bar
   moves through it, with the asset count and unpack time written to the log. The page that appears before the game starts (the browser
@@ -555,14 +560,15 @@ The repository also contains experimental work toward bringing Litematica functi
 
 The separate preparation workflow imports upstream Litematica and MaLiLib source snapshots and generates a compatibility audit.
 
-The current browser-compatible implementation covers the read-and-look part:
+The current browser-compatible implementation covers the ghost view and block placement:
 
 - Imports `.litematic` files: gzip NBT, both of Litematica's packed block-state layouts, and regions with a negative size.
 - Reads the palette (with block properties), the block states and the union box of all regions.
 - Draws the schematic as a translucent ghost with a bright frame at the origin, a one-layer view, a 90° rotation and a move-to-player control.
-- Shows the dimensions, the palette and the block count. **N** opens the screen in a world, or use Options > Modded Settings > Tools > Schematics. **H** turns the ghost on or off while you play, and the **Ghost** button on the Tools page does the same. Change both keys in Options > Modded Settings > Keybinds.
+- **Place blocks** (in the Schematics screen, or the Config button of Litematica in the Mods list) builds the schematic near the player. Every couple of ticks it finds the nearest schematic block inside your reach that is air or replaceable in the world, switches to the hotbar slot with the matching block item and uses normal right-click placement. Blocks with no matching hotbar stack are skipped and listed on the screen. Block-state properties are not copied, so stairs, logs and similar blocks face the default way for the clicked face, and there is no undo yet.
+- Shows the dimensions, the palette, the block count and how many blocks Place blocks has placed. **N** opens the screen in a world, or use Options > Modded Settings > Tools > Schematics. **H** turns the ghost on or off while you play, and the **Ghost** button on the Tools page does the same. Change both keys in Options > Modded Settings > Keybinds.
 
-Placement, selection tools and blockstate-property decoding are not implemented yet: the ghost is read only and never writes into the world. The ghost has not been run in the game yet, because this repository has no full build on the machine that wrote it.
+Litematica is listed in the Mods screen with the other native mods, has an on/off switch like them, and its Config button opens the Schematics screen. Selection tools, blockstate-property decoding, tool requirements and undo are not implemented yet. The screen and Place blocks have not been run in the game yet on the machine that wrote them, because this repository has no full build there.
 
 Remaining work includes turning a palette entry back into a real block state, placement with an undo, and additional configuration features.
 

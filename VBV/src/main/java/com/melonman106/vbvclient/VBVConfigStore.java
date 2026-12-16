@@ -258,6 +258,7 @@ public final class VBVConfigStore {
         VBVPotionHud.offsetX = integer("potionHud.x", 0, -2000, 2000);
         VBVPotionHud.offsetY = integer("potionHud.y", 0, -2000, 2000);
         VBVInventorySorter.enabled = bool("sorter.enabled", true);
+        VBVLitematica.setEnabled(bool("litematica.enabled", true));
         VBVChatHeads.enabled = bool("chatHeads.enabled", true);
         VBVNotifications.seenTag = read("notifications.seen", "");
         VBVModrinth.loadInstalled(read("modrinth.installed", ""));
@@ -551,6 +552,7 @@ public final class VBVConfigStore {
         write("potionHud.x", VBVPotionHud.offsetX);
         write("potionHud.y", VBVPotionHud.offsetY);
         write("sorter.enabled", VBVInventorySorter.enabled);
+        write("litematica.enabled", VBVLitematica.isEnabled());
         write("notifications.seen", VBVNotifications.seenTag);
         write("modrinth.installed", VBVModrinth.installedText());
         write("keys.mods", VBVKeybinds.code(VBVKeybinds.MODS));

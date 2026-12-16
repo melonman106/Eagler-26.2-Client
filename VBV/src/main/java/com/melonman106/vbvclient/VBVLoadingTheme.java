@@ -1,157 +1,105 @@
 package com.melonman106.vbvclient;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
- * The VBV look for the screens shown while a world or the integrated server starts up.
+ * The monochrome Mojang Studios loading look for the screens shown while a world or the
+ * integrated server starts up.
  *
- * <p>Before this, opening a world dropped you onto the vanilla busy screen (tiled dirt background,
- * one status line) and, on the single-thread path, the vanilla {@code LevelLoadingScreen} with its
- * green progress bar - neither of which matched the dark, gold loading look and main menu.</p>
+ * <p>Both {@code EaglerIntegratedServerBusyScreen} and {@code LevelLoadingScreen} draw the same
+ * black-and-white screen as {@link VBVBootScreen}: a pure black backdrop, the white Mojang Studios
+ * wordmark in the centre, the percentage above the bar and a white outlined bar near the bottom.
+ * The old VBV wordmark, accent glow, segmented bar and chunk map are gone.</p>
  *
- * <p>Both screens now draw the VBV loading look: the black backdrop with the accent glow, the VBV
- * wordmark and edition line, and a segmented bar with a light that keeps travelling along it. That
- * last part matters on a slow machine: when the percentage sits still for
- * several seconds because one generation step is running, the bar still moves, so the screen never
- * looks frozen.</p>
+ * <p>The progress value is eased toward the reported value before it is drawn, so when a stage
+ * only reports coarse steps the bar and the percentage still count through the numbers in between
+ * (1, 12, 54, ...) instead of jumping from 20 to 40. The easing is time based, so it looks the same
+ * at any frame rate.</p>
  */
 public final class VBVLoadingTheme {
     /** Same black backdrop as the boot screen, so the hand-off between them is seamless. */
     public static final int BACKGROUND = VBVBootScreen.BACKGROUND;
 
+    /** Smallest progress change per millisecond, about 50 % per second at most. */
+    private static final float MIN_STEP_PER_MS = 0.0005F;
+    /** Time constant of the easing toward the reported progress. */
+    private static final float EASE_MS = 120.0F;
+
+    private static float shownProgress = -1.0F;
+    private static long shownAt = 0L;
+
     private VBVLoadingTheme() {}
 
-    /** Dark backdrop with the accent glow rising from the bottom and a shade along the top edge. */
-    public static void backdrop(GuiGraphicsExtractor graphics, int width, int height) {
-        graphics.fill(0, 0, width, height, BACKGROUND);
-        graphics.fillGradient(0, height / 2, width, height, 0x00000000, VBVTheme.accentAlpha(0x34));
-        graphics.fillGradient(0, 0, width, Math.max(1, height / 4), 0x88000000, 0x00000000);
+    /** Y of the status line on the busy screen, just above the percentage. */
+    public static int statusY(int height) {
+        return VBVBootScreen.barY(height) - 29;
+    }
+
+    /** Y of the elapsed-time line on the busy screen, between the wordmark and the status line. */
+    public static int elapsedY(int width, int height) {
+        int wanted = Math.max(VBVBootScreen.logoBottom(width, height), VBVBootScreen.barY(height) - 42);
+        return Math.max(0, Math.min(wanted, statusY(height) - 11));
+    }
+
+    /** Y of the Cancel button on the busy screen, below the bar. */
+    public static int buttonY(int height) {
+        return Math.max(0, Math.min(height - 22, VBVBootScreen.barY(height) + 12));
     }
 
     /**
-     * Wordmark, accent rule, edition line, segmented bar, percentage, the running step and how long
-     * the screen has been up.
+     * Draws the monochrome loading screen: black backdrop, white wordmark, white bar and the
+     * percentage above the bar.
      *
      * @param progress 0..1, or a negative value when the game has not reported a percentage yet
-     * @param stage    the step being run, such as "Preparing spawn area"
-     * @param elapsed  milliseconds since the screen opened
+     *                 (the screen then shows an empty bar with 0%)
      */
-    public static void shell(GuiGraphicsExtractor graphics, int width, int height, float progress,
-                             String stage, long elapsedMs) {
-        shell(graphics, width, height, progress, stage, elapsedMs, true);
+    public static void shell(GuiGraphicsExtractor graphics, int width, int height, float progress) {
+        graphics.fill(0, 0, width, height, BACKGROUND);
+        float shown;
+        if (progress >= 0.0F) {
+            shown = smooth(progress);
+        } else {
+            resetSmooth();
+            shown = 0.0F;
+        }
+        VBVBootScreen.render(graphics, width, height, shown, 1.0F, 0.0F, false);
+    }
+
+    /** Clears the remembered progress so the next loading screen counts up from 0% again. */
+    public static void resetSmooth() {
+        shownProgress = -1.0F;
+        shownAt = 0L;
     }
 
     /**
-     * Same shell, with {@code labels} off when the caller already draws its own status and timer
-     * (the integrated-server busy screen does, through its widgets).
+     * Eases the shown progress toward the reported value. A reset to a lower value (a new stage)
+     * or a gap in calls snaps to the new value; every other change passes through the values in
+     * between so the percentage does not only jump in coarse steps.
      */
-    public static void shell(GuiGraphicsExtractor graphics, int width, int height, float progress,
-                             String stage, long elapsedMs, boolean labels) {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft == null || minecraft.font == null) {
-            return;
-        }
-        Font font = minecraft.font;
+    public static float smooth(float target) {
         long now = System.currentTimeMillis();
-        int accent = VBVTheme.accent();
-        int accentLight = VBVTheme.accentLight();
-
-        // ---- wordmark
-        int scale = height >= 320 ? 3 : 2;
-        int tracking = 4;
-        String mark = "VBV";
-        int markW = VBVUi.trackedWidth(font, mark, tracking) * scale;
-        int markH = font.lineHeight * scale;
-        int markX = (width - markW) / 2;
-        int markY = (int) (height * 0.28F);
-        graphics.pose().pushMatrix();
-        graphics.pose().translate(markX, markY);
-        graphics.pose().scale(scale, scale);
-        VBVUi.trackedText(graphics, font, mark, 0, 0, 0xFFFFFFFF, tracking, true);
-        graphics.pose().popMatrix();
-
-        int ruleY = markY + markH + 6;
-        int ruleW = Math.max(36, markW / 2);
-        graphics.fill((width - ruleW) / 2, ruleY, (width + ruleW) / 2, ruleY + 1, accent);
-        String edition = "EAGLER 26.2 EDITION";
-        int edW = VBVUi.trackedWidth(font, edition, 2);
-        VBVUi.trackedText(graphics, font, edition, (width - edW) / 2, ruleY + 8, VBVUi.TEXT_DIM, 2, true);
-
-        // ---- segmented bar with a travelling highlight
-        int known = progress < 0.0F ? 0 : Math.max(0, Math.min(100, Math.round(progress * 100.0F)));
-        int pitch = 6;
-        int segments = Math.max(20, Math.min(54, (int) (width * 0.55F) / pitch));
-        int barW = segments * pitch - 1;
-        int barX = (width - barW) / 2;
-        int barY = (int) (height * 0.68F);
-        float filled = (known / 100.0F) * segments;
-        int whole = (int) filled;
-        float part = filled - whole;
-        int sweep = (int) ((now / 38L) % (segments + 10)) - 5;
-        for (int i = 0; i < segments; i++) {
-            int x = barX + i * pitch;
-            int color;
-            if (i < whole) {
-                color = mix(accent, accentLight, (float) i / segments) | 0xFF000000;
-            } else if (i == whole && whole < segments) {
-                int a = 0x30 + (int) (0xB0 * part);
-                color = (a << 24) | (accentLight & 0xFFFFFF);
-            } else {
-                color = 0x26FFFFFF;
-            }
-            int d = i - sweep;
-            if (d >= 0 && d < 4) {
-                int lift = (4 - d) * 0x18;
-                color = brighten(color, lift, i < whole || (i == whole && part > 0.0F));
-            }
-            graphics.fill(x, barY, x + pitch - 1, barY + 7, color);
+        if (target < 0.0F) {
+            resetSmooth();
+            return 0.0F;
         }
-
-        if (!labels) {
-            return;
+        float t = Math.max(0.0F, Math.min(1.0F, target));
+        if (shownProgress < 0.0F) {
+            // Start from 0%, so even the first reported value counts up through the values between.
+            shownProgress = 0.0F;
+            shownAt = now;
         }
-
-        // ---- percentage on the right, the running step on the left
-        String percentText = known + "%";
-        int pw = font.width(percentText) * 2;
-        graphics.pose().pushMatrix();
-        graphics.pose().translate(barX + barW - pw, barY - 22);
-        graphics.pose().scale(2.0F, 2.0F);
-        graphics.text(font, percentText, 0, 0, 0xFFFFFFFF, true);
-        graphics.pose().popMatrix();
-
-        graphics.text(font, "NOW LOADING", barX, barY - 22, accentLight, true);
-        String dots = ".".repeat((int) ((now / 400L) % 4L));
-        String label = (stage == null || stage.isEmpty() ? "STARTING UP" : stage) + dots;
-        VBVUi.trackedText(graphics, font, VBVUi.fit(font, label, Math.max(40, barW - pw - 12)),
-            barX, barY - 11, 0xFFFFFFFF, 1, true);
-
-        // ---- elapsed time underneath, so a long step is visibly still counting
-        long seconds = Math.max(0L, elapsedMs) / 1000L;
-        String elapsed = (seconds / 60L) + ":" + (seconds % 60L < 10L ? "0" : "") + (seconds % 60L);
-        graphics.text(font, elapsed, barX, barY + 13, VBVUi.TEXT_DIM, false);
-        String version = "v" + VBVClient.VERSION;
-        graphics.text(font, version, width - 8 - font.width(version), height - 12, VBVUi.TEXT_DISABLED, false);
-    }
-
-    private static int mix(int from, int to, float amount) {
-        float k = Math.max(0.0F, Math.min(1.0F, amount));
-        int r = (int) (((from >> 16) & 0xFF) * (1.0F - k) + ((to >> 16) & 0xFF) * k);
-        int g = (int) (((from >> 8) & 0xFF) * (1.0F - k) + ((to >> 8) & 0xFF) * k);
-        int b = (int) ((from & 0xFF) * (1.0F - k) + (to & 0xFF) * k);
-        return (r << 16) | (g << 8) | b;
-    }
-
-    private static int brighten(int argb, int lift, boolean filled) {
-        if (!filled) {
-            int a = Math.min(0xFF, ((argb >>> 24) & 0xFF) + lift);
-            return (a << 24) | (argb & 0xFFFFFF);
+        if (now - shownAt > 1500L || t < shownProgress - 0.02F) {
+            shownProgress = t;
+            shownAt = now;
+            return shownProgress;
         }
-        int r = Math.min(0xFF, ((argb >> 16) & 0xFF) + lift);
-        int g = Math.min(0xFF, ((argb >> 8) & 0xFF) + lift);
-        int b = Math.min(0xFF, (argb & 0xFF) + lift);
-        return (argb & 0xFF000000) | (r << 16) | (g << 8) | b;
+        long dt = Math.max(1L, Math.min(250L, now - shownAt));
+        shownAt = now;
+        if (shownProgress < t) {
+            float gap = t - shownProgress;
+            float step = Math.max(dt * MIN_STEP_PER_MS, gap * Math.min(1.0F, dt / EASE_MS));
+            shownProgress = Math.min(t, shownProgress + Math.max(0.002F, step));
+        }
+        return shownProgress;
     }
 }

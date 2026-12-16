@@ -98,6 +98,8 @@ public final class VBVClient {
             "Adds a short description under each enchantment name in an item tooltip, with book, enchanting-table and Shift-only modes.", "vbvclient:textures/mods/enchdesc.png");
         reg("shulkerboxtooltip", "ShulkerBoxTooltip", "1.5.3", "MisterPeModder",
             "Previews the contents of shulker boxes in a 9×3 inventory grid when Shift-hovering a box in a container.", "vbvclient:textures/mods/shulkerboxtooltip.png");
+        reg("litematica", "Litematica", "port", "masa (design), VBV (port)",
+            "Loads .litematic schematics as a see-through ghost with a layer view and 90° rotation, and Place blocks builds the schematic near you with the matching block items from your hotbar.", "vbvclient:textures/mods/litematica.png");
         reg("custom-crosshair", "Custom Crosshair", "1.5.3", "melonman106",
             "Edit a 15×15 pixel crosshair with configurable scale, color, presets and locally saved patterns.", "vbvclient:textures/mods/crosshair.png");
         reg("vbv-potion-hud", "Potion HUD", "1.5.3", "melonman106",

@@ -338,6 +338,8 @@ jobs:
           grep -q 'VBV_MOD_WORLDGEN' eaglercraft-u2/game/src/main/java/net/minecraft/world/level/chunk/ChunkGenerator.java
           grep -q 'VBV_SCHEMATIC' eaglercraft-u2/game/src/main/java/net/minecraft/client/Minecraft.java
           grep -q 'VBV_SCHEMATIC' eaglercraft-u2/game/src/main/java/net/minecraft/client/renderer/LevelRenderer.java
+          grep -q 'VBV_SLICE_GUARD' eaglercraft-u2/game/src/main/java/com/mojang/blaze3d/systems/CommandEncoder.java
+          grep -q 'VBV_SLICE_GUARD' eaglercraft-u2/game/src/main/java/com/mojang/blaze3d/vertex/StagingBuffer.java
           grep -q 'VBV_WORLD_BACKUP' eaglercraft-u2/game/src/main/java/net/minecraft/client/Minecraft.java
           grep -q 'VBV_WORLD_BACKUP' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVStorageScreen.java
           grep -q 'VBV_SKIP_PROFILE' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/Gui.java
@@ -402,7 +404,7 @@ jobs:
           PY
           test -d eaglercraft-u2/game/src/main/resources/assets/vbvclient/mods
           icon_root="eaglercraft-u2/game/src/main/resources/assets/vbvclient/textures/mods"
-          for icon in viabackportvisuals-client ukus-armor-hud simple-hud-enhanced mouse-tweaks appleskin gamma-utils zoomify betterf3 vbv-minimap jade betteradvancements enchdesc shulkerboxtooltip modrinth vbv-potion-hud vbv-inventory-sorter vbv-screenshot-manager optifine polytone mod-configuration mod-configuration-hover mod-disabled; do
+          for icon in viabackportvisuals-client ukus-armor-hud simple-hud-enhanced mouse-tweaks appleskin gamma-utils zoomify betterf3 vbv-minimap jade betteradvancements enchdesc shulkerboxtooltip litematica modrinth vbv-potion-hud vbv-inventory-sorter vbv-screenshot-manager optifine polytone mod-configuration mod-configuration-hover mod-disabled; do
             test -s "$icon_root/$icon.png" || { echo "::error::Required VBV mod icon was not installed: $icon_root/$icon.png"; exit 1; }
           done
           python3 - <<'PY'
