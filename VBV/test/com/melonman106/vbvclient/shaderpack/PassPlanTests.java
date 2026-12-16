@@ -86,7 +86,8 @@ public final class PassPlanTests {
         check(UniformCatalog.sampler("gdepthtex").kind == UniformCatalog.SamplerKind.DEPTH, "gdepthtex is depthtex0");
         check(UniformCatalog.sampler("shadowtex1").kind == UniformCatalog.SamplerKind.SHADOW_DEPTH && UniformCatalog.sampler("shadowcolor0").kind == UniformCatalog.SamplerKind.SHADOW_COLOR, "shadow samplers");
         check(UniformCatalog.sampler("shadowcolor").index == 0 && UniformCatalog.sampler("shadow").kind == UniformCatalog.SamplerKind.SHADOW_DEPTH, "shadowcolor and shadow");
-        check(UniformCatalog.sampler("noisetex").kind == UniformCatalog.SamplerKind.NOISE && UniformCatalog.sampler("gtexture").kind == UniformCatalog.SamplerKind.ATLAS, "noise and atlas");
+        check(UniformCatalog.sampler("noisetex").kind == UniformCatalog.SamplerKind.NOISE && UniformCatalog.sampler("gtexture").kind == UniformCatalog.SamplerKind.ATLAS
+            && UniformCatalog.sampler("vbv_v_texture").kind == UniformCatalog.SamplerKind.ATLAS, "noise and atlas (a sampler named texture is renamed by the translator)");
         check(UniformCatalog.sampler("lightmap").kind == UniformCatalog.SamplerKind.LIGHTMAP && UniformCatalog.sampler("normals").kind == UniformCatalog.SamplerKind.NORMALS
             && UniformCatalog.sampler("specular").kind == UniformCatalog.SamplerKind.SPECULAR, "lightmap, normals, specular");
         check(UniformCatalog.sampler("myOwnTexture") == null && UniformCatalog.sampler("depthtex3") == null, "names the game does not own");
@@ -156,6 +157,8 @@ public final class PassPlanTests {
             "const int colortex0Format = RGBA16F;", "const int colortex3Format = RGBA8_SNORM;",
             "const bool colortex0Clear = false;", "const vec4 colortex3ClearColor = vec4(0.1, 0.2, 0.3, 1.0);",
             "const bool colortex0MipmapEnabled = true;",
+            // the old buffer names take the same constants (gaux1 is colortex4); an explicit colortexN constant wins over them
+            "const int gaux1Format = R16F;", "const bool gaux1Clear = false;", "const int gcolorFormat = RGBA8;",
             "uniform sampler2D colortex0;", "uniform sampler2D colortex1;", "uniform sampler2D noisetex;", "uniform sampler2D colortex3;",
             "uniform float frameTimeCounter;", "uniform float mystery;", "uniform float pulse;", "uniform float withDefault = 2.0;",
             "/* RENDERTARGETS: 0 */",
@@ -246,6 +249,9 @@ public final class PassPlanTests {
         check(plan.customUniforms.stream().anyMatch(c -> c.name.equals("half") && c.variable), "variable");
         check("true".equals(plan.settings.get("oldLighting")) && "false".equals(plan.settings.get("vignette")) && !plan.settings.containsKey("sun"), "settings: " + plan.settings);
         check("RGBA16F".equals(plan.constants.get("colortex0Format")) && plan.constants.containsKey("colortex3ClearColor"), "constants of the programs");
+        check("R16F".equals(plan.constants.get("colortex4Format")) && plan.buffer(4).requestedFormat.equals("R16F") && !plan.buffer(4).clear,
+            "gaux1Format and gaux1Clear are the constants of colortex4: " + plan.buffer(4).requestedFormat + " clear " + plan.buffer(4).clear);
+        check(plan.buffer(0).requestedFormat.equals("RGBA16F"), "gcolorFormat does not override an explicit colortex0Format: " + plan.buffer(0).requestedFormat);
 
         // without translating
         PassPlan quick = PassPlanner.plan(pack, "world0", Caps.typicalBrowser(), false);

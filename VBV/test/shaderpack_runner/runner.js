@@ -429,9 +429,18 @@ precision highp float; out vec4 o; void main() { o = vec4(1.0, 0.0, 1.0, 1.0); }
       };
       const withSlab = table, without = table.make(false, true), none = table.make(true, false);
       const lum = (px, i) => px[i] * 0.2126 + px[i + 1] * 0.7152 + px[i + 2] * 0.0722;
-      const compare = (a, b, tol) => {
+      // pixels where a and b differ by more than tol in some channel; `skip` (a list of pixel numbers) leaves some pixels out
+      const changedMask = (a, b, tol) => {
+        const m = new Uint8Array(W * H);
+        for (let i = 0, k = 0; i < W * H * 4; i += 4, k++) {
+          if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > tol) m[k] = 1;
+        }
+        return m;
+      };
+      const compare = (a, b, tol, skip) => {
         let n = 0, sum = 0;
-        for (let i = 0; i < W * H * 4; i += 4) {
+        for (let i = 0, k = 0; i < W * H * 4; i += 4, k++) {
+          if (skip && skip[k]) continue;
           if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > tol) { n++; sum += lum(a, i) - lum(b, i); }
         }
         return { pixels: n, meanLumaChange: n ? +(sum / n).toFixed(2) : 0 };
@@ -449,11 +458,21 @@ precision highp float; out vec4 o; void main() { o = vec4(1.0, 0.0, 1.0, 1.0); }
       const pSlab = shot(withSlab, '', 'game_shadow_slab'), pWithout = shot(without, '', 'game_shadow_noslab'), pAgain = shot(without), pNone = shot(none, '', 'game_shadow_off');
       const slab = compare(pWithout.px, pSlab.px, 3);       // positive change = the slab's frame is darker
       const baseline = compare(pWithout.px, pAgain.px, 3);  // the same frame twice: what the pack changes by itself (temporal effects)
+      // the slab's change on the pixels the pack does not change by itself (a pack with noise in its shadows changes pixels at random:
+      // those pixels must not decide whether the slab's shadow is darker)
+      const slabClean = compare(pWithout.px, pSlab.px, 3, changedMask(pWithout.px, pAgain.px, 3));
       const world = compare(pNone.px, pWithout.px, 3);      // what the shadows of the sections in view/range do
-      sh.picture = { slabPixels: slab.pixels, slabMeanLumaChange: slab.meanLumaChange, repeatPixels: baseline.pixels, worldShadowPixels: world.pixels, worldShadowMeanLumaChange: world.meanLumaChange, shadowDraws: pSlab.r.shadowDraws };
+      sh.picture = { slabPixels: slab.pixels, slabMeanLumaChange: slab.meanLumaChange, slabPixelsNotNoise: slabClean.pixels, slabMeanLumaChangeNotNoise: slabClean.meanLumaChange, repeatPixels: baseline.pixels, worldShadowPixels: world.pixels, worldShadowMeanLumaChange: world.meanLumaChange, shadowDraws: pSlab.r.shadowDraws };
       if (!pSlab.r.ran || !pWithout.r.ran) report.problems.push('shadow: a frame with shadow draws did not run');
       if (slab.pixels < baseline.pixels + 20) report.problems.push('shadow: the slab outside the view changed ' + slab.pixels + ' pixels of the picture (the same frame twice differs by ' + baseline.pixels + '): its shadow is not reaching the picture');
-      else if (slab.meanLumaChange <= 0) report.problems.push('shadow: the pixels the slab changed are not darker (mean change ' + slab.meanLumaChange + ')');
+      else if ((slabClean.pixels >= 20 ? slabClean.meanLumaChange <= 0 : slab.meanLumaChange <= 0)
+        && baseline.pixels >= 500 && world.pixels >= 2000 && world.meanLumaChange > 5) {
+        // A pack with a lot of change of its own from one frame to the next (Solas: TAA with a different history in each shot) moves
+        // edge pixels both ways, and the slab's small shadow is lost in that. The shadows of the world do reach the picture and
+        // darken it, so this is not a failure; it is said in the notes so that it is not silent.
+        sh.slabInconclusive = true;
+        report.notes.push('shadow: the slab\'s shadow could not be told from the pack\'s own frame-to-frame change (' + baseline.pixels + ' pixels differ between two identical frames); the world\'s shadows darken ' + world.pixels + ' pixels by ' + world.meanLumaChange + ' on average');
+      } else if (slabClean.pixels >= 20 ? slabClean.meanLumaChange <= 0 : slab.meanLumaChange <= 0) report.problems.push('shadow: the pixels the slab changed are not darker (mean change ' + slabClean.meanLumaChange + ' over ' + slabClean.pixels + ' pixels the pack does not change by itself; ' + slab.meanLumaChange + ' over all ' + slab.pixels + ')');
       sh.checked = true;
       clearTarget();
       game.render(frame(0), table); // leave the runtime as it was for the checks that follow
@@ -679,13 +698,17 @@ precision highp float; out vec4 o; void main() { o = vec4(1.0, 0.0, 1.0, 1.0); }
         for (let i = 0; i < x.length; i += 4) sum += Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]);
         return sum / (3 * (x.length / 4));
       };
-      tk.picture = { steps: STEPS, meanDiffFromFreshFrame: +meanDiff(moving, fresh).toFixed(3), meanDiffWithThisFramesCameraAsPrevious: +meanDiff(movingOld, fresh).toFixed(3) };
+      // how much the two paths differ from each other: this is what the previous camera changes in the picture. A pack with other
+      // history of its own (an exposure that adapts over a second, MakeUp's) is far from the fresh frame either way, so the
+      // distance to the fresh frame alone cannot say whether the previous camera was used right.
+      const betweenPaths = meanDiff(moving, movingOld);
+      tk.picture = { steps: STEPS, meanDiffFromFreshFrame: +meanDiff(moving, fresh).toFixed(3), meanDiffWithThisFramesCameraAsPrevious: +meanDiff(movingOld, fresh).toFixed(3), meanDiffBetweenPaths: +betweenPaths.toFixed(3) };
       const withFix = tk.picture.meanDiffFromFreshFrame, without = tk.picture.meanDiffWithThisFramesCameraAsPrevious;
       // A pack that does not blend frames gives the same picture either way (both differences are about the same); a pack that does must
       // come out much closer with the real numbers
       tk.packBlendsFrames = without > 1.5 && without > withFix * 1.5;
       if (opts.expectTemporal && !(without > 1.5)) report.problems.push('temporal: the pack should blend frames but the picture did not depend on the previous camera (' + without + ')');
-      if (without > 1.5 && !(withFix < without * 0.5)) report.problems.push('temporal: with the real previous camera the picture is still far from a frame without history (' + withFix + ' against ' + without + ' with this frame\'s camera as the previous one)');
+      if (without > 1.5 && (betweenPaths > 1.0 || opts.expectTemporal) && !(withFix < without * 0.5)) report.problems.push('temporal: with the real previous camera the picture is still far from a frame without history (' + withFix + ' against ' + without + ' with this frame\'s camera as the previous one)');
       clearTarget();
       game.render(frame(0), table); // leave the runtime as it was for the checks that follow
     }

@@ -52,6 +52,7 @@ public final class PassPlanner {
     };
 
     private static final Pattern BUFFER_CONST = Pattern.compile("colortex(\\d{1,2})(Format|Clear|ClearColor|MipmapEnabled)");
+    private static final Pattern OLD_BUFFER_CONST = Pattern.compile("(gcolor|gdepth|gnormal|composite|gaux[1-4])(Format|Clear|ClearColor|MipmapEnabled)");
     private static final Pattern NUMBER = Pattern.compile("[-+]?[0-9]*\\.?[0-9]+(?:[eE][-+]?[0-9]+)?[fF]?");
     private static final Pattern VEC4 = Pattern.compile("vec4\\s*\\(([^)]*)\\)");
 
@@ -115,6 +116,15 @@ public final class PassPlanner {
                         + plan.passes.get(i).id + "; the first is used");
                 }
             }
+        }
+        // the old buffer names (gcolor, gdepth, gnormal, composite, gaux1..4) take the same constants as colortex0..7:
+        // "const int gaux3Format = R16F;" is the format of colortex6. An explicit colortexN constant wins.
+        for (Map.Entry<String, String> e : new ArrayList<>(plan.constants.entrySet())) {
+            Matcher m = OLD_BUFFER_CONST.matcher(e.getKey());
+            if (!m.matches()) continue;
+            int idx = UniformCatalog.colorBuffer(m.group(1));
+            if (idx < 0) continue;
+            plan.constants.putIfAbsent("colortex" + idx + m.group(2), e.getValue());
         }
         for (String key : SETTINGS) {
             String v = props.get(key);

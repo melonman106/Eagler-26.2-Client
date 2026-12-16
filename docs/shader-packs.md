@@ -97,7 +97,7 @@ Decisions and limits, so they can be corrected:
   are this project's own: the documentation gives names, not numbers, and packs only compare them for equality.
 * `noperspective` is removed because ES has no such qualifier, so those inputs are interpolated with perspective correction.
   Complementary uses it 18 times; whether any of them looks different is not known.
-* `__VERSION__` is defined as 130. `GL_ES` is not defined, `IS_IRIS` is not defined, `MC_OS_*` and `MC_GL_VENDOR_*` say "other".
+* `__VERSION__` is defined as 130. `GL_ES` is not defined, `IS_IRIS` is not defined, `MC_OS_MAC` is defined (WebGL2 has no image load/store and no compute shaders, the same limit as macOS' OpenGL, and packs test that macro to switch such features off); `MC_GL_VENDOR_*` says "other".
 * Not translated: geometry shaders, compute shaders (Complementary's coloured lighting `shadowcomp`), `#` and `##` in macros
   (reported), a dynamic `gl_FragData[i]` (reported), desktop-only built-ins with no ES form (reported as "no replacement").
   The programs `dh_*` (Distant Horizons), `voxy_*` and `clrwl_*` (Create/Colorwheel) are skipped by the tools in this stage.
@@ -636,11 +636,55 @@ in the game with a still camera, the next suspects (not yet examined) would be t
 and filter options. The picture is checked at 480 x 270 in software GL, not at the game's size. The game itself was not run, and that the
 game hands over the poses the way the harness does is the same assumption as for the rest of the hook.
 
+## More packs: Bloom, MakeUp Breezy, Solas (compiled and tested in a browser with software GL, never run in the game)
+
+Three more packs were tried with the harness beyond the demo packs and Complementary Reimagined: Bloom 1.4, MakeUp Breezy 1.0.1 and Solas
+Shader V3.9 (none of them is in the repository, see "Licence" above). Each one found something the other packs had not, and each fix has a
+check of its own:
+
+* **A variable named like a function (Bloom).** `uniform sampler2D texture;` hides the `texture()` function in GLSL ES 3.00 (OptiFine's old
+  GLSL 1.20 had no such function). The translator now renames an identifier from a short list of function names (`texture`, `round`, `trunc`,
+  `transpose`, `inverse`, ...) when it is *not* followed by `(` to `vbv_v_<name>`, and the runtime strips that prefix again when it works out
+  what a sampler means (`texture` is still the block atlas). Calls are left alone.
+* **Dimension uniforms (Bloom).** `hasSkylight`, `hasCeiling` and `ambientLight` were not supplied; Bloom's first line of shadow code is
+  `if (!hasSkylight) return 1.0`, so every shadow was off. They have the Overworld's values now (1, 0, 0).
+* **`gl_FogFragCoord` (MakeUp).** Passed from the vertex to the fragment shader as `vbv_FogFragCoord`.
+* **Expressions of custom uniforms (MakeUp).** `uniform.vec2.taaOffset = vec2(...)` could not be read (the language had no vector makers, so the
+  uniform was a single number and WebGL refused `uniform2fv` with it), and `gbufferProjection.1.1` (one element of a matrix, written column then
+  row) did not parse. `vec2`, `vec3`, `vec4` (and `ivec2..4`) now make arrays, `name.col.row` reads one element of a matrix, and a custom uniform
+  keeps all of its numbers. `VBV/test/shaderpack_runner/expr_test.js` (run by `run-shaderpack-core-tests.sh`) is the first test of the
+  expression language by itself: operators, `if()` with several conditions, `in()`, `smooth()`, the vector makers, matrix elements, unknown names.
+* **The old buffer names (MakeUp).** `const int gaux3Format = R16F;` is the format of `colortex6`. The planner only read `colortexNFormat`, so MakeUp's
+  exposure buffer was 8 bits and clamped (the picture was black in the first seconds and stayed too dark). `gcolor`, `gdepth`, `gnormal`,
+  `composite` and `gaux1..4` now take the same `Format`, `Clear`, `ClearColor` and `MipmapEnabled` constants as `colortex0..7`; an explicit
+  `colortexN` constant wins.
+* **`MC_OS_MAC` (Solas).** Solas switches its floodfill (coloured block light) and voxel lighting on when the system is not a Mac. They need image
+  load/store and compute shaders, which WebGL2 does not have, and the macOS OpenGL driver stops at the same place (OpenGL 4.1). VBV therefore
+  reports `MC_OS_MAC`; packs that test it switch such features off themselves. Without it Solas read a 3D texture that nothing ever wrote and the
+  block light went black near the player. Complementary Reimagined also tests the macro (improved rain and bloom smoothing are off with it) and
+  was run again: its picture and checks are as before.
+* **`MC_RENDER_QUALITY` and `MC_SHADOW_QUALITY` (Solas)** are float macros (1.0) in the shader sources.
+
+**What the harness says now.** Bloom: every program runs, shadows reach the picture, the sky varies. MakeUp Breezy: every program but one runs, shadows
+and sky as above. The one that does not compile is `world0/gbuffers_entities_glowing`: the pack's `solid_blocks_fragment.glsl` uses `finalLight` in
+a branch where the glowing-entity build never declares it, so OptiFine would refuse it too; it is a bug of the pack, and entities are drawn by the
+game anyway. Solas: every program runs, the sky and the shadows are right. Its slab-shadow check cannot be read (the pack's TAA gives a different
+picture for two identical frames, 2,000 pixels), so the harness records that in its notes and relies on the world's own shadows (37,000 pixels,
+30 levels darker) for that pack.
+
+**Changes to the harness.** The motion check (`meanDiffBetweenPaths`) compares the two ways of giving the pack the previous camera with each
+other, and only fails a pack that depends on it; a pack with other history (MakeUp's exposure takes a second to settle) is far from the "fresh"
+frame in both ways and was wrongly failed before. The shadow check leaves out the pixels the pack changes by itself between two identical
+frames. Run with `--frames 40` for packs that adapt over time.
+
+**What is not done.** Solas's coloured lighting, and anything that writes an image or runs a compute shader, is off (see `MC_OS_MAC` above); the
+pack's other programs are unaffected. All of this is measured in software GL at 480 x 270, not in the game.
+
 ## What the pack does not draw yet
 
 Entities, the hand, particles, weather and the clouds stay the game's own, drawn on top without the pack's lighting, and they cast no
 shadows. The sky is the pack's own (S6a) but without sun and moon quads, stars or moon phases. Terrain that the game has not built yet casts none either. The normals of the terrain are real (S7a), but the block ids, `at_midBlock` and `mc_Entity`
-are zero until S7b, so a pack that treats blocks differently by id draws them alike. Options are the pack's defaults; the options screen is S8. Only
+are zero until S7b, so a pack that treats blocks differently by id draws them alike. Options are the pack's defaults until S8 (the options screen) lands. Only
 the Overworld. The sun's direction is derived from the time of day instead of the game's own sun angle. The `velocity` uniform has no source yet.
 A pack whose last pass writes five buffers is cut on a context with four draw buffers.
 

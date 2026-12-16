@@ -31,8 +31,10 @@ emit="$out/blob"
 java -cp "$out" com.melonman106.vbvclient.shaderpack.FrameBlobTests --emit "$emit"
 if command -v node >/dev/null 2>&1; then
   node "$here/shaderpack_runner/blob_test.js" "$emit"
+  # the expression language of the custom uniforms (shaders.properties), no Java needed
+  node "$here/shaderpack_runner/expr_test.js"
 else
-  echo "node is not installed: the Java/JavaScript block check was skipped"
+  echo "node is not installed: the Java/JavaScript block check and the expression checks were skipped"
 fi
 # the terrain feed (what the game reports for each chunk draw, and the table the page gets): the real source file, with stand-ins
 # for the game's and the browser's types (test/feed_stubs), on a plain JVM

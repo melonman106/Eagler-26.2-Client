@@ -50,6 +50,9 @@ public final class UniformCatalog {
         // what is being drawn
         add("int", "entityId", "blockEntityId", "currentRenderedItemId", "renderStage", "instanceId");
         add("vec4", "entityColor", "lightningBoltPosition");
+        // the dimension (the Overworld's values are handed over: hasSkylight true, hasCeiling false, ambientLight 0)
+        add("bool", "hasSkylight", "hasCeiling");
+        add("float", "ambientLight");
         // biome (Iris and newer OptiFine)
         add("int", "biome", "biome_category", "biome_precipitation");
         add("float", "temperature", "rainfall");
@@ -110,7 +113,7 @@ public final class UniformCatalog {
             case "shadow": return new Sampler(name, SamplerKind.SHADOW_DEPTH, 0);
             case "watershadow": return new Sampler(name, SamplerKind.SHADOW_DEPTH, 1);
             case "noisetex": return new Sampler(name, SamplerKind.NOISE, 0);
-            case "tex": case "texture": case "gtexture": return new Sampler(name, SamplerKind.ATLAS, 0);
+            case "tex": case "texture": case "vbv_v_texture": case "gtexture": return new Sampler(name, SamplerKind.ATLAS, 0);
             case "lightmap": return new Sampler(name, SamplerKind.LIGHTMAP, 0);
             case "normals": return new Sampler(name, SamplerKind.NORMALS, 0);
             case "specular": return new Sampler(name, SamplerKind.SPECULAR, 0);
