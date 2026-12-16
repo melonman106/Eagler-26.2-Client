@@ -76,6 +76,14 @@ jobs:
         shell: bash
         run: python3 VBV/test/check_pack_priority.py
 
+      - name: Check the OptiFine CIT integration
+        shell: bash
+        run: python3 VBV/test/check_optifine_cit.py
+
+      - name: Check the shield model orientation rules
+        shell: bash
+        run: python3 VBV/test/check_shield_models.py
+
       - name: Restore verified resource overlay from the U2 Setup kit
         shell: bash
         run: |
@@ -203,7 +211,10 @@ jobs:
           print("Verified V/M hotkeys only open when no menu is showing and read the configured keys.")
           PYKEYS
           python3 - <<'PYMODEL'
-          import json, pathlib, sys
+          import importlib.util, json, pathlib, sys
+          merge_spec = importlib.util.spec_from_file_location("vbv_pack_json_merge", "VBV/patch/pack_json_merge.py")
+          merge = importlib.util.module_from_spec(merge_spec)
+          merge_spec.loader.exec_module(merge)
           path = pathlib.Path("eaglercraft-u2/game/src/main/resources/assets/minecraft/models/item/shield.json")
           if not path.is_file():
               print("Verified the legacy pack shield model was skipped; the game's own special renderer draws it.")
@@ -222,33 +233,31 @@ jobs:
                       "its 1.20 display transforms turn the shield the wrong way round"
                   )
               print("Verified the shield keeps the game's own base model and display transforms.")
-          def shield_specials(node):
-              if isinstance(node, list):
-                  for entry in node:
-                      yield from shield_specials(entry)
-              elif isinstance(node, dict):
-                  special = node.get("model")
-                  if (
-                      node.get("type") == "minecraft:special"
-                      and isinstance(special, dict)
-                      and special.get("type") == "minecraft:shield"
-                  ):
-                      yield node
-                  for value in node.values():
-                      yield from shield_specials(value)
-          item_path = pathlib.Path("eaglercraft-u2/game/src/main/resources/assets/minecraft/items/shield.json")
-          if item_path.is_file():
+          def check_shield_item(path, label):
               try:
-                  definition = json.loads(item_path.read_text(encoding="utf-8-sig"))
+                  definition = json.loads(path.read_text(encoding="utf-8-sig"))
               except ValueError as exc:
-                  sys.exit(f"::error::the shield item definition is unreadable: {exc}")
-              specials = list(shield_specials(definition))
-              if any(not node.get("transformation") for node in specials):
+                  sys.exit(f"::error::{label} is unreadable: {exc}")
+              specials = list(merge.vbv_shield_specials(definition))
+              missing = [
+                  node for node, inherited in specials
+                  if not inherited and not merge.vbv_shield_transform_is_flip(node.get("transformation"))
+              ]
+              if missing:
                   sys.exit(
-                      "::error::a shield special model in the item definition has no transformation, "
+                      f"::error::a shield special model in {label} has no transformation, "
                       "so the shield faces the wrong way"
                   )
-              print(f"Verified {len(specials)} shield special model(s) keep the 180 degree rotation.")
+              return len(specials)
+          item_path = pathlib.Path("eaglercraft-u2/game/src/main/resources/assets/minecraft/items/shield.json")
+          if item_path.is_file():
+              hidden = check_shield_item(item_path, "the shield item definition")
+              print(f"Verified {hidden} shield special model(s) keep the 180 degree rotation.")
+          pack_items = sorted(pathlib.Path("eaglercraft-u2/game/src/main/resources/vbvclient_packs").glob("*/assets/minecraft/items/*.json"))
+          pack_specials = 0
+          for path in pack_items:
+              pack_specials += check_shield_item(path, f"bundled pack item definition {path}")
+          print(f"Verified {pack_specials} shield special model(s) in {len(pack_items)} bundled pack item definition(s).")
           pack_models = sorted(pathlib.Path("eaglercraft-u2/game/src/main/resources/vbvclient_packs").glob("*/assets/minecraft/models/item/shield.json"))
           for path in pack_models:
               text = path.read_text(encoding="utf-8-sig")
@@ -483,6 +492,13 @@ jobs:
               ("net/minecraft/client/gui/Hud.java", "VBV_STATUS_EFFECT_TIMER"),
               ("net/minecraft/server/packs/repository/PackRepository.java", "VBV_PACK_PRIORITY"),
               ("com/melonman106/vbvclient/VBVPackPriority.java", "VBVEmbeddedPackSource.ID_PREFIX"),
+              ("com/melonman106/vbvclient/VBVOptifine.java", "VBVEmissive.restoreEnabled"),
+              ("net/minecraft/client/renderer/item/ItemModelResolver.java", "VBV_CIT"),
+              ("net/minecraft/client/renderer/item/ItemStackRenderState.java", "VBV_CIT"),
+              ("net/minecraft/client/resources/model/ModelManager.java", "VBV_CIT"),
+              ("net/minecraft/client/renderer/rendertype/RenderType.java", "VBV_EMISSIVE"),
+              ("net/minecraft/client/renderer/SubmitNodeCollection.java", "VBV_EMISSIVE"),
+              ("net/minecraft/client/renderer/entity/EntityRenderDispatcher.java", "VBV_EMISSIVE"),
           ]
           for rel, token in checks:
               path = root / rel

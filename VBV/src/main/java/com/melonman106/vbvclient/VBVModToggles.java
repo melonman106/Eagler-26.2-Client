@@ -51,7 +51,7 @@ public final class VBVModToggles {
             case "vbv-inventory-sorter": return VBVInventorySorter.enabled;
             case "chatheads": return VBVChatHeads.enabled;
             case "punchy": return VBVPunchy.isEnabled();
-            case "vbv-optifine": return VBVCem.isEnabled() || VBVCtm.isEnabled();
+            case "vbv-optifine": return VBVOptifine.isEnabled();
             case "vbv-first-person-animations": return VBVFirstPersonAnimations.isEnabled();
             case "vbv-polytone": return VBVPolytone.isEnabled();
             case "litematica": return VBVLitematica.isEnabled();
@@ -123,10 +123,7 @@ public final class VBVModToggles {
             case "vbv-inventory-sorter": VBVInventorySorter.enabled = enabled; break;
             case "chatheads": VBVChatHeads.enabled = enabled; break;
             case "punchy": VBVPunchy.setEnabled(enabled); break;
-            case "vbv-optifine":
-                VBVCem.setEnabled(enabled);
-                VBVCtm.setEnabled(enabled);
-                break;
+            case "vbv-optifine": VBVOptifine.setEnabled(enabled); break;
             case "vbv-first-person-animations": VBVFirstPersonAnimations.setEnabled(enabled); break;
             case "vbv-polytone": VBVPolytone.setEnabled(enabled); break;
             case "litematica": VBVLitematica.setEnabled(enabled); break;

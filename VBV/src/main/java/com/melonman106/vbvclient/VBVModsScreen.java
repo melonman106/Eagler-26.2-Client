@@ -281,10 +281,11 @@ public final class VBVModsScreen extends Screen {
     private void toggleSelectedMod() {
         if (selected == null || !VBVModToggles.canToggle(selected.id())) return;
         boolean bundledPack = VBVEmbeddedPacks.isPackId(selected.id());
+        boolean optifine = "vbv-optifine".equals(selected.id());
         VBVModToggles.setEnabled(selected.id(), !VBVModToggles.isEnabled(selected.id()));
         updateDisableButton();
         rebuildDescription();
-        if (bundledPack) {
+        if (bundledPack || optifine) {
             try {
                 Minecraft minecraft = Minecraft.getInstance();
                 if (minecraft != null) minecraft.reloadResourcePacks();

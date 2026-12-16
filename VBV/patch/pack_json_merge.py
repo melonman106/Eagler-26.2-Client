@@ -166,14 +166,16 @@ def vbv_orient_shield_item_definition(incoming_bytes, source_label):
     """Turn a pack's shield 180 degrees back to the orientation the game draws it in.
 
     The shield's orientation lives in its item definition now: the game's
-    ``items/shield.json`` wraps the ``minecraft:special`` shield model in
-    ``"transformation": {"scale": [1, -1, -1]}``. That is a 180 degree rotation about X, which
-    turns the model-space shield round so it faces out of the hand instead of back at the player.
+    ``items/shield.json`` puts ``"transformation": {"scale": [1, -1, -1]}`` on its outer
+    ``minecraft:condition`` wrapper. That is a 180 degree rotation about X, which turns the
+    model-space shield round so it faces out of the hand instead of back at the player, and every
+    child model inherits it.
 
     A pack that replaces the item definition (the Enchantment Outlines pack does, to add its glowing
     overlay) ships it without that transformation, so the shield renders backwards. The rotation is
-    put back on each shield special model; every other entry, including the pack's own overlay
-    models, is left exactly as the pack wrote it.
+    put back on each shield special model that has no transformation of its own and no transformed
+    ancestor; every other entry, including the pack's own overlay models, is left exactly as the
+    pack wrote it.
 
     Returns the replacement bytes, or None to copy the file unchanged.
     """
@@ -195,31 +197,117 @@ def vbv_orient_shield_item_definition(incoming_bytes, source_label):
     return (json.dumps(definition, ensure_ascii=True, indent=2) + "\n").encode("utf-8")
 
 
-def vbv_orient_special_shields(node):
-    """Add the game's 180 degree shield rotation to every shield special model in ``node``.
+def vbv_shield_flip_transformation():
+    """Return the game's 180 degree shield flip: x, y, z scaled by 1, -1, -1."""
+    return {
+        "left_rotation": [0.0, 0.0, 0.0, 1.0],
+        "right_rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, -1.0, -1.0],
+        "translation": [0.0, 0.0, 0.0],
+    }
 
-    Returns how many models were oriented, so the caller only rewrites a file that changed. A model
-    that already has a ``transformation`` is left alone: the pack has positioned it itself.
+
+def vbv_shield_transform_is_flip(transformation):
+    """True when ``transformation`` rotates the shield 180 degrees about X.
+
+    The vanilla definition uses scale ``[1, -1, -1]`` with identity rotations, but item models
+    compose left rotation, scale and right rotation, so a 180 degree X quaternion is equivalent.
+    Translation does not change the orientation. Identity or translation-only transforms are not
+    a shield flip and must not satisfy the build gate.
+    """
+    import math
+
+    if not isinstance(transformation, dict):
+        return False
+
+    def numbers(name, default, length):
+        value = transformation.get(name, default)
+        if not isinstance(value, list) or len(value) != length:
+            return None
+        if any(isinstance(item, bool) or not isinstance(item, (int, float)) for item in value):
+            return None
+        result = [float(item) for item in value]
+        if not all(math.isfinite(item) for item in result):
+            return None
+        return result
+
+    translation = numbers("translation", [0, 0, 0], 3)
+    scale = numbers("scale", [1, 1, 1], 3)
+    left = numbers("left_rotation", [0, 0, 0, 1], 4)
+    right = numbers("right_rotation", [0, 0, 0, 1], 4)
+    if translation is None or scale is None or left is None or right is None:
+        return False
+
+    def rotation(quaternion):
+        x, y, z, w = quaternion
+        length = (x * x + y * y + z * z + w * w) ** 0.5
+        if length == 0.0:
+            return None
+        x, y, z, w = x / length, y / length, z / length, w / length
+        return (
+            (1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - w * z), 2.0 * (x * z + w * y)),
+            (2.0 * (x * y + w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - w * x)),
+            (2.0 * (x * z - w * y), 2.0 * (y * z + w * x), 1.0 - 2.0 * (x * x + y * y)),
+        )
+
+    left_matrix = rotation(left)
+    right_matrix = rotation(right)
+    if left_matrix is None or right_matrix is None:
+        return False
+    target = ((1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, -1.0))
+    for row in range(3):
+        for column in range(3):
+            value = sum(
+                left_matrix[row][index] * scale[index] * right_matrix[index][column]
+                for index in range(3)
+            )
+            if abs(value - target[row][column]) > 1e-4:
+                return False
+    return True
+
+
+def vbv_shield_specials(node, inherited_flip=False):
+    """Yield ``(special_node, inherited_flip)`` for every shield special model in ``node``.
+
+    A wrapper's transformation applies to every child model, so the walk records whether an
+    enclosing wrapper already carries the shield flip. The pack fixer and the build gate both use
+    this walk and :func:`vbv_shield_transform_is_flip`, so they cannot disagree about what counts
+    as a correctly oriented shield.
     """
     if isinstance(node, list):
-        return sum(vbv_orient_special_shields(entry) for entry in node)
+        for entry in node:
+            yield from vbv_shield_specials(entry, inherited_flip)
+        return
     if not isinstance(node, dict):
-        return 0
-    count = sum(vbv_orient_special_shields(value) for value in node.values())
+        return
+    has_flip = inherited_flip or vbv_shield_transform_is_flip(node.get("transformation"))
     special_model = node.get("model")
     if (
         node.get("type") == "minecraft:special"
         and isinstance(special_model, dict)
         and special_model.get("type") == "minecraft:shield"
-        and "transformation" not in node
     ):
-        # x, y, z scaled by 1, -1, -1 is a 180 degree rotation about X, the game's own shield flip.
-        node["transformation"] = {
-            "left_rotation": [0.0, 0.0, 0.0, 1.0],
-            "right_rotation": [0.0, 0.0, 0.0, 1.0],
-            "scale": [1.0, -1.0, -1.0],
-            "translation": [0.0, 0.0, 0.0],
-        }
+        yield node, inherited_flip
+    for key, value in node.items():
+        if key != "transformation":
+            yield from vbv_shield_specials(value, has_flip)
+
+
+def vbv_orient_special_shields(definition):
+    """Add the game's 180 degree shield rotation to every unrotated shield special model.
+
+    Returns how many models were oriented, so the caller only rewrites a file that changed. A
+    model that already has the flip on itself or an enclosing wrapper is left alone. A special
+    model with its own transform is also left alone and the build gate reports it if it is not a
+    flip, so the pack's explicit placement is never overwritten.
+    """
+    count = 0
+    for node, inherited_flip in list(vbv_shield_specials(definition)):
+        if inherited_flip or vbv_shield_transform_is_flip(node.get("transformation")):
+            continue
+        if "transformation" in node:
+            continue
+        node["transformation"] = vbv_shield_flip_transformation()
         count += 1
     return count
 

@@ -20,7 +20,7 @@ Instead of relying on browser-side JavaScript mod loaders or converted Fabric mo
 The result is a standalone browser client with native modifications, custom interfaces, additional HUD elements, improved storage management, and integrated resource-pack features.
 
 ### Custom OptiFine Support
-The client includes custom compatibility support for OptiFine-style Custom Entity Models (CEM), bringing custom entity rendering to Eaglercraft 26.2.
+The client includes custom compatibility support for OptiFine-style resource packs: Custom Entity Models (CEM), Connected Textures (CTM), Custom Sky, emissive textures and Custom Item Textures (CIT).
 - Supports custom entity model rendering through the client's custom rendering implementation.
 - Designed to bring OptiFine CEM-style model support to the browser client without requiring OptiFine itself.
 - Allows compatible resource packs to customise the appearance and models of supported entities.
@@ -34,7 +34,7 @@ The client includes custom compatibility support for OptiFine-style Custom Entit
 - `is_swinging_right_arm` / `is_swinging_left_arm` follow EMF's meaning (swinging **or** using an item with that arm), which Fresh Animations needs to pose a blocking shield arm and item-use arms.
 - Toggling custom models rebuilds the resource pack; press **F3+T** to apply.
 
-What is still not supported: first-person hand animations from OptiFine-style packs (Punchy packs are handled separately, below), `.properties` variant rules (random entities), emissive `_e` textures, CIT and most other non-model OptiFine features. Some colormap colouring is available through the Polytone port below, which reads Polytone's pack format rather than OptiFine's root `color.properties`. `nbt()` only answers the paths packs are known to use.
+OptiFine CEM variant rules are also supported (including `.properties` model and texture selection, numbered `.jem` models and random entity textures), along with OptiFine emissive textures and Custom Item Textures (CIT); see [VBV/README.md](VBV/README.md) for their formats and limits. What is still not supported: first-person hand animations from OptiFine-style packs (Punchy packs are handled separately, below) and most other non-model OptiFine features. Some colormap colouring is available through the Polytone port below, which reads Polytone's pack format rather than OptiFine's root `color.properties`. `nbt()` only answers the paths packs are known to use.
 
 Note: This is a custom Eaglercraft implementation, not the original OptiFine mod. Compatibility depends on the entity model formats and features supported by the implementation. The Mods screen lists it as **OptiFine** so the pack-format support is visible beside the other client mods; it is not a separate download.
 
@@ -50,6 +50,13 @@ Resource packs can replace the sky with OptiFine / MCPatcher **Custom Sky** laye
 - Read: `source` (`~/`, `./`, `namespace:` and bare paths), `blend` (all nine modes), `startFadeIn` / `endFadeIn` / `startFadeOut` / `endFadeOut`, `rotate`, `speed`, `axis`, `days` / `daysLoop`, `weather`, and MCPatcher's `fade=false`.
 - Not read yet: `biomes`, `heights`, `transition`, custom `sun.properties` / `moon_phases.properties`, animated sky textures (only the first frame is used), and the Nether (which has no vanilla sky pass to replace).
 - The properties parser is covered by plain-JVM tests (`VBV/test/run-sky-core-tests.sh`); the skybox itself has not been checked against a pack in-game yet, so report anything that looks rotated or mirrored together with the pack name.
+
+### Emissive textures and Custom Item Textures (CIT)
+OptiFine-style **emissive textures** draw a fullbright second copy of models that have a `<texture>_e.png` companion; the suffix can be changed in `optifine/emissive.properties`. Entity models, armor layers and model-based block entities are covered.
+
+**Custom Item Textures (CIT)** let a pack replace an item's model or baked sprites with rules in `assets/<namespace>/optifine/cit/**/*.properties` (older packs use `mcpatcher/cit/`). The client reads the common item rules: `items`, `texture`, `model`, damage and stack size, enchantments, `hand`, `weather`, `biomes`, `heights`, `mobs`, `professions` and common `nbt.*` conditions. A rule with an unsupported condition is skipped and logged, never half-applied.
+
+Switch both features on or off under **Mods > OptiFine > Emissive Textures** and **Custom Item Textures (CIT)**. Closing the OptiFine page reloads the packs when either switch changed. The **OptiFine** switch in the Mods list and the pre-game launcher controls all switchable OptiFine features together. Armor and potion CIT, texture layers, regex NBT patterns and per-slot rules are not read; see [VBV/README.md](VBV/README.md#custom-item-textures-optifine-cit) for the full limits.
 
 ### Clouds
 
@@ -77,6 +84,7 @@ The client can play the first-person hand animations of **Punchy** resource pack
 - Native Java-based VBV client modifications.
 - OptiFine / MCPatcher connected textures (standard 47-tile `method=ctm`) for resource packs.
 - Resource-pack custom skyboxes in OptiFine / MCPatcher format (Overworld and End).
+- OptiFine-style custom entity models, emissive textures and Custom Item Textures (CIT) for resource packs.
 - Herz-style client API and mod registration.
 - Custom mod management interface.
 - Integrated resource-pack client mods.
