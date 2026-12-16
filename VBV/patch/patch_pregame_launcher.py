@@ -128,7 +128,7 @@ def _bundled_pack_entries():
         if len(description) > 96:
             description = description[:93].rstrip() + "..."
         rows.append(
-            "{ id: %s, name: %s, desc: %s, pack: true }"
+            "{ id: %s, name: %s, desc: %s }"
             % (
                 json.dumps(mod_id, ensure_ascii=True),
                 json.dumps(name, ensure_ascii=True),
@@ -144,7 +144,7 @@ if _pack_marker not in launcher:
 _pack_rows = _bundled_pack_entries()
 launcher = launcher.replace(
     _pack_marker,
-    (",\n    " + ",\n    ".join(_pack_rows)) if _pack_rows else "",
+    ("\n    " + ",\n    ".join(_pack_rows) + "\n  ") if _pack_rows else "",
     1,
 )
 print(f"[VBV pre-game] {len(_pack_rows)} bundled resource-pack switches in the launcher")

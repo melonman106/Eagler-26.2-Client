@@ -103,9 +103,18 @@ const M = {
     return o;
   },
 
-  /** General 4x4 inverse (cofactor expansion). Returns the identity for a singular matrix. */
-  invert(m) {
-    const inv = new Float64Array(16);
+  /** out = a * translate(x, y, z), with out and a allowed to be different arrays. */
+  setTranslateMul(out, a, x, y, z) {
+    for (let i = 0; i < 12; i++) out[i] = a[i];
+    out[12] = a[0] * x + a[4] * y + a[8] * z + a[12];
+    out[13] = a[1] * x + a[5] * y + a[9] * z + a[13];
+    out[14] = a[2] * x + a[6] * y + a[10] * z + a[14];
+    out[15] = a[3] * x + a[7] * y + a[11] * z + a[15];
+    return out;
+  },
+
+  /** General 4x4 inverse (cofactor expansion) into inv. Returns the identity for a singular matrix. */
+  invertInto(m, inv) {
     inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
     inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
     inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] + m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
@@ -123,9 +132,18 @@ const M = {
     inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] - m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
     inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] + m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
     const det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
-    if (Math.abs(det) < 1e-30) return M.identity();
+    if (Math.abs(det) < 1e-30) {
+      for (let i = 0; i < 16; i++) inv[i] = 0;
+      inv[0] = inv[5] = inv[10] = inv[15] = 1;
+      return inv;
+    }
     for (let i = 0; i < 16; i++) inv[i] /= det;
     return inv;
+  },
+
+  /** General 4x4 inverse (cofactor expansion). Returns the identity for a singular matrix. */
+  invert(m) {
+    return M.invertInto(m, new Float64Array(16));
   },
 
   /** m * [x, y, z, w] */
@@ -144,11 +162,35 @@ const M = {
     return new Float64Array([m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]]);
   },
 
+  /** Inverse transpose of the upper-left 3x3 block (what gl_NormalMatrix is) into out. */
+  normalMatrixInto(m, out) {
+    const a00 = m[0], a10 = m[1], a20 = m[2];
+    const a01 = m[4], a11 = m[5], a21 = m[6];
+    const a02 = m[8], a12 = m[9], a22 = m[10];
+    const c00 = a11 * a22 - a12 * a21;
+    const c01 = a12 * a20 - a10 * a22;
+    const c02 = a10 * a21 - a11 * a20;
+    const c10 = a02 * a21 - a01 * a22;
+    const c11 = a00 * a22 - a02 * a20;
+    const c12 = a01 * a20 - a00 * a21;
+    const c20 = a01 * a12 - a02 * a11;
+    const c21 = a02 * a10 - a00 * a12;
+    const c22 = a00 * a11 - a01 * a10;
+    const det = a00 * c00 + a01 * c01 + a02 * c02;
+    if (Math.abs(det) < 1e-30) {
+      out[0] = out[4] = out[8] = 1; out[1] = out[2] = out[3] = out[5] = out[6] = out[7] = 0;
+      return out;
+    }
+    const inv = 1 / det;
+    out[0] = c00 * inv; out[1] = c10 * inv; out[2] = c20 * inv;
+    out[3] = c01 * inv; out[4] = c11 * inv; out[5] = c21 * inv;
+    out[6] = c02 * inv; out[7] = c12 * inv; out[8] = c22 * inv;
+    return out;
+  },
+
   /** Inverse transpose of the upper-left 3x3 block (what gl_NormalMatrix is). */
   normalMatrix(m) {
-    const inv = M.invert(M.mat3Embed(m));
-    const t = M.transpose(inv);
-    return M.mat3(t);
+    return M.normalMatrixInto(m, new Float64Array(9));
   },
 
   /** A mat4 holding only the 3x3 block of m (no translation). */

@@ -156,7 +156,7 @@ def patch_resource_pack_visibility():
     prefix = "com.melonman106.vbvclient.VBVEmbeddedPackSource.ID_PREFIX"
     old_unselected = "      return this.unselected.stream().map(x$0 -> new PackSelectionModel.UnselectedPackEntry(x$0));\n"
     new_unselected = (
-        "      // " + marker + ": bundled VBV packs are switched in the Mods screen.\n"
+        "      // " + marker + ": bundled VBV packs are switched in the pre-game launcher.\n"
         "      return this.unselected.stream()\n"
         "         .filter(pack -> !pack.getId().startsWith(" + prefix + "))\n"
         "         .map(x$0 -> new PackSelectionModel.UnselectedPackEntry(x$0));\n"
@@ -171,7 +171,7 @@ def patch_resource_pack_visibility():
         raise RuntimeError("Could not locate PackSelectionModel entry streams")
     text = text.replace(old_unselected, new_unselected, 1).replace(old_selected, new_selected, 1)
     model.write_text(text, encoding="utf-8")
-    print("[VBV packs] resource-pack screen hides bundled packs (managed in Mods screen)")
+    print("[VBV packs] resource-pack screen hides bundled packs (managed in pre-game launcher)")
 
 
 def patch_resource_pack_priority():

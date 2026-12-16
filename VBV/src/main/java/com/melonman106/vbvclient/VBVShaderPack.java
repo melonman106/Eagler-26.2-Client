@@ -19,8 +19,10 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -47,7 +49,7 @@ import org.teavm.jso.typedarrays.Int8Array;
  * that never finished (the page or the game stopped in the middle of it) is noticed on the next start and the pack is left off.</p>
  *
  * <p>What this does not do yet is in docs/shader-packs.md: entities, the hand, particles, weather and clouds are the game's, the sky is the
- * pack's own (its sky program, no sun, moon or stars quads yet), normals and block ids are not fed.</p>
+ * pack's own (its sky program, no sun, moon or stars quads yet), and block ids are not fed.</p>
  */
 public final class VBVShaderPack {
     private VBVShaderPack() {}
@@ -66,8 +68,15 @@ public final class VBVShaderPack {
     private static final String KEY_SKY = "shaderpack.sky";
     /** Set while a start is in progress and until the first picture has been drawn. */
     private static final String KEY_GUARD = "shaderpack.guard";
+    /** Saved option overrides of one pack, one {@code NAME=value} per line. */
+    private static final String KEY_OPTIONS_PREFIX = "shaderpack.options.";
     private static final String[] RUNTIME_FILES = {"math.js", "expr.js", "runtime.js", "game.js", "hook.js"};
     private static final float NEAR = 0.05F;
+    /** Reused between frames: the page copies what it needs while run() is on the stack, so no per-frame arrays or matrices are made. */
+    private static final double[] HEADER = new double[FrameBlob.HEADER];
+    private static final float[] MATRIX_SCRATCH = new float[16];
+    private static final Matrix4f VIEW_MATRIX = new Matrix4f();
+    private static final Matrix4f VIEW_PRE = new Matrix4f();
 
     private static boolean configRead;
     private static String selected = "";
@@ -233,6 +242,50 @@ public final class VBVShaderPack {
         if (name != null && name.equals(selectedName())) select("");
     }
 
+    /** Reads a pack from the browser storage with the player's saved options applied, or null when it cannot be read. */
+    public static ShaderPack readPack(String name) {
+        ModFiles files = files();
+        if (files == null || name == null || name.isEmpty()) return null;
+        try {
+            byte[] zip = files.read(PACK_FOLDER + "/" + name);
+            return zip == null ? null : loadPack(name, zip);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static ShaderPack loadPack(String name, byte[] zip) {
+        ShaderPack pack = ShaderPack.loadZip(zip);
+        pack.options.load(savedOptions(name));
+        return pack;
+    }
+
+    /** The saved option overrides of a pack, by option name. */
+    public static Map<String, String> savedOptions(String packName) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (packName == null || packName.isEmpty()) return out;
+        String raw = VBVConfigStore.readString(KEY_OPTIONS_PREFIX + packName, "");
+        for (String line : raw.split("\n")) {
+            int eq = line.indexOf('=');
+            if (eq > 0) out.put(line.substring(0, eq), line.substring(eq + 1));
+        }
+        return out;
+    }
+
+    /** Saves the option overrides of a pack; an empty map clears them. */
+    public static void saveOptions(String packName, Map<String, String> overrides) {
+        if (packName == null || packName.isEmpty()) return;
+        StringBuilder raw = new StringBuilder();
+        if (overrides != null) {
+            for (Map.Entry<String, String> e : overrides.entrySet()) {
+                if (e.getKey() == null || e.getValue() == null) continue;
+                String value = e.getValue().replace("\r", " ").replace("\n", " ");
+                raw.append(e.getKey()).append('=').append(value).append('\n');
+            }
+        }
+        VBVConfigStore.writeString(KEY_OPTIONS_PREFIX + packName, raw.toString());
+    }
+
     static String safeName(String fileName) {
         String n = fileName == null ? "" : fileName;
         int slash = Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\'));
@@ -393,18 +446,18 @@ public final class VBVShaderPack {
         float dt = lastFrameNanos == 0 ? 1.0F / 60.0F : Math.max(0.001F, Math.min(0.25F, (now - lastFrameNanos) / 1.0e9F));
         lastFrameNanos = now;
 
-        double[] header = new double[FrameBlob.HEADER];
+        double[] header = HEADER;
         Matrix4f proj = cam.projectionMatrix;
-        Matrix4f view = new Matrix4f(cam.viewRotationMatrix);
+        VIEW_MATRIX.set(cam.viewRotationMatrix);
         Matrix4f drawn = VBVShaderPackFeed.levelProjection();
         if (drawn != null) {
             // the game draws with the projection after its camera bobbing and nausea (projection * M): M belongs to the view, where the
             // pack applies it, and the projection stays the plain one the pack and the depth conversion expect
-            Matrix4f m = new Matrix4f(proj).invert().mul(drawn);
-            view = m.mul(view);
+            VIEW_PRE.set(proj).invert().mul(drawn);
+            VIEW_MATRIX.set(VIEW_PRE.mul(VIEW_MATRIX));
         }
-        float[] tmp = new float[16];
-        view.get(tmp);
+        float[] tmp = MATRIX_SCRATCH;
+        VIEW_MATRIX.get(tmp);
         for (int i = 0; i < 16; i++) header[FrameBlob.VIEW + i] = tmp[i];
         proj.get(tmp);
         for (int i = 0; i < 16; i++) header[FrameBlob.GAME_PROJ + i] = tmp[i];
@@ -414,7 +467,8 @@ public final class VBVShaderPack {
         header[FrameBlob.FOV] = Math.toDegrees(2.0 * Math.atan(1.0 / proj.m11()));
         header[FrameBlob.NEAR] = NEAR;
         header[FrameBlob.FAR] = cam.depthFar;
-        header[FrameBlob.DAY_TIME] = (level.getOverworldClockTime() % 24000L) + partial;
+        header[FrameBlob.DAY_TIME] = Math.floorMod(level.getOverworldClockTime(), 24000L) + partial;
+        header[FrameBlob.WORLD_DAY] = Math.floorDiv(level.getOverworldClockTime(), 24000L);
         float rain = level.getRainLevel(partial);
         wetness += (rain - wetness) * Math.min(1.0F, dt * (rain > wetness ? 0.5F : 0.1F));
         header[FrameBlob.RAIN] = rain;
@@ -528,10 +582,11 @@ public final class VBVShaderPack {
             }
             String[] caps = VBVShaderPackJs.caps(bridge.gl()).split(",");
             Caps planCaps = Caps.webgl2(caps[0].equals("1"), caps[1].equals("1"), Integer.parseInt(caps[2]));
-            ShaderPack pack = ShaderPack.loadZip(zip);
+            ShaderPack pack = loadPack(selected, zip);
             PassPlan plan = PassPlanner.plan(pack, "world0", planCaps);
             String bundle = PackBundle.json(pack, plan, Collections.<String>emptyList());
-            String error = VBVShaderPackJs.start(bridge.gl(), bundle, "{}");
+            // The game checks GL errors once at the end of the frame (game.js), not after every pass and copy.
+            String error = VBVShaderPackJs.start(bridge.gl(), bundle, "{\"runtime\":{\"checkErrors\":false}}");
             if (!error.isEmpty()) fail(error);
         } catch (Throwable t) {
             fail("it could not be prepared: " + t);

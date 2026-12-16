@@ -45,8 +45,6 @@ screen = read("VBV/src/main/java/com/melonman106/vbvclient/VBVOptifineScreen.jav
 check("OptiFine page has the CIT button", "VBVCit.toggle();" in screen and "Custom Item Textures (CIT)" in screen)
 check("OptiFine page has the emissive button", "VBVEmissive.toggle();" in screen and "Emissive Textures" in screen)
 check("OptiFine page reloads after CIT or emissive changes", "wasCit" in screen and "wasEmissive" in screen and "reloadResourcePacks" in screen)
-mods_screen = read("VBV/src/main/java/com/melonman106/vbvclient/VBVModsScreen.java")
-check("Mods screen reloads packs after toggling OptiFine", '"vbv-optifine".equals(selected.id())' in mods_screen and "bundledPack || optifine" in mods_screen)
 
 launcher = read("VBV/patch/pregame_launcher.html")
 launcher_entry = re.search(r'\{ id: "vbv-optifine",[^\n]*\}', launcher)

@@ -196,6 +196,40 @@ public final class ShaderPack {
         return out;
     }
 
+    /**
+     * The options the pack itself puts on a screen, a slider or a profile, in that order. Internal macros that no screen
+     * names (wrapper switches such as {@code FRAGMENT_SHADER}, or values derived inside an {@code #if}) are left out, so a
+     * settings screen cannot turn them off and break the pack's own programs.
+     */
+    public List<ShaderOptions.Option> screenOptions() {
+        ShaderProperties p = properties();
+        Set<String> names = new LinkedHashSet<>();
+        for (ShaderProperties.Screen s : allScreens(p)) {
+            for (String item : s.items) {
+                if (item.equals("<empty>") || item.equals("<profile>") || item.equals("*")) continue;
+                if (item.startsWith("[") && item.endsWith("]")) continue;
+                if (options.has(item)) names.add(item);
+            }
+        }
+        for (String slider : p.sliders()) if (options.has(slider)) names.add(slider);
+        for (List<String> tokens : p.profiles().values()) {
+            for (String token : tokens) {
+                String body = token.startsWith("!") ? token.substring(1) : token;
+                if (body.startsWith("profile.")) continue;
+                int cut = body.length();
+                for (char c : new char[] {':', '='}) {
+                    int i = body.indexOf(c);
+                    if (i >= 0) cut = Math.min(cut, i);
+                }
+                String name = body.substring(0, cut);
+                if (options.has(name)) names.add(name);
+            }
+        }
+        List<ShaderOptions.Option> out = new ArrayList<>();
+        for (String name : names) out.add(options.get(name));
+        return out;
+    }
+
     /** The names that appear in screens but are not options: text-only lines (labels). */
     public Set<String> screenLabels() {
         Set<String> out = new LinkedHashSet<>();

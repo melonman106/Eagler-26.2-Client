@@ -598,7 +598,7 @@
             <button type="button" class="vbv-btn" id="vbv-mods-none">Built-ins off</button>
           </div>
           <div class="vbv-list" id="vbv-mod-list"></div>
-          <p class="vbv-note">Imported mods are listed from the last game start. Their switches are saved for Play; new .zip files are read then.</p>
+          <p class="vbv-note">Bundled resource packs have their own section and switches. Imported mods are listed from the last game start. Their switches are saved for Play; new .zip files are read then.</p>
         </section>
 
         <section class="vbv-view" data-view="packs" hidden>
@@ -882,14 +882,18 @@
     { id: "shieldfixes", name: "ShieldFixes", desc: "Shield blocking fixes and remote shield state." },
     { id: "shieldstatus", name: "ShieldStatus", desc: "Shield colour states for players." },
     { id: "statuseffecttimer", name: "Status Effect Timer", desc: "Effect timers on the HUD." },
-    { id: "vbv-polytone", name: "Polytone", desc: "Pack colours, models and fog." }/* __VBV_BUNDLED_PACK_ENTRIES__ */
+    { id: "vbv-polytone", name: "Polytone", desc: "Pack colours, models and fog." }
   ];
+  // Bundled ModsPack resource packs. patch_pregame_launcher.py inserts their entries here.
+  var PACK_MODS = [/* __VBV_BUNDLED_PACK_ENTRIES__ */];
   var PVP_OFF = { "ukus-armor-hud": 1, "simple-hud-enhanced": 1, "vbv-minimap": 1, "jade": 1, "chatheads": 1, "betterf3": 1, "vbv-potion-hud": 1, "appleskin": 1 };
   var MOD_IDS = MODS.map(function (m) { return m.id; });
-  var PACK_MOD_IDS = MODS.filter(function (m) { return m.pack; }).map(function (m) { return m.id; });
+  var PACK_MOD_IDS = PACK_MODS.map(function (m) { return m.id; });
+  // Every switch the game knows as a built-in mod or a bundled resource pack.
+  var SWITCH_IDS = MOD_IDS.concat(PACK_MOD_IDS);
   // The switches a brand-new profile starts with, matching the game's own defaults.
   var DEFAULT_OFF = { "vbv-minimap": 1, "custom-crosshair": 1, "punchy": 1, "vbv-first-person-animations": 1 };
-  var DEFAULT_ON = MOD_IDS.filter(function (id) { return !DEFAULT_OFF[id]; });
+  var DEFAULT_ON = SWITCH_IDS.filter(function (id) { return !DEFAULT_OFF[id]; });
   var PAGE_META = {
     home: { label: "Home", icon: "vbvi-play-o" },
     instances: { label: "Instances", icon: "vbvi-layers" },
@@ -2243,8 +2247,9 @@
     } catch (e) { return false; }
     return true;
   }
-  // Bundled resource packs are listed as built-in switches. Add them once to saved instances so
-  // older profiles start with every bundled pack on; the saved switches rule after that.
+  // Bundled resource packs share the built-in switch list but have their own section. Add them
+  // once to saved instances so older profiles start with every bundled pack on; the saved
+  // switches rule after that.
   function migrateBundledPacks() {
     var key = "vbv.bundledPacks.defaultOn";
     try {
@@ -2316,6 +2321,11 @@
   }
   function active() { return state.sets[state.active] || state.sets[state.order[0]]; }
   function hasBuiltin(instance, id) { return instance.builtins.indexOf(id) >= 0; }
+  function modsOn(instance) {
+    var count = 0;
+    for (var i = 0; i < MOD_IDS.length; i++) if (hasBuiltin(instance, MOD_IDS[i])) count++;
+    return count;
+  }
   function setBuiltin(instance, id, on) {
     var at = instance.builtins.indexOf(id);
     if (on && at < 0) instance.builtins.push(id);
@@ -2323,6 +2333,7 @@
   }
   function modName(id) {
     for (var i = 0; i < MODS.length; i++) if (MODS[i].id === id) return MODS[i].name;
+    for (var j = 0; j < PACK_MODS.length; j++) if (PACK_MODS[j].id === id) return PACK_MODS[j].name;
     return id;
   }
   function toast(text, good) {
@@ -2466,7 +2477,7 @@
     var list = state.order.map(function (id) { return state.sets[id]; }).filter(Boolean);
     var q = String(query || "").trim().toLowerCase();
     if (q) list = list.filter(function (item) { return item.name.toLowerCase().indexOf(q) >= 0; });
-    if (sortMode === "mods") list.sort(function (a, b) { return b.builtins.length - a.builtins.length; });
+    if (sortMode === "mods") list.sort(function (a, b) { return modsOn(b) - modsOn(a); });
     else list.sort(function (a, b) { return a.name.localeCompare(b.name); });
     return list;
   }
@@ -2478,7 +2489,7 @@
         '<div class="vbv-jump-title"><strong>' + esc(item.name) + "</strong>" +
           (isActive ? '<span class="vbv-tag">' + icon("vbvi-check") + "Active</span>" : "") +
         "</div>" +
-        '<div class="vbv-jump-meta"><span>Eaglercraft 26.2</span><span class="dot"></span><span>' + item.builtins.length + " mods on</span></div>" +
+        '<div class="vbv-jump-meta"><span>Eaglercraft 26.2</span><span class="dot"></span><span>' + modsOn(item) + " mods on</span></div>" +
       "</div>" +
       '<button type="button" class="vbv-btn green play" data-play="' + esc(item.id) + '">' + icon("vbvi-play") + "<span>Play</span></button>" +
       '<button type="button" class="vbv-iconbtn vbv-menu-btn" data-menu="' + esc(item.id) + '" aria-label="Actions for ' + esc(item.name) + '" aria-haspopup="menu">' + icon("vbvi-kebab") + "</button>" +
@@ -2492,7 +2503,7 @@
         '<button type="button" class="vbv-card-menu" data-menu="' + esc(item.id) + '" aria-label="Actions for ' + esc(item.name) + '" aria-haspopup="menu">' + icon("vbvi-kebab") + "</button>" +
         '<button type="button" class="vbv-card-play" data-play="' + esc(item.id) + '" aria-label="Play ' + esc(item.name) + '">' + icon("vbvi-play") + "</button>" +
       "</div>" +
-      '<div class="vbv-card-body"><strong>' + esc(item.name) + "</strong><span>" + (showVersion ? "Eaglercraft 26.2" : item.builtins.length + " mods on") + "</span></div>" +
+      '<div class="vbv-card-body"><strong>' + esc(item.name) + "</strong><span>" + (showVersion ? "Eaglercraft 26.2" : modsOn(item) + " mods on") + "</span></div>" +
     "</div>";
   }
   function renderJump() {
@@ -2542,7 +2553,7 @@
       var isActive = id === state.active;
       return '<button type="button" class="vbv-side-row" data-instance="' + esc(id) + '">' + cube(item) +
         "<span>" + esc(item.name) + "</span>" +
-        (isActive ? '<span class="on-dot" aria-label="Active"></span>' : "<small>" + item.builtins.length + "</small>") +
+        (isActive ? '<span class="on-dot" aria-label="Active"></span>' : "<small>" + modsOn(item) + "</small>") +
       "</button>";
     }).join("");
   }
@@ -2575,31 +2586,36 @@
     var shown = MODS.filter(function (mod) {
       return !q || mod.name.toLowerCase().indexOf(q) >= 0 || mod.desc.toLowerCase().indexOf(q) >= 0;
     });
+    var packShown = PACK_MODS.filter(function (pack) {
+      return !q || pack.name.toLowerCase().indexOf(q) >= 0 || pack.desc.toLowerCase().indexOf(q) >= 0;
+    });
     var imported = importedModsFor(item);
     var effective = effectiveImported(item);
     var importedShown = imported.filter(function (mod) {
       return !q || mod.name.toLowerCase().indexOf(q) >= 0 || mod.id.toLowerCase().indexOf(q) >= 0;
     });
     var importedOn = imported.filter(function (mod) { return effective.indexOf(mod.id) >= 0; }).length;
-    if (q && !shown.length && !importedShown.length) {
+    if (q && !shown.length && !packShown.length && !importedShown.length) {
       list.innerHTML = '<div class="vbv-mod"><span class="vbv-mod-copy">No mod matches the search.</span></div>';
     } else {
       var section = '<div class="vbv-mod-section"><span>Imported mods</span><span>' + importedOn + " on</span></div>";
       var importedHtml = importedShown.length
         ? importedShown.map(importedRow).join("")
         : '<div class="vbv-mod"><span class="vbv-mod-copy"><small>' + (q ? "No imported mod matches the search." : "No imported mods yet. Import a .zip in Storage; the game reads it at Play.") + "</small></span></div>";
+      var packsOn = PACK_MODS.filter(function (pack) { return hasBuiltin(item, pack.id); }).length;
+      var packSection = '<div class="vbv-mod-section"><span>Resource packs</span><span>' + packsOn + " on</span></div>";
+      var packHtml = packShown.length
+        ? packShown.map(modRow).join("")
+        : '<div class="vbv-mod"><span class="vbv-mod-copy"><small>' + (q ? "No resource pack matches the search." : "No bundled resource packs in this build.") + "</small></span></div>";
       var builtinSection = shown.length
         ? '<div class="vbv-mod-section"><span>Built-in mods</span><span>' + shown.length + " shown</span></div>"
         : "";
-      list.innerHTML = section + importedHtml + builtinSection + shown.map(modRow).join("");
+      list.innerHTML = section + importedHtml + packSection + packHtml + builtinSection + shown.map(modRow).join("");
     }
     var heading = $("vbv-mods-heading");
     if (heading) heading.textContent = "Mods · " + item.name;
     var count = $("vbv-mods-count");
-    if (count) {
-      var knownOn = item.builtins.filter(function (id) { return MOD_IDS.indexOf(id) >= 0; }).length;
-      count.textContent = knownOn + " / " + MODS.length + " on";
-    }
+    if (count) count.textContent = modsOn(item) + " / " + MODS.length + " on";
   }
   function toggleImported(id) {
     if (playing) return;
@@ -3381,7 +3397,7 @@
       var edits = [];
       if (!builtinsKnown) {
         Object.keys(item.builtinDelta || {}).forEach(function (modId) {
-          if (MOD_IDS.indexOf(modId) >= 0) edits.push(modId + ":" + (item.builtinDelta[modId] ? 1 : 0));
+          if (SWITCH_IDS.indexOf(modId) >= 0) edits.push(modId + ":" + (item.builtinDelta[modId] ? 1 : 0));
         });
       }
       var importedKnown = item.importedTouched || (item.importedIds || []).length > 0 || launcherModsKnown;
@@ -3417,10 +3433,10 @@
   }
   function setAllMods(on) {
     var item = active();
-    // A later build can add a built-in mod that this page does not list. Keep those ids
-    // through All on and All off, the same way the config parser does.
-    var unknown = item.builtins.filter(function (id) { return MOD_IDS.indexOf(id) < 0; });
-    item.builtins = on ? allIds().concat(unknown) : unknown;
+    // A later build can add a built-in mod that this page does not list, and bundled
+    // resource packs keep their own switches. Keep every id that is not a listed mod.
+    var rest = item.builtins.filter(function (id) { return MOD_IDS.indexOf(id) < 0; });
+    item.builtins = on ? allIds().concat(rest) : rest;
     MOD_IDS.forEach(function (id) { item.builtinDelta[id] = !!on; });
     renderMods();
     renderJump();

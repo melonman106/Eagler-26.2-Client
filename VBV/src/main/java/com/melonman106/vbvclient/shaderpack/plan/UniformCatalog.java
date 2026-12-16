@@ -31,7 +31,7 @@ public final class UniformCatalog {
             "shadowProjectionInverse", "gbufferPreviousProjectionInverse", "gbufferPreviousModelViewInverse");
         // camera and view
         add("vec3", "cameraPosition", "previousCameraPosition", "cameraPositionFract", "previousCameraPositionFract", "eyePosition",
-            "relativeEyePosition", "playerLookVector", "sunPosition", "moonPosition", "shadowLightPosition", "upPosition");
+            "relativeEyePosition", "playerLookVector", "velocity", "sunPosition", "moonPosition", "shadowLightPosition", "upPosition");
         add("ivec3", "cameraPositionInt", "previousCameraPositionInt");
         add("float", "near", "far", "viewWidth", "viewHeight", "aspectRatio", "centerDepthSmooth", "eyeAltitude", "screenBrightness");
         add("ivec2", "eyeBrightness", "eyeBrightnessSmooth", "atlasSize", "terrainTextureSize");

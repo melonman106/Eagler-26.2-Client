@@ -408,7 +408,7 @@ public final class PassPlanTests {
             check(plan.passes(PassPlan.Kind.DEFERRED).size() == 1 && plan.passes(PassPlan.Kind.DEFERRED).get(0).program.equals("deferred1"), "real pack: one deferred pass");
             check(plan.buffer(0).format.equals("R11F_G11F_B10F") && plan.buffer(0).mipmap && plan.buffer(1).requestedFormat.equals("RGB8_SNORM") && plan.buffer(1).format.equals("RGBA16F"), "real pack: buffer formats");
             check(plan.maxDrawBuffers() == 5, "real pack: some pass writes five buffers: " + plan.maxDrawBuffers());
-            check(plan.unsuppliedUniforms.equals(new java.util.LinkedHashSet<>(Arrays.asList("velocity"))), "real pack: only velocity has no source: " + plan.unsuppliedUniforms);
+            check(plan.unsuppliedUniforms.isEmpty(), "real pack: every uniform has a source: " + plan.unsuppliedUniforms);
             check(plan.textures.stream().anyMatch(t -> t.sampler.equals("noisetex") && t.path.endsWith("noise.png")), "real pack: the noise texture");
             check(plan.pass("world0/gbuffers_terrain").clamped.size() == 1 && plan.pass("world0/gbuffers_terrain").clamped.get(2) == -1 && plan.pass("world0/composite").clamped.get(1) == -1,
                 "real pack: terrain's colortex4 output and composite's colortex1 output are clamped like SNORM: " + plan.pass("world0/gbuffers_terrain").clamped);

@@ -707,6 +707,9 @@ public final class ShaderPackCoreTests {
         List<String> audit = pack.audit();
         check(audit.size() == 3 && has(audit, "no sub-screen [NOWHERE]") && has(audit, "ghost is not an option") && has(audit, "unknown_slider"), "the audit finds a missing sub-screen, a name that is neither option nor label, and a bad slider: " + audit);
         check(pack.screenLabels().equals(Set.of("info_text", "ghost")), "names on a screen that are not options: " + pack.screenLabels());
+        List<String> shown = new ArrayList<>();
+        for (ShaderOptions.Option o : pack.screenOptions()) shown.add(o.name);
+        check(shown.equals(List.of("QUALITY", "EXTRA", "SHADOW_RES", "shadowDistance")), "screen options: only options named by screens, sliders or profiles: " + shown);
         check(pack.properties().bufferSize("colortex1").equals(List.of("256", "256")), "properties see the options");
         pack.options.set("REFRES", "512");
         check(pack.properties().bufferSize("colortex1").equals(List.of("512", "512")), "...and follow a change");

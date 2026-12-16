@@ -85,11 +85,17 @@ function mulberry32(seed) {
 /**
  * options: width, height (the size of the picture), noFloat (do not ask for the float colour buffer extensions: tests the
  * fallbacks), only (list of pass id fragments: the others are never compiled or run), shadowRes (upper limit for the shadow map),
- * strips (draw full-screen passes in this many scissored strips; for slow software GL), onPass(pass, rec) (called after a pass).
+ * strips (draw full-screen passes in this many scissored strips; for slow software GL), onPass(pass, rec) (called after a pass),
+ * checkErrors (call gl.getError after every pass and copy; the game turns this off and drains once per frame instead).
  */
 function createRuntimeSync(gl, bundle, optsIn, decoded) {
-  const opts = Object.assign({ width: 480, height: 270, noFloat: false, only: null, shadowRes: 2048, strips: 1, onPass: null }, optsIn || {});
+  const opts = Object.assign({ width: 480, height: 270, noFloat: false, only: null, shadowRes: 2048, strips: 1, onPass: null, checkErrors: true }, optsIn || {});
   let W = opts.width, H = opts.height;
+  const IDENTITY_MAT4 = M.identity();
+  const QUAD_PROJ = M.ortho(0, 1, 0, 1, -1, 1);
+  const INV_MV = new Float64Array(16);
+  const INV_PROJ = new Float64Array(16);
+  const NORMAL_MAT = new Float64Array(9);
   const report = { problems: [], notes: [], buffers: [], passes: [], glErrors: [], time: {} };
   const t0 = performance.now();
   const note = (s) => { if (!report.notes.includes(s)) report.notes.push(s); };
@@ -108,6 +114,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   const errName = (e) => ({ [gl.INVALID_ENUM]: 'INVALID_ENUM', [gl.INVALID_VALUE]: 'INVALID_VALUE', [gl.INVALID_OPERATION]: 'INVALID_OPERATION',
     [gl.INVALID_FRAMEBUFFER_OPERATION]: 'INVALID_FRAMEBUFFER_OPERATION', [gl.OUT_OF_MEMORY]: 'OUT_OF_MEMORY', [gl.CONTEXT_LOST_WEBGL]: 'CONTEXT_LOST' }[e] || ('0x' + e.toString(16)));
   function drain(label) {
+    if (!opts.checkErrors && label !== 'frame') return [];
     const out = [];
     for (let k = 0; k < 20; k++) {
       const e = gl.getError();
@@ -198,7 +205,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   /** What the frame looks like; filled by setFrame(). The game textures are the block atlas and the light map the geometry uses. */
   const S = {
     frame: 0, dt: 1 / 60, time: 0, cam: [0, 64, 0], fwd: [0, 0, -1], near: 0.05, far: 256, fov: 70,
-    view: M.identity(), proj: M.identity(), worldTime: 6000, rain: 0, thunder: 0, wetness: 0,
+    view: M.identity(), proj: M.identity(), worldTime: 6000, worldDay: 0, rain: 0, thunder: 0, wetness: 0,
+    velocity: [0, 0, 0], centerDepthSmooth: null,
     // the pose (view, projection, camera) the last drawn frame had: what the pack's gbufferPrevious* and previousCameraPosition are. null
     // until a frame has been drawn, and again after the picture changes size (the history buffers are new then); the current pose stands in.
     prev: null, begun: false, dropPrev: false, timePending: false,
@@ -236,6 +244,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     if (st.proj) S.proj = Float64Array.from(st.proj);
     else if (st.fov !== undefined || st.near !== undefined || st.far !== undefined) S.proj = M.perspective((S.fov * Math.PI) / 180, W / H, S.near, S.far);
     if (st.worldTime !== undefined) S.worldTime = st.worldTime;
+    if (st.worldDay !== undefined) S.worldDay = Math.trunc(Number(st.worldDay)) || 0;
     if (st.rain !== undefined) S.rain = st.rain;
     if (st.thunder !== undefined) S.thunder = st.thunder;
     if (st.wetness !== undefined) S.wetness = st.wetness;
@@ -298,6 +307,12 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     {
       const p = M.apply(S.proj, [0, 0, -8, 1]);
       S.centerDepth = (p[2] / p[3]) * 0.5 + 0.5;
+    }
+    // OptiFine moves centerDepthSmooth towards centerDepth over a short time instead of jumping every frame.
+    if (S.centerDepthSmooth === null) S.centerDepthSmooth = S.centerDepth;
+    else {
+      const k = S.dt > 0 ? 1 - Math.exp(-S.dt / 0.1) : 1;
+      S.centerDepthSmooth += (S.centerDepth - S.centerDepthSmooth) * k;
     }
     FU = frameUniforms();
     frameCache = new Map();
@@ -369,11 +384,17 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   }
   let depth = null;
   let screen = null;
+  const fboStatusCache = new Map();
+  const texIds = new Map();
+  let nextTexId = 1;
   const shadow = {
     depth0: makeDepth(shadowRes, shadowRes), depth1: makeDepth(shadowRes, shadowRes),
     color: [0, 1].map(() => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, shadowRes, shadowRes); setParams(gl.TEXTURE_2D, gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE); return { tex: t, w: shadowRes, h: shadowRes }; }),
   };
   function freeTargets() {
+    fboStatusCache.clear();
+    texIds.clear();
+    nextTexId = 1;
     for (const k of Object.keys(byIndex)) {
       gl.deleteTexture(byIndex[k].main);
       gl.deleteTexture(byIndex[k].alt);
@@ -413,6 +434,17 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   function attachColors(list) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     for (let i = 0; i < MAXDB; i++) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, i < list.length ? list[i] : null, 0);
+  }
+  function textureId(tex) {
+    if (!tex) return 0;
+    let id = texIds.get(tex);
+    if (id === undefined) { id = nextTexId++; texIds.set(tex, id); }
+    return id;
+  }
+  function fboKey(colors, depthTex) {
+    let key = textureId(depthTex) + '|';
+    for (let i = 0; i < colors.length; i++) key += textureId(colors[i]) + ',';
+    return key;
   }
   function setDepthAttachment(t) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -456,6 +488,23 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     return { sh, ok, log: ok ? '' : gl.getShaderInfoLog(sh) || '' };
   }
   const SAMPLER_TYPES = new Set([gl.SAMPLER_2D, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_ARRAY, gl.INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_2D]);
+  /** One reusable typed array per active uniform, so a frame does not make new arrays for every value it sets. */
+  function uniformBuffer(type, size) {
+    const n = Math.max(1, size | 0);
+    switch (type) {
+      case gl.FLOAT: return n > 1 ? new Float32Array(n) : null;
+      case gl.FLOAT_VEC2: return new Float32Array(2 * n);
+      case gl.FLOAT_VEC3: return new Float32Array(3 * n);
+      case gl.FLOAT_VEC4: return new Float32Array(4 * n);
+      case gl.INT: case gl.BOOL: return n > 1 ? new Int32Array(n) : null;
+      case gl.INT_VEC2: case gl.BOOL_VEC2: return new Int32Array(2 * n);
+      case gl.INT_VEC3: case gl.BOOL_VEC3: return new Int32Array(3 * n);
+      case gl.INT_VEC4: case gl.BOOL_VEC4: return new Int32Array(4 * n);
+      case gl.FLOAT_MAT3: return new Float32Array(9 * n);
+      case gl.FLOAT_MAT4: return new Float32Array(16 * n);
+      default: return null;
+    }
+  }
   const selected = (p) => !opts.only || opts.only.some((o) => p.id.includes(o));
   for (const p of bundle.passes) {
     programs[p.id] = { pass: p, ok: false, log: '', compiled: false, skipped: !selected(p) };
@@ -511,11 +560,20 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
       const loc = gl.getUniformLocation(prog, u.name);
       if (!loc) continue;
       const isSampler = SAMPLER_TYPES.has(u.type);
-      const rec = { name: u.name, key: u.name.replace(/\[0\]$/, ''), type: u.type, size: u.size, loc, sampler: isSampler, unit: isSampler ? sampler++ : -1 };
+      const key = u.name.replace(/\[0\]$/, '');
+      const rec = {
+        name: u.name, key, type: u.type, size: u.size, loc, sampler: isSampler, unit: isSampler ? sampler++ : -1,
+        meaning: isSampler ? samplerMeaning(key) : null, shadowType: u.type === gl.SAMPLER_2D_SHADOW,
+        buf: isSampler ? null : uniformBuffer(u.type, u.size),
+      };
       entry.uniforms.push(rec);
       entry.byKey.set(rec.key, rec);
     }
     entry.samplerCount = sampler;
+    if (sampler > 0) {
+      gl.useProgram(prog);
+      for (const u of entry.uniforms) if (u.sampler) gl.uniform1i(u.loc, u.unit);
+    }
     if (sampler > report.caps.maxTextureUnits) problem(p.id + ' uses ' + sampler + ' samplers, the context has ' + report.caps.maxTextureUnits);
     const na = gl.getProgramParameter(prog, gl.ACTIVE_ATTRIBUTES);
     entry.attribs = [];
@@ -621,9 +679,10 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
       cameraPositionInt: cp.map(Math.floor), previousCameraPositionInt: pv.cam.map(Math.floor),
       cameraPositionFract: cp.map((x) => x - Math.floor(x)), previousCameraPositionFract: pv.cam.map((x) => x - Math.floor(x)),
       playerLookVector: S.fwd, sunPosition: S.sunPosView, moonPosition: S.moonPosView, shadowLightPosition: S.shadowLightPosView, upPosition: S.upPosView,
-      near, far, viewWidth: W, viewHeight: H, aspectRatio: W / H, centerDepthSmooth: S.centerDepth, eyeAltitude: cp[1], screenBrightness: 0.5,
+      near, far, viewWidth: W, viewHeight: H, aspectRatio: W / H, centerDepthSmooth: S.centerDepthSmooth === null ? S.centerDepth : S.centerDepthSmooth, eyeAltitude: cp[1], screenBrightness: 0.5,
+      velocity: S.velocity,
       eyeBrightness: S.eyeBrightness, eyeBrightnessSmooth: S.eyeBrightness, atlasSize: S.atlasSize, terrainTextureSize: S.atlasSize, terrainIconSize: S.tileSize, hideGUI: 0,
-      worldTime: S.worldTime, worldDay: 0, moonPhase: 0, frameCounter: f, frameTime: S.dt, frameTimeCounter: S.time,
+      worldTime: S.worldTime, worldDay: S.worldDay, moonPhase: ((S.worldDay % 8) + 8) % 8, frameCounter: f, frameTime: S.dt, frameTimeCounter: S.time,
       sunAngle: S.sunAngle, shadowAngle: S.shadowAngle, rainStrength: S.rain, wetness: S.wetness, thunderStrength: S.thunder,
       skyColor: S.skyColor, fogColor: S.fogColor, fogMode: 9729, fogShape: 0, fogDensity: 0.1, fogStart: far * 0.5, fogEnd: far,
       isEyeInWater: 0, heldItemId: 0, heldItemId2: 0, heldBlockLightValue: 0, heldBlockLightValue2: 0,
@@ -671,21 +730,51 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     return undefined;
   }
 
+  const arrayLike = (v) => v !== null && typeof v === 'object' && typeof v.length === 'number';
+  const firstNumber = (v) => Number(arrayLike(v) ? v[0] : v);
+  function fillFloats(buf, v) {
+    if (!arrayLike(v)) {
+      const x = Number(v);
+      for (let i = 0; i < buf.length; i++) buf[i] = x;
+      return;
+    }
+    const n = Math.min(buf.length, v.length);
+    for (let i = 0; i < n; i++) buf[i] = Number(v[i]);
+    for (let i = n; i < buf.length; i++) buf[i] = 0;
+  }
+  function fillInts(buf, v) {
+    const put = (x) => { const t = Math.trunc(Number(x)); return Number.isFinite(t) ? t : 0; };
+    if (!arrayLike(v)) {
+      const x = put(v);
+      for (let i = 0; i < buf.length; i++) buf[i] = x;
+      return;
+    }
+    const n = Math.min(buf.length, v.length);
+    for (let i = 0; i < n; i++) buf[i] = put(v[i]);
+    for (let i = n; i < buf.length; i++) buf[i] = 0;
+  }
+  function intOf(v) {
+    const t = Math.trunc(firstNumber(v));
+    return Number.isFinite(t) ? t : 0;
+  }
   function setUniform(u, v) {
     const L = u.loc;
-    const arr = (x) => (typeof x === 'number' || typeof x === 'boolean' ? [Number(x)] : Array.from(x));
     switch (u.type) {
-      case gl.FLOAT: if (u.size > 1) gl.uniform1fv(L, arr(v)); else gl.uniform1f(L, Number(Array.isArray(v) ? v[0] : v)); break;
-      case gl.FLOAT_VEC2: gl.uniform2fv(L, arr(v)); break;
-      case gl.FLOAT_VEC3: gl.uniform3fv(L, arr(v)); break;
-      case gl.FLOAT_VEC4: gl.uniform4fv(L, arr(v)); break;
-      case gl.INT: case gl.BOOL: if (u.size > 1) gl.uniform1iv(L, arr(v)); else gl.uniform1i(L, Math.trunc(Number(Array.isArray(v) ? v[0] : v))); break;
-      case gl.INT_VEC2: case gl.BOOL_VEC2: gl.uniform2iv(L, arr(v).map(Math.trunc)); break;
-      case gl.INT_VEC3: case gl.BOOL_VEC3: gl.uniform3iv(L, arr(v).map(Math.trunc)); break;
-      case gl.INT_VEC4: case gl.BOOL_VEC4: gl.uniform4iv(L, arr(v).map(Math.trunc)); break;
-      case gl.UNSIGNED_INT: gl.uniform1ui(L, Math.trunc(Number(Array.isArray(v) ? v[0] : v))); break;
-      case gl.FLOAT_MAT3: gl.uniformMatrix3fv(L, false, new Float32Array(v)); break;
-      case gl.FLOAT_MAT4: gl.uniformMatrix4fv(L, false, new Float32Array(Array.from(v).slice(0, u.size * 16))); break;
+      case gl.FLOAT:
+        if (u.buf) { fillFloats(u.buf, v); gl.uniform1fv(L, u.buf); } else gl.uniform1f(L, firstNumber(v));
+        break;
+      case gl.FLOAT_VEC2: fillFloats(u.buf, v); gl.uniform2fv(L, u.buf); break;
+      case gl.FLOAT_VEC3: fillFloats(u.buf, v); gl.uniform3fv(L, u.buf); break;
+      case gl.FLOAT_VEC4: fillFloats(u.buf, v); gl.uniform4fv(L, u.buf); break;
+      case gl.INT: case gl.BOOL:
+        if (u.buf) { fillInts(u.buf, v); gl.uniform1iv(L, u.buf); } else gl.uniform1i(L, intOf(v));
+        break;
+      case gl.INT_VEC2: case gl.BOOL_VEC2: fillInts(u.buf, v); gl.uniform2iv(L, u.buf); break;
+      case gl.INT_VEC3: case gl.BOOL_VEC3: fillInts(u.buf, v); gl.uniform3iv(L, u.buf); break;
+      case gl.INT_VEC4: case gl.BOOL_VEC4: fillInts(u.buf, v); gl.uniform4iv(L, u.buf); break;
+      case gl.UNSIGNED_INT: gl.uniform1ui(L, intOf(v)); break;
+      case gl.FLOAT_MAT3: fillFloats(u.buf, v); gl.uniformMatrix3fv(L, false, u.buf); break;
+      case gl.FLOAT_MAT4: fillFloats(u.buf, v); gl.uniformMatrix4fv(L, false, u.buf); break;
       default: return false;
     }
     return true;
@@ -693,15 +782,15 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
 
   // ---------------------------------------------------------------- binding samplers
   const packTexFor = (pass, name) => {
-    const b = (pass.textures || []).find((t) => t.sampler === name && !t.game && t.exists);
-    return b ? packTextures[b.path] : null;
+    const key = String(name).replace(/^vbv_v_/, '');
+    return pass._packTex ? pass._packTex.get(key) || null : null;
   };
-  function bindSampler(pass, u, attached, blanked) {
+  function bindSampler(pass, u, attached, blanked, boundUnits) {
     const name = u.key;
-    const m = samplerMeaning(name);
+    const m = u.meaning || samplerMeaning(name);
     gl.activeTexture(gl.TEXTURE0 + u.unit);
     const bound = packTexFor(pass, name);
-    const shadowType = u.type === gl.SAMPLER_2D_SHADOW;
+    const shadowType = u.shadowType;
     let tex = null;
     let depthObj = null;
     if (bound) tex = bound.tex;
@@ -717,8 +806,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
         case 'shadowDepth': depthObj = m.index === 0 ? shadow.depth0 : shadow.depth1; tex = depthObj.tex; break;
         case 'shadowColor': tex = shadow.color[m.index].tex; break;
         case 'noise': tex = fallbackNoise.tex; blanked.push('noisetex (none bound: random)'); break;
-        case 'atlas': if (S.atlas) { tex = S.atlas.tex; gl.bindSampler(u.unit, atlasSampler); } else { tex = blank.tex; blanked.push(name + ' (no atlas given)'); } break;
-        case 'lightmap': if (S.lightmap) { tex = S.lightmap.tex; gl.bindSampler(u.unit, lightmapSampler); } else { tex = blank.tex; blanked.push(name + ' (no light map given)'); } break;
+        case 'atlas': if (S.atlas) { tex = S.atlas.tex; gl.bindSampler(u.unit, atlasSampler); boundUnits.push(u.unit); } else { tex = blank.tex; blanked.push(name + ' (no atlas given)'); } break;
+        case 'lightmap': if (S.lightmap) { tex = S.lightmap.tex; gl.bindSampler(u.unit, lightmapSampler); boundUnits.push(u.unit); } else { tex = blank.tex; blanked.push(name + ' (no light map given)'); } break;
         case 'normals': tex = flatNormals.tex; break;
         case 'specular': tex = zeroSpecular.tex; break;
         default: tex = blank.tex;
@@ -736,7 +825,6 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filt);
       }
     }
-    gl.uniform1i(u.loc, u.unit);
   }
 
   // ---------------------------------------------------------------- one pass
@@ -744,17 +832,30 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     const i = BLEND_FACTORS.indexOf(String(s).toUpperCase());
     return i < 0 ? null : gl[BLEND_FACTORS[i]];
   }
+  const blendCache = new Map();
+  function blendEnums(spec) {
+    if (!spec) return null;
+    const key = typeof spec === 'string' ? spec : spec.join(',');
+    let f = blendCache.get(key);
+    if (f === undefined) {
+      if (spec === 'off') f = null;
+      else {
+        const arr = (typeof spec === 'string' ? spec.split(',') : spec).map(blendFactor);
+        f = arr.length >= 2 && arr.every((x) => x !== null) ? arr : null;
+      }
+      blendCache.set(key, f);
+    }
+    return f;
+  }
   function applyBlend(pass, dflt, dbList) {
     gl.disable(gl.BLEND);
     let spec = null;
     if (pass.blend) spec = pass.blend.off ? 'off' : pass.blend.factors;
     else spec = dflt;
-    if (spec && spec !== 'off' && spec.length >= 2) {
-      const f = spec.map(blendFactor);
-      if (f.every((x) => x !== null)) {
-        gl.enable(gl.BLEND);
-        if (f.length >= 4) gl.blendFuncSeparate(f[0], f[1], f[2], f[3]); else gl.blendFunc(f[0], f[1]);
-      }
+    const f = blendEnums(spec);
+    if (f) {
+      gl.enable(gl.BLEND);
+      if (f.length >= 4) gl.blendFuncSeparate(f[0], f[1], f[2], f[3]); else gl.blendFunc(f[0], f[1]);
     }
     // blend.PROGRAM.BUFFER: per draw buffer
     const bb = pass.bufferBlends || {};
@@ -765,8 +866,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
       const b = bb[key];
       if (b.off) extIdx.disableiOES(gl.BLEND, slot);
       else {
-        const f = b.factors.map(blendFactor);
-        if (f.length >= 2 && f.every((x) => x !== null)) {
+        const f = blendEnums(b.factors);
+        if (f) {
           extIdx.enableiOES(gl.BLEND, slot);
           if (f.length >= 4) extIdx.blendFuncSeparateiOES(slot, f[0], f[1], f[2], f[3]); else extIdx.blendFunciOES(slot, f[0], f[1]);
         }
@@ -790,7 +891,17 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     if (!r) { r = { id: p.id, kind: p.kind, geometry: '', draws: 0 }; report.passes.push(r); }
     return r;
   };
-  for (const p of bundle.passes) recFor(p);
+  for (const p of bundle.passes) {
+    recFor(p);
+    const texMap = new Map();
+    if (p.textures) for (const t of p.textures) {
+      if (t.game || !t.exists) continue;
+      const key = String(t.sampler || '').replace(/^vbv_v_/, '');
+      if (!texMap.has(key)) texMap.set(key, packTextures[t.path] || null);
+    }
+    p._packTex = texMap;
+    p._outputs = p.outputs && p.outputs.length ? new Set(p.outputs) : null;
+  }
 
   /**
    * Draws one pass. o: {rec, items | quad, local, target ('screen' | 'shadow' | undefined: the pass's own buffers), targets, targetAlt,
@@ -807,12 +918,18 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     const db = pass.drawBuffers || [];
     const bufs = o.targets ? o.targets : db.map((i) => getBuffer(i));
     const writeTex = o.target === 'screen' ? [screen.tex] : (o.target === 'shadow' ? shadow.color.map((c) => c.tex) : bufs.map((b) => (o.targetAlt ? b.alt : b.main)));
+    const depthTex = o.depthTexture || null;
     attachColors(writeTex);
-    setDepthAttachment(o.depthTexture || null);
-    const outs = pass.outputs && pass.outputs.length ? new Set(pass.outputs) : null;
+    setDepthAttachment(depthTex);
+    const outs = pass._outputs || (pass.outputs && pass.outputs.length ? new Set(pass.outputs) : null);
     const dbl = writeTex.map((_, i) => (!outs || outs.has(i) ? gl.COLOR_ATTACHMENT0 + i : gl.NONE));
     gl.drawBuffers(dbl.length ? dbl : [gl.NONE]);
-    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    const fk = fboKey(writeTex, depthTex);
+    let status = fboStatusCache.get(fk);
+    if (status === undefined) {
+      status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+      fboStatusCache.set(fk, status);
+    }
     rec.fbo = status === gl.FRAMEBUFFER_COMPLETE ? 'complete' : 'INCOMPLETE 0x' + status.toString(16);
     if (status !== gl.FRAMEBUFFER_COMPLETE) { problem(pass.id + ': framebuffer is not complete (0x' + status.toString(16) + ')'); return false; }
     const attached = new Set(writeTex);
@@ -840,16 +957,17 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
       const b = getBuffer(i);
       if (b.mip && !attached.has(b.main)) { gl.bindTexture(gl.TEXTURE_2D, b.main); gl.generateMipmap(gl.TEXTURE_2D); }
     }
-    // uniforms
+    // uniforms: work out the derived matrices only when the program really reads them
     const local = o.local;
-    local.vbv_ModelViewMatrixInverse = M.invert(local.vbv_ModelViewMatrix);
-    local.vbv_ProjectionMatrixInverse = M.invert(local.vbv_ProjectionMatrix);
-    local.vbv_NormalMatrix = M.normalMatrix(local.vbv_ModelViewMatrix);
+    if (entry.byKey.has('vbv_ModelViewMatrixInverse')) local.vbv_ModelViewMatrixInverse = M.invertInto(local.vbv_ModelViewMatrix, INV_MV);
+    if (entry.byKey.has('vbv_ProjectionMatrixInverse')) local.vbv_ProjectionMatrixInverse = M.invertInto(local.vbv_ProjectionMatrix, INV_PROJ);
+    if (entry.byKey.has('vbv_NormalMatrix')) local.vbv_NormalMatrix = M.normalMatrixInto(local.vbv_ModelViewMatrix, NORMAL_MAT);
     local.vbv_alphaRef = o.quad ? 0 : alphaRefFor(pass, o.alphaRef);
     const unknown = [];
     const blanked = [];
+    const boundUnits = [];
     for (const u of entry.uniforms) {
-      if (u.sampler) { bindSampler(pass, u, attached, blanked); continue; }
+      if (u.sampler) { bindSampler(pass, u, attached, blanked, boundUnits); continue; }
       const v = uniformValue(u.key, local, pass);
       if (v === undefined || v === null) { unknown.push(u.key); continue; }
       if (!setUniform(u, v)) unknown.push(u.key + ' (type)');
@@ -886,8 +1004,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
         setLocal(key, v) { const u = entry.byKey.get(key); if (u && !u.sampler) setUniform(u, v); },
         setModelView(mv) {
           ctx.setLocal('vbv_ModelViewMatrix', mv);
-          if (entry.byKey.has('vbv_ModelViewMatrixInverse')) ctx.setLocal('vbv_ModelViewMatrixInverse', M.invert(mv));
-          if (entry.byKey.has('vbv_NormalMatrix')) ctx.setLocal('vbv_NormalMatrix', M.normalMatrix(mv));
+          if (entry.byKey.has('vbv_ModelViewMatrixInverse')) ctx.setLocal('vbv_ModelViewMatrixInverse', M.invertInto(mv, INV_MV));
+          if (entry.byKey.has('vbv_NormalMatrix')) ctx.setLocal('vbv_NormalMatrix', M.normalMatrixInto(mv, NORMAL_MAT));
         },
       };
       for (const item of o.items) {
@@ -901,9 +1019,11 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
     if (extIdx) for (let i = 0; i < MAXDB; i++) extIdx.disableiOES(gl.BLEND, i);
-    for (const u of entry.uniforms) if (u.sampler) gl.bindSampler(u.unit, null);
-    const errs = drain(pass.id);
-    if (errs.length) rec.glErrors = errs;
+    for (const unit of boundUnits) gl.bindSampler(unit, null);
+    if (opts.checkErrors) {
+      const errs = drain(pass.id);
+      if (errs.length) rec.glErrors = errs;
+    }
     return true;
   }
   /** Tells the caller (options.onPass) that a pass is finished, after the buffers it wrote have become the current ones. */
@@ -920,16 +1040,17 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     }
     return out;
   }
+  const TEXTURE_MATRICES = lightmapTextureMatrixArray();
   function fogLocal() {
     const endF = S.far, startF = S.far * 0.5;
     return { 'vbv_Fog.color': [S.fogColor[0], S.fogColor[1], S.fogColor[2], 1], 'vbv_Fog.density': 0.1, 'vbv_Fog.start': startF, 'vbv_Fog.end': endF, 'vbv_Fog.scale': 1 / (endF - startF) };
   }
   function quadLocal() {
-    return Object.assign({ vbv_ModelViewMatrix: M.identity(), vbv_ProjectionMatrix: M.ortho(0, 1, 0, 1, -1, 1), vbv_TextureMatrix: lightmapTextureMatrixArray() }, fogLocal());
+    return Object.assign({ vbv_ModelViewMatrix: IDENTITY_MAT4, vbv_ProjectionMatrix: QUAD_PROJ, vbv_TextureMatrix: TEXTURE_MATRICES }, fogLocal());
   }
   /** The per-pass values of a geometry pass over the world: the camera's view and the pack's projection. */
   function worldLocal() {
-    return Object.assign({ vbv_ModelViewMatrix: S.view, vbv_ProjectionMatrix: S.proj, vbv_TextureMatrix: lightmapTextureMatrixArray() }, fogLocal());
+    return Object.assign({ vbv_ModelViewMatrix: S.view, vbv_ProjectionMatrix: S.proj, vbv_TextureMatrix: TEXTURE_MATRICES }, fogLocal());
   }
 
   // ---------------------------------------------------------------- the steps of a frame
@@ -967,7 +1088,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     if (!shadowPass) return false;
     const rec = recFor(shadowPass);
     clearShadow();
-    const local = Object.assign({ vbv_ModelViewMatrix: S.shadowView, vbv_ProjectionMatrix: S.shadowProj, vbv_TextureMatrix: lightmapTextureMatrixArray() }, fogLocal());
+    const local = Object.assign({ vbv_ModelViewMatrix: S.shadowView, vbv_ProjectionMatrix: S.shadowProj, vbv_TextureMatrix: TEXTURE_MATRICES }, fogLocal());
     rec.geometry = label || 'terrain, translucent, entity';
     const common = { rec, target: 'shadow', depthTest: true, depthWrite: true, local, vw: shadowRes, vh: shadowRes, depthTexture: shadow.depth0.tex };
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);

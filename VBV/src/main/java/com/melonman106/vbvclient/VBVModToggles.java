@@ -1,14 +1,16 @@
 package com.melonman106.vbvclient;
 
 /**
- * Reads and runs a built-in mod's on/off switch for the Mods screen and the saved config.
+ * Reads and runs a built-in mod's on/off switch for the pre-game launcher, the mod config pages
+ * and the saved config.
  *
- * <p>It flips the same switch the mod's own config page uses, so the two can never disagree: turning
- * Armor HUD off with the Mods screen button leaves its config page showing Off, and turning it back
- * on there is seen here. Bundled resource packs are switchable through their own pack registry.
- * A mod with nothing to switch off (the client entry itself and the screenshot manager, which only
- * adds a screen) reports {@link #canToggle(String)} false, so the Mods screen hides its switch
- * instead of pretending to do something.</p>
+ * <p>It flips the same switch the mod's own config page uses, so the two can never disagree:
+ * turning Armor HUD off with the launcher leaves its config page showing Off, and turning it back
+ * on there is seen here. The in-game Mods screen only reads the state. Bundled resource packs are
+ * switchable through their own pack registry. A mod with nothing to switch off (the client entry
+ * itself and the screenshot manager, which only adds a screen) reports
+ * {@link #canToggle(String)} false, so the launcher hides its switch instead of pretending to do
+ * something.</p>
  */
 public final class VBVModToggles {
     /** Every mod with a runtime switch, in the order the config lists them. */
@@ -22,7 +24,7 @@ public final class VBVModToggles {
 
     private VBVModToggles() {}
 
-    /** True when this mod has a runtime switch, so the Mods screen should offer it. */
+    /** True when this mod has a runtime switch. */
     public static boolean canToggle(String id) {
         if (id == null) return false;
         for (String candidate : TOGGLEABLE_IDS) if (candidate.equals(id)) return true;

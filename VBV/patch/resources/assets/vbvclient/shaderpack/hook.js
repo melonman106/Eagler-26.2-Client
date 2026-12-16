@@ -31,6 +31,7 @@ const H = {
   width: 18, height: 19, frame: 20, dt: 21, count: 22, atlasW: 23, atlasH: 24, tile: 25, atlasMip: 26,
   shadowFrom: 27, // draws before this index are drawn into the picture; the rest are only for the shadow maps
   sky: 28, // 1: draw the pack's own sky (its sky program over a dome around the camera); 0: leave the game's sky
+  worldDay: 29, // full days since the world started (the moon phase comes from it)
   view: 32, // 16 numbers: the view matrix with the camera's bobbing in it, rotation only, column-major
   gameProj: 48, // 16 numbers: the game's own projection (depth reversed), without the bobbing
 };
@@ -70,16 +71,16 @@ function frameFrom(d, atlas, lightmap) {
   const h = d.h;
   return {
     frame: h[H.frame], dt: h[H.dt],
-    cameraPos: [h[H.camX], h[H.camY], h[H.camZ]],
-    view: Array.from(h.subarray(H.view, H.view + 16)),
+    cameraPos: h.subarray(H.camX, H.camX + 3),
+    view: h.subarray(H.view, H.view + 16),
     fov: h[H.fov], near: h[H.near], far: h[H.far],
-    worldTime: h[H.dayTime], rain: h[H.rain], thunder: h[H.thunder], wetness: h[H.wetness],
-    skyColor: [h[H.skyR], h[H.skyG], h[H.skyB]],
-    fogColor: [h[H.fogR], h[H.fogG], h[H.fogB]],
-    eyeBrightness: [h[H.eyeBlock], h[H.eyeSky]],
-    atlas, atlasSize: [h[H.atlasW], h[H.atlasH]], tileSize: h[H.tile], atlasMip: h[H.atlasMip] !== 0,
+    worldTime: h[H.dayTime], worldDay: Math.floor(h[H.worldDay]) || 0, rain: h[H.rain], thunder: h[H.thunder], wetness: h[H.wetness],
+    skyColor: h.subarray(H.skyR, H.skyR + 3),
+    fogColor: h.subarray(H.fogR, H.fogR + 3),
+    eyeBrightness: h.subarray(H.eyeBlock, H.eyeBlock + 2),
+    atlas, atlasSize: h.subarray(H.atlasW, H.atlasW + 2), tileSize: h[H.tile], atlasMip: h[H.atlasMip] !== 0,
     lightmap, width: h[H.width] | 0, height: h[H.height] | 0,
-    gameProj: Array.from(h.subarray(H.gameProj, H.gameProj + 16)),
+    gameProj: h.subarray(H.gameProj, H.gameProj + 16),
     sky: h[H.sky] !== 0,
   };
 }

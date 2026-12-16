@@ -37,8 +37,6 @@ public final class VBVModsScreen extends Screen {
     private static final Identifier CONFIG_ICON = Identifier.parse("vbvclient:textures/mods/mod-configuration.png");
     /** The brightened config knob drawn while the Config button is hovered. */
     private static final Identifier CONFIG_ICON_HOVER = Identifier.parse("vbvclient:textures/mods/mod-configuration-hover.png");
-    /** The crossed-out icon on the square button that turns the selected mod on or off. */
-    private static final Identifier DISABLE_ICON = Identifier.parse("vbvclient:textures/mods/mod-disabled.png");
     private final Screen parent;
     private final List<VBVModInfo> all = new ArrayList<>();
     private final List<VBVModInfo> shown = new ArrayList<>();
@@ -55,7 +53,6 @@ public final class VBVModsScreen extends Screen {
     private EditBox searchBox;
     private Button sortButton;
     private Button configButton;
-    private Button disableButton;
     private Button favoriteButton;
     /** Whether the selected mod has a config page, so Config stays visible (greyed out) while it is off. */
     private boolean selectedConfigurable;
@@ -127,12 +124,8 @@ public final class VBVModsScreen extends Screen {
             ascending = !ascending; button.setMessage(Component.literal(sortLabel())); refilter();
         }).bounds(filtersX, 45, sortWidth, 20).build();
         addRenderableWidget(sortButton);
-        // The turn-off button and the config button are both small squares, so the knob and the
-        // crossed-out icon read as icons rather than as buttons with a hidden label.
-        disableButton = Button.builder(Component.empty(), button -> toggleSelectedMod())
-            .bounds(width - 50, RIGHT_PANE_Y, 20, 20)
-            .tooltip(Tooltip.create(Component.literal("Turn off"))).build();
-        addRenderableWidget(disableButton);
+        // The Config button is a small square, so the knob reads as an icon rather than as a
+        // button with a hidden label.
         configButton = Button.builder(Component.empty(), button -> {
             if (selected == null || !selectedConfigurable || !configButton.active) return;
             if ("simple-hud-enhanced".equals(selected.id())) VBVNav.open(new VBVSimpleHudConfigScreen(this));
@@ -149,11 +142,12 @@ public final class VBVModsScreen extends Screen {
             .tooltip(Tooltip.create(Component.literal("Config"))).build();
         addRenderableWidget(configButton);
         favoriteButton = Button.builder(Component.literal("*"), button -> toggleFavorite())
-            .bounds(width - 82, RIGHT_PANE_Y, 24, 20).build();
+            .bounds(width - 54, RIGHT_PANE_Y, 24, 20).build();
         addRenderableWidget(favoriteButton);
         addFooter();
         applyFilterVisibility();
         refilter();
+        updateConfigButton();
         int selectedIndex = selected == null ? -1 : shown.indexOf(selected);
         if (selectedIndex >= 0) {
             if (selectedIndex < listScroll) listScroll = selectedIndex;
@@ -235,13 +229,12 @@ public final class VBVModsScreen extends Screen {
     private void select(VBVModInfo info) {
         selected = info; descScroll = 0;
         selectedConfigurable = info != null && hasConfig(info.id());
-        if (configButton != null) configButton.visible = selectedConfigurable;
         if (info != null) {
             rememberedId = info.id();
             VBVConfigStore.setModsSelected(info.id());
         }
         updateFavoriteButton();
-        updateDisableButton();
+        updateConfigButton();
         rebuildDescription();
     }
 
@@ -259,40 +252,13 @@ public final class VBVModsScreen extends Screen {
     }
 
     /**
-     * The square button beside Config: it shows the crossed-out icon and switches the selected mod
-     * off, or back on. Mods that are always on hide it. Config is only usable while the mod is on,
+     * Shows Config for mods that have a settings page. Config is only usable while the mod is on,
      * so a turned-off mod cannot open a page whose changes would not be applied.
      */
-    private void updateDisableButton() {
-        boolean canToggle = selected != null && VBVModToggles.canToggle(selected.id());
-        if (disableButton != null) {
-            disableButton.visible = canToggle;
-            if (canToggle) {
-                boolean on = VBVModToggles.isEnabled(selected.id());
-                disableButton.setTooltip(Tooltip.create(Component.literal(on
-                    ? "Turn " + selected.name() + " off" : "Turn " + selected.name() + " on")));
-            }
-        }
-        if (configButton != null && configButton.visible) {
-            configButton.active = selected != null && VBVModToggles.isEnabled(selected.id());
-        }
-    }
-
-    private void toggleSelectedMod() {
-        if (selected == null || !VBVModToggles.canToggle(selected.id())) return;
-        boolean bundledPack = VBVEmbeddedPacks.isPackId(selected.id());
-        boolean optifine = "vbv-optifine".equals(selected.id());
-        VBVModToggles.setEnabled(selected.id(), !VBVModToggles.isEnabled(selected.id()));
-        updateDisableButton();
-        rebuildDescription();
-        if (bundledPack || optifine) {
-            try {
-                Minecraft minecraft = Minecraft.getInstance();
-                if (minecraft != null) minecraft.reloadResourcePacks();
-            } catch (RuntimeException ignored) {
-                // The next resource reload still picks up the saved switch.
-            }
-        }
+    private void updateConfigButton() {
+        if (configButton == null) return;
+        configButton.visible = selectedConfigurable;
+        configButton.active = selected != null && VBVModToggles.isEnabled(selected.id());
     }
 
     private void toggleFavorite() {
@@ -330,10 +296,11 @@ public final class VBVModsScreen extends Screen {
         }
         if (VBVModToggles.canToggle(selected.id())) {
             addLine("", 0xFFAAAAAA); addLine("State", 0xFFFFFFFF);
-            addWrapped(VBVModToggles.isEnabled(selected.id())
-                ? "On. Turn it off with the button beside Config; its Config page closes while it is off."
-                : "Off. Its feature is not running; press the same button again to bring it back. Config stays closed while it is off.",
-                wrapWidth, VBVModToggles.isEnabled(selected.id()) ? 0xFFAAAAAA : 0xFFFFB070);
+            boolean on = VBVModToggles.isEnabled(selected.id());
+            addWrapped(on
+                ? "On. Turn it off in the pre-game launcher."
+                : "Off. Its feature is not running. Turn it on in the pre-game launcher.",
+                wrapWidth, on ? 0xFFAAAAAA : 0xFFFFB070);
         }
         addLine("", 0xFFAAAAAA); addLine("Type", 0xFFFFFFFF);
         addWrapped(importedIds.contains(selected.id()) ? "Imported mod (managed under Imported Mods...)"
@@ -427,8 +394,7 @@ public final class VBVModsScreen extends Screen {
     @Override public void onClose() {
         VBVConfigStore.setModsScroll(listScroll);
         if (selected != null) VBVConfigStore.setModsSelected(selected.id());
-        // Flush every pending mod switch here as well as on the switch itself. Saving the whole
-        // store on close makes a toggle durable before the player walks away from this screen.
+        // Flush pending settings such as favourites and the selected row before leaving.
         VBVConfigStore.saveAll();
         VBVNav.open(parent);
     }
@@ -447,14 +413,6 @@ public final class VBVModsScreen extends Screen {
             // A turned-off mod keeps its square Config button visible but dimmed, so it is clear
             // the page is there and simply cannot be opened until the mod is back on.
             if (!configButton.active) graphics.fill(cx, cy, cx + 16, cy + 16, 0xA0000000);
-        }
-        if (disableButton != null && disableButton.visible) {
-            int[] size = iconTextureSize(DISABLE_ICON);
-            int dx = disableButton.getX() + 2;
-            int dy = disableButton.getY() + 2;
-            graphics.blit(RenderPipelines.GUI_TEXTURED, DISABLE_ICON, dx, dy, 0, 0, 16, 16, size[0], size[1], size[0], size[1]);
-            // The icon is the same in both states; the dimming (and its tooltip) says the mod is off.
-            if (selected != null && !VBVModToggles.isEnabled(selected.id())) graphics.fill(dx, dy, dx + 16, dy + 16, 0xA0000000);
         }
         String title = "Mods"; graphics.text(font, title, paneWidth / 2 - font.width(title) / 2, 8, 0xFFFFFFFF, true);
         drawCount(graphics); drawPanel(graphics, 0, paneWidth, LIST_TOP, listBottom()); drawList(graphics);
@@ -490,11 +448,10 @@ public final class VBVModsScreen extends Screen {
         if (selected == null) return; int x = rightPaneX;
         drawIcon(graphics, selected, x + 2, RIGHT_PANE_Y, ICON);
         int imageOffset = ICON + 8;
-        // Badges stop before the leftmost corner button that is actually drawn (favourite, then turn-off,
-        // then Config), so a long name or the badges never run under one of them.
+        // Badges stop before the leftmost corner button that is actually drawn (favourite, then
+        // Config), so a long name or the badges never run under one of them.
         int badgeMaxX = width - 4;
         if (favoriteButton != null && favoriteButton.visible) badgeMaxX = Math.min(badgeMaxX, favoriteButton.getX() - 4);
-        if (disableButton != null && disableButton.visible) badgeMaxX = Math.min(badgeMaxX, disableButton.getX() - 4);
         if (configButton != null && configButton.visible) badgeMaxX = Math.min(badgeMaxX, configButton.getX() - 4);
         int maxNameWidth = badgeMaxX - (x + imageOffset);
         String name = ellipsize(String.valueOf(selected.name()), maxNameWidth); graphics.text(font, name, x + imageOffset, RIGHT_PANE_Y + 4, 0xFFFFFFFF, true);

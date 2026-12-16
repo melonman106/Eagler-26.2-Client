@@ -1,5 +1,6 @@
 package com.melonman106.vbvclient;
 
+import com.melonman106.vbvclient.shaderpack.ShaderPack;
 import java.util.ArrayList;
 import java.util.List;
 import net.lax1dude.eaglercraft.v1_8.EagRuntime;
@@ -11,8 +12,8 @@ import net.minecraft.network.chat.Component;
 
 /**
  * "Shader Packs", reached from Modded Settings: pick an OptiFine-format shader pack (.zip) that was imported, import another, or turn the
- * pack off. The pack starts when the player is in a world; this screen shows how it is doing. Meant to be small: the pack's own options
- * screen is a later step (docs/shader-packs.md).
+ * pack off. The pack starts when the player is in a world; this screen shows how it is doing. Options opens the pack's own options
+ * (its switches, choices and profiles).
  */
 public final class VBVShaderPackScreen extends Screen {
     private static final int PAGE = 5;
@@ -70,14 +71,14 @@ public final class VBVShaderPackScreen extends Screen {
             addRenderableWidget(down);
             y += btnH + 2;
         }
-        int half = (rowW - 4) / 2;
-        addRenderableWidget(Button.builder(Component.literal("Import Pack (.zip)..."), button -> startImport()).bounds(left, y, half, btnH).build());
+        int third = (rowW - 8) / 3;
+        addRenderableWidget(Button.builder(Component.literal("Import Pack..."), button -> startImport()).bounds(left, y, third, btnH).build());
+        addRenderableWidget(Button.builder(Component.literal("Options..."), button -> openOptions()).bounds(left + third + 4, y, third, btnH).build());
         debugButton = addRenderableWidget(Button.builder(debugLabel(), button -> {
             VBVShaderPack.cycleDebugView();
             button.setMessage(debugLabel());
-        }).bounds(left + half + 4, y, half, btnH).build());
+        }).bounds(left + 2 * (third + 4), y, third, btnH).build());
         // the bottom row keeps its width: the shadow and sky switches share it with Done, so the rows above and the status lines do not move
-        int third = (rowW - 8) / 3;
         addRenderableWidget(Button.builder(shadowsLabel(), button -> {
             VBVShaderPack.toggleShadows();
             button.setMessage(shadowsLabel());
@@ -118,6 +119,22 @@ public final class VBVShaderPackScreen extends Screen {
         notice = name.isEmpty() ? "Shader pack off." : "Chosen. It starts when you are in a world.";
         noticeBad = false;
         rebuildWidgets();
+    }
+
+    private void openOptions() {
+        String name = VBVShaderPack.selectedName();
+        if (name.isEmpty()) {
+            notice = "Choose a shader pack first.";
+            noticeBad = true;
+            return;
+        }
+        ShaderPack pack = VBVShaderPack.readPack(name);
+        if (pack == null) {
+            notice = "The pack could not be read for its options.";
+            noticeBad = true;
+            return;
+        }
+        VBVNav.open(new VBVShaderPackOptionsScreen(this, name, pack));
     }
 
     private void startImport() {

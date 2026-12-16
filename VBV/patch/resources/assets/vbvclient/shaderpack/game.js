@@ -120,6 +120,7 @@ function createGame(rt, optsIn) {
   function layerItem(table, layer, view, from, to) {
     const first = from === undefined ? 0 : from;
     const last = to === undefined ? table.count : to;
+    const mv = new Float64Array(16);
     const item = {
       draws: 0, vertices: 0,
       draw(ctx) {
@@ -130,7 +131,8 @@ function createGame(rt, optsIn) {
           const o = i * INTS;
           if (ints[o + 6] !== layer) continue;
           const f = i * FLOATS;
-          ctx.setModelView(M.mul(view, M.translate(floats[f], floats[f + 1], floats[f + 2])));
+          M.setTranslateMul(mv, view, floats[f], floats[f + 1], floats[f + 2]);
+          ctx.setModelView(mv);
           if (ints[o] !== vboNow) { vboNow = ints[o]; gl.bindBuffer(gl.ARRAY_BUFFER, table.vbos[vboNow]); }
           if (ints[o + 1] !== iboNow) { iboNow = ints[o + 1]; gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, table.ibos[iboNow]); }
           // no base-vertex draw in WebGL 2: the vertex pointers start at the section's own first vertex instead
@@ -161,7 +163,7 @@ function createGame(rt, optsIn) {
 
   // ---------------------------------------------------------------- the normals
   /** What the draws of this frame read: the scratch buffer, and for each draw of the table the byte offset of its normals (-1: none). */
-  const normals = { buf: null, size: 0, off: null, end: 0, broken: false };
+  const normals = { buf: null, size: 0, off: null, offBuf: null, end: 0, broken: false };
   let normalProg = null;
   function normalProgram() {
     if (normalProg) return normalProg;
@@ -199,7 +201,8 @@ function createGame(rt, optsIn) {
     const np = normalProgram();
     if (!np.ok) return false;
     const ints = table.ints;
-    const off = new Int32Array(to);
+    let off = normals.offBuf;
+    if (!off || off.length < to) off = normals.offBuf = new Int32Array(Math.max(to, 64, off ? off.length * 2 : 0));
     let total = 0;
     for (let i = from; i < to; i++) {
       const quads = Math.floor(ints[i * INTS + 2] / 6);
@@ -311,6 +314,7 @@ function createGame(rt, optsIn) {
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
     [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.NONE]]) gl.samplerParameteri(nearest, k, v);
   let compose = null;
+  const composeMats = { inv: new Float32Array(16), game: new Float32Array(16) };
   function composeProgram() {
     if (compose) return compose;
     const vs = gl.createShader(gl.VERTEX_SHADER);
@@ -367,8 +371,10 @@ function createGame(rt, optsIn) {
     gl.bindSampler(1, nearest);
     gl.uniform1i(c.u.uColor, 0);
     gl.uniform1i(c.u.uDepth, 1);
-    gl.uniformMatrix4fv(c.u.uPackProjInv, false, new Float32Array(rt.state.invProj));
-    gl.uniformMatrix4fv(c.u.uGameProj, false, new Float32Array(frame.gameProj));
+    const inv = composeMats.inv, game = composeMats.game;
+    for (let i = 0; i < 16; i++) { inv[i] = rt.state.invProj[i]; game[i] = frame.gameProj[i]; }
+    gl.uniformMatrix4fv(c.u.uPackProjInv, false, inv);
+    gl.uniformMatrix4fv(c.u.uGameProj, false, game);
     gl.uniform1i(c.u.uMode, mode);
     gl.uniform1i(c.u.uShowAll, showAll || (debug && debug !== 'final') ? 1 : 0);
     gl.bindVertexArray(noVao);
@@ -440,6 +446,9 @@ function createGame(rt, optsIn) {
     rt.copyDepth(1, 2); // no hand yet: depthtex2 equals depthtex1
     rt.runPost();
     const ok = composeInto(frame, frame.debug, status.sky);
+    // The game runs with per-pass error checks off for speed: look once at the end of the frame instead.
+    const glErrs = rt.drain ? rt.drain('frame') : [];
+    if (glErrs.length) problem('GL error in the frame: ' + glErrs.join(', '));
     status.frames++;
     status.draws = draws;
     status.shadowDraws = shadowDraws;

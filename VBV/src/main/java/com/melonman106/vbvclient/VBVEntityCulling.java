@@ -176,7 +176,7 @@ public final class VBVEntityCulling {
             if (distanceSqr < NEAR_DISTANCE_SQR || distanceSqr > FAR_DISTANCE_SQR) {
                 return true;
             }
-            if (outsideView(camX, camY, camZ, cx, cy, cz, box)) {
+            if (outsideView(camX, camY, camZ, cx, cy, cz, box.getXsize(), box.getYsize(), box.getZsize())) {
                 entitiesCulled++;
                 return false;
             }
@@ -188,7 +188,7 @@ public final class VBVEntityCulling {
                 ENTITIES.put(id, cached);
             }
             if (frame - cached.checkedFrame >= RECHECK_FRAMES && stepsLeft > 0) {
-                Boolean result = test(box, camX, camY, camZ);
+                Boolean result = testBox(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, camX, camY, camZ);
                 if (result != null) {
                     cached.visible = result;
                     cached.checkedFrame = frame;
@@ -218,13 +218,13 @@ public final class VBVEntityCulling {
                 return true;
             }
             BlockPos pos = blockEntity.getBlockPos();
-            AABB box = new AABB(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0);
+            double cx = pos.getX() + 0.5, cy = pos.getY() + 0.5, cz = pos.getZ() + 0.5;
             // The cone test is free and works at any distance, so it runs before the distance gate.
-            if (outsideView(camX, camY, camZ, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, box)) {
+            if (outsideView(camX, camY, camZ, cx, cy, cz, 1.0, 1.0, 1.0)) {
                 blockEntitiesCulled++;
                 return false;
             }
-            double distanceSqr = distanceSqr(camX, camY, camZ, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+            double distanceSqr = distanceSqr(camX, camY, camZ, cx, cy, cz);
             if (distanceSqr < NEAR_DISTANCE_SQR || distanceSqr > FAR_DISTANCE_SQR) {
                 return true;
             }
@@ -236,7 +236,7 @@ public final class VBVEntityCulling {
                 BLOCK_ENTITIES.put(key, cached);
             }
             if (frame - cached.checkedFrame >= RECHECK_FRAMES && stepsLeft > 0) {
-                Boolean result = test(box, camX, camY, camZ);
+                Boolean result = testBox(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0, camX, camY, camZ);
                 if (result != null) {
                     cached.visible = result;
                     cached.checkedFrame = frame;
@@ -257,13 +257,14 @@ public final class VBVEntityCulling {
      * Returns TRUE if any sample point can be seen, FALSE if all are hidden, or null when the
      * frame's lookup budget ran out before an answer was known.
      */
-    private static Boolean test(AABB box, double camX, double camY, double camZ) {
-        double x0 = box.minX - MARGIN;
-        double y0 = box.minY - MARGIN;
-        double z0 = box.minZ - MARGIN;
-        double x1 = box.maxX + MARGIN;
-        double y1 = box.maxY + MARGIN;
-        double z1 = box.maxZ + MARGIN;
+    private static Boolean testBox(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                                   double camX, double camY, double camZ) {
+        double x0 = minX - MARGIN;
+        double y0 = minY - MARGIN;
+        double z0 = minZ - MARGIN;
+        double x1 = maxX + MARGIN;
+        double y1 = maxY + MARGIN;
+        double z1 = maxZ + MARGIN;
         double mx = (x0 + x1) * 0.5;
         double my = (y0 + y1) * 0.5;
         double mz = (z0 + z1) * 0.5;
@@ -348,7 +349,8 @@ public final class VBVEntityCulling {
      * something that cannot be on screen.
      */
     private static boolean outsideView(double camX, double camY, double camZ,
-                                       double cx, double cy, double cz, AABB box) {
+                                       double cx, double cy, double cz,
+                                       double sizeX, double sizeY, double sizeZ) {
         if (!viewValid) {
             return false;
         }
@@ -360,8 +362,7 @@ public final class VBVEntityCulling {
             return false;
         }
         double distance = Math.sqrt(distanceSqr);
-        double half = 0.5 * Math.sqrt(
-            box.getXsize() * box.getXsize() + box.getYsize() * box.getYsize() + box.getZsize() * box.getZsize());
+        double half = 0.5 * Math.sqrt(sizeX * sizeX + sizeY * sizeY + sizeZ * sizeZ);
         double along = dx * viewX + dy * viewY + dz * viewZ;
         return along / distance + (half + MARGIN) / distance < CONE_LIMIT;
     }

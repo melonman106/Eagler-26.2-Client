@@ -65,6 +65,11 @@ public final class VBVLodRenderer {
      */
     private static final int SCAN_CHUNKS_PER_FRAME = 128;
 
+    /** Reused every frame by draw(): these values are copied into the dynamic uniform buffer before the call returns. */
+    private static final Vector4f LOD_COLOUR = new Vector4f();
+    private static final Vector3f LOD_OFFSET = new Vector3f();
+    private static final Matrix4f LOD_IDENTITY = new Matrix4f();
+
     private static GpuBuffer vertexBuffer;
     private static long vertexBufferSize;
     private static int quadCount;
@@ -221,9 +226,9 @@ public final class VBVLodRenderer {
         GpuBufferSlice transforms = RenderSystem.getDynamicUniforms()
             .writeTransform(
                 RenderSystem.getModelViewMatrixCopy(),
-                new Vector4f(brightness, brightness, brightness, 1.0F),
-                new Vector3f((float) (originX - camera.x), (float) -camera.y, (float) (originZ - camera.z)),
-                new Matrix4f()
+                LOD_COLOUR.set(brightness, brightness, brightness, 1.0F),
+                LOD_OFFSET.set((float) (originX - camera.x), (float) -camera.y, (float) (originZ - camera.z)),
+                LOD_IDENTITY
             );
         RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
         GpuBuffer indexBuffer = indices.getBuffer(6 * quadCount);

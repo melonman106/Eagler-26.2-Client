@@ -131,8 +131,8 @@ Against Complementary Reimagined r5.10, with Chromium's WebGL2 (SwiftShader thro
   screen (`FRAGMENT_SHADER`, `VERTEX_SHADER`, `END`, `COMPOSITE`, `GBUFFERS_TERRAIN`, `GBUFFERS_LIGHTNING`) or that the pack
   derives inside an `#if` (`LIGHTSHAFTS_ACTIVE`, `CLOUDS_REIMAGINED`). 201 programs fail with those, because the pack itself
   then has no `main`, or uses names it only declares under that macro. That is the pack's own text and not a translator
-  fault, but the options reader lists these as options, so S8 has to decide what the settings screen does with an option that no
-  screen lists.
+  fault, but the options reader lists these as options. The options screen only shows options named by the pack's screens, sliders
+  or profiles, so these internal macros are not exposed.
 
 **That says the browser's shader compiler accepts the translated code. It does not say a program draws anything, that it
 draws the right thing, or that a GPU driver behaves like the one used.** Nothing has been run in the game.
@@ -170,7 +170,7 @@ S3 answers "what does the pack ask the renderer to do, and does that chain actua
 
 The plan for Complementary Reimagined r5.10 in the overworld (`world0`), default options, a browser with the float extensions:
 32 passes, 14 buffers (numbers 0 to 19, with gaps), no problems. The only uniform with no source is `velocity`, which no
-active code uses with the default options. One pass writes five buffers (`gbuffers_entities_translucent`); WebGL2 promises four, browsers give eight.
+active code uses with the default options (the runtime now supplies it as `(0, 0, 0)`). One pass writes five buffers (`gbuffers_entities_translucent`); WebGL2 promises four, browsers give eight.
 `composite4` is drawn at 0.4 scale; `deferred1` has its own texture bound to `colortex3`. 15 samplers is the most one program uses.
 
 ### The runner (`VBV/test/shaderpack_runner/`, `shaderpack_scene.py`, `run-shaderpack-scene.sh`)
@@ -360,8 +360,10 @@ With no pack chosen all of it returns at once: the capture is off, `renderTerrai
   the draw table. The two sides are tested against each other, at unaligned offsets too.
 * `VBVShaderPackJs`: the few JavaScript calls (`@JSBody`), nothing else. `VBVGlBridge`: the interface the backend implements.
 * `VBVShaderPackScreen`, reached from **Options > Modded Settings > Shader Packs...**: Off, the packs in the browser storage (paged), **Import
-  Pack (.zip)...** (the file is read once to refuse anything that is not a shader pack), and a **View** button that shows `colortex0` to `3` or
-  the depth instead of the final picture, for finding out why a pack looks wrong.
+  Pack...** (the file is read once to refuse anything that is not a shader pack), **Options...** (the pack's switches, choices, constants with a
+  list and profiles that the pack names on its screens, sliders or profiles; saved per pack under `shaderpack.options.<pack name>` and
+  applied when the options screen closes), and a **View** button that shows `colortex0` to `3` or the depth instead of the final picture,
+  for finding out why a pack looks wrong.
 
 **Why the page side is split.** The runtime shares the game's GL context. Anything that touches GL between frames, from a promise that
 resolves later, would change state the engine believes it knows. So decoding the pack's textures (the only slow, asynchronous part) does no GL
@@ -500,7 +502,7 @@ settings as `shaderpack.sky`, on by default; it takes effect on the next frame).
 * Only the sky program is drawn. The sun and moon quads (`gbuffers_skytextured`) and the vanilla stars are not: a pack in its textured sun and moon
   mode (Complementary's profile-dependent default is sometimes this one) shows no sun or moon disc until a later stage; the procedural
   sun and moon that Complementary draws inside the sky program do appear.
-* The moon is always full: the header does not carry the moon phase yet (`moonPhase` is 0).
+* The header now carries the world day, so `worldDay` and `moonPhase` follow it; the sun and moon quads are still not drawn, and the procedural moon is still full unless the pack uses `moonPhase` itself.
 * The game's clouds are still drawn by the game, over the pack's sky and without the pack's lighting; Complementary's own procedural
   clouds are part of its sky and do appear.
 * With the pack sky drawn, the game's own sky is not used anywhere in the picture, so **the far-terrain (LOD) draw is covered where the pack's
@@ -680,13 +682,39 @@ frames. Run with `--frames 40` for packs that adapt over time.
 **What is not done.** Solas's coloured lighting, and anything that writes an image or runs a compute shader, is off (see `MC_OS_MAC` above); the
 pack's other programs are unaffected. All of this is measured in software GL at 480 x 270, not in the game.
 
+## Runtime cost and the small compatibility fixes
+
+The hot path of `runtime.js` no longer makes new JavaScript and typed arrays for every uniform, pass and draw. Each active uniform
+keeps one reusable buffer (float or int, sized for arrays and matrices), matrices are copied into it in place, and
+`vbv_ModelViewMatrixInverse`, `vbv_ProjectionMatrixInverse` and `vbv_NormalMatrix` are worked out only when the program's active
+uniforms include them. Per-draw model-view matrices use scratch arrays; the lighting texture matrices, quad matrices, base
+normals offsets and compose matrices are reused; framebuffer completeness is cached by attachment key and cleared when targets
+are rebuilt; sampler declarations and places are found once per program and pack texture lookup uses a per-pass map; blend factors
+are cached; sampler objects are unbound only for the units a pass bound. The game starts the runtime with `checkErrors: false` and
+`game.js` calls `drain('frame')` once at the end of the frame (the browser tests keep the default check after every pass). On the
+Java side the frame header, matrix scratch, LOD colour/offset/identity and the entity-culling box test no longer allocate per
+frame or per block entity.
+
+Compatibility additions in the same pass:
+
+* `velocity` is supplied as `(0, 0, 0)` (it is no longer an unsupplied uniform), `centerDepthSmooth` moves towards the centre depth
+  each frame, and the header carries the full world day so `worldDay` and `moonPhase` follow the world's clock.
+* A pack texture bound to a sampler whose name the translator renamed (`texture` becomes `vbv_v_texture`) is now found: the
+  runtime strips the `vbv_v_` prefix when it matches a pass's texture list.
+* The plan's real-pack check now expects no unsupplied uniforms, and the frame-blob tests cover the new world-day header entry.
+
+These changes were checked with Node syntax checks and the plain expression/math tests; the browser scene/GL checks and the game
+were not run in this change.
+
 ## What the pack does not draw yet
 
 Entities, the hand, particles, weather and the clouds stay the game's own, drawn on top without the pack's lighting, and they cast no
-shadows. The sky is the pack's own (S6a) but without sun and moon quads, stars or moon phases. Terrain that the game has not built yet casts none either. The normals of the terrain are real (S7a), but the block ids, `at_midBlock` and `mc_Entity`
-are zero until S7b, so a pack that treats blocks differently by id draws them alike. Options are the pack's defaults until S8 (the options screen) lands. Only
-the Overworld. The sun's direction is derived from the time of day instead of the game's own sun angle. The `velocity` uniform has no source yet.
-A pack whose last pass writes five buffers is cut on a context with four draw buffers.
+shadows. The sky is the pack's own (S6a) but without sun and moon quads or stars. Terrain that the game has not built yet casts none either. The normals of the terrain are real (S7a), but the block ids, `at_midBlock` and `mc_Entity`
+are zero until S7b, so a pack that treats blocks differently by id draws them alike. The Shader Packs screen's **Options...** page edits the pack's
+switches, choices, constants with a list and profiles that the pack names on its screens, sliders or profiles; the choices are saved per pack and
+the pack starts again when the screen closes. Sliders and promoted constants without a list are not drawn yet. Only
+the Overworld. The sun's direction is derived from the time of day instead of the game's own sun angle. `velocity` is a zero vector
+because no entity motion is fed yet. A pack whose last pass writes five buffers is cut on a context with four draw buffers.
 
 ## S1 tests
 
