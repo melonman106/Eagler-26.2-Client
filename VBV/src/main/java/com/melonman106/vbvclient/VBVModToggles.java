@@ -5,9 +5,10 @@ package com.melonman106.vbvclient;
  *
  * <p>It flips the same switch the mod's own config page uses, so the two can never disagree: turning
  * Armor HUD off with the Mods screen button leaves its config page showing Off, and turning it back
- * on there is seen here. A mod with nothing to switch off (the client entry itself, the bundled pack
- * and the screenshot manager, which only adds a screen) reports {@link #canToggle(String)} false, so
- * the Mods screen hides its switch instead of pretending to do something.</p>
+ * on there is seen here. Bundled resource packs are switchable through their own pack registry.
+ * A mod with nothing to switch off (the client entry itself and the screenshot manager, which only
+ * adds a screen) reports {@link #canToggle(String)} false, so the Mods screen hides its switch
+ * instead of pretending to do something.</p>
  */
 public final class VBVModToggles {
     /** Every mod with a runtime switch, in the order the config lists them. */
@@ -15,7 +16,8 @@ public final class VBVModToggles {
         "ukus-armor-hud", "simple-hud-enhanced", "mouse-tweaks", "appleskin", "gamma-utils", "zoomify",
         "betterf3", "vbv-minimap", "jade", "betteradvancements", "enchdesc", "shulkerboxtooltip",
         "custom-crosshair", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads", "punchy",
-        "vbv-optifine", "vbv-first-person-animations", "vbv-polytone", "litematica"
+        "vbv-optifine", "vbv-first-person-animations", "vbv-polytone", "litematica",
+        "shieldfixes", "shieldstatus", "statuseffecttimer"
     };
 
     private VBVModToggles() {}
@@ -24,7 +26,7 @@ public final class VBVModToggles {
     public static boolean canToggle(String id) {
         if (id == null) return false;
         for (String candidate : TOGGLEABLE_IDS) if (candidate.equals(id)) return true;
-        return false;
+        return VBVEmbeddedPacks.isPackId(id);
     }
 
     /** Whether the mod is on now. Unknown or always-on mods read as on. */
@@ -53,7 +55,12 @@ public final class VBVModToggles {
             case "vbv-first-person-animations": return VBVFirstPersonAnimations.isEnabled();
             case "vbv-polytone": return VBVPolytone.isEnabled();
             case "litematica": return VBVLitematica.isEnabled();
-            default: return true;
+            case "shieldfixes": return VBVShieldFixes.enabled;
+            case "shieldstatus": return VBVShieldStatus.enabled;
+            case "statuseffecttimer": return VBVStatusEffectTimer.enabled;
+            default:
+                if (VBVEmbeddedPacks.isPackId(id)) return VBVEmbeddedPacks.isEnabled(id);
+                return true;
         }
     }
 
@@ -68,6 +75,11 @@ public final class VBVModToggles {
             if (out.length() > 0) out.append(',');
             out.append(id);
         }
+        for (VBVEmbeddedPack pack : VBVEmbeddedPacks.all()) {
+            if (pack == null || !VBVEmbeddedPacks.isEnabled(pack.id())) continue;
+            if (out.length() > 0) out.append(',');
+            out.append(pack.id());
+        }
         return out.toString();
     }
 
@@ -79,6 +91,15 @@ public final class VBVModToggles {
     /** Same, but a launcher that changes many mods can save once at the end. */
     public static void setEnabled(String id, boolean enabled, boolean save) {
         if (!canToggle(id)) return;
+        if (VBVEmbeddedPacks.isPackId(id)) {
+            VBVEmbeddedPacks.setEnabled(id, enabled);
+            if (!save) return;
+            try {
+                VBVConfigStore.saveAll();
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
         switch (id) {
             case "ukus-armor-hud":
                 VBVArmorHudConfig.enabled = enabled;
@@ -109,6 +130,9 @@ public final class VBVModToggles {
             case "vbv-first-person-animations": VBVFirstPersonAnimations.setEnabled(enabled); break;
             case "vbv-polytone": VBVPolytone.setEnabled(enabled); break;
             case "litematica": VBVLitematica.setEnabled(enabled); break;
+            case "shieldfixes": VBVShieldFixes.enabled = enabled; break;
+            case "shieldstatus": VBVShieldStatus.enabled = enabled; break;
+            case "statuseffecttimer": VBVStatusEffectTimer.enabled = enabled; break;
             default: return;
         }
         // The screen can be closed without going through a config page, so write the choice now.

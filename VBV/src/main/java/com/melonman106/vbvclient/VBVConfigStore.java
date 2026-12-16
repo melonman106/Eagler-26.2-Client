@@ -132,6 +132,15 @@ public final class VBVConfigStore {
         catch (RuntimeException ignored) { return fallback; }
     }
 
+    private static int color(String key, int fallback) {
+        try { return (int) Long.parseLong(read(key, Integer.toUnsignedString(fallback)).trim()); }
+        catch (RuntimeException ignored) { return fallback; }
+    }
+
+    private static void writeColor(String key, int argb) {
+        write(key, Integer.toUnsignedString(argb));
+    }
+
     public static void loadAll() {
         ensureLoaded();
         // A store with no keys at all is a genuinely new profile. Only that one
@@ -257,6 +266,22 @@ public final class VBVConfigStore {
         VBVPotionHud.compact = bool("potionHud.compact", false);
         VBVPotionHud.offsetX = integer("potionHud.x", 0, -2000, 2000);
         VBVPotionHud.offsetY = integer("potionHud.y", 0, -2000, 2000);
+        VBVShieldFixes.enabled = bool("shieldFixes.enabled", true);
+        VBVShieldFixes.factorDelay = bool("shieldFixes.factorDelay", false);
+        VBVShieldStatus.enabled = bool("shieldStatus.enabled", true);
+        VBVShieldStatus.colorInterpolation = bool("shieldStatus.interpolate", false);
+        VBVShieldStatus.grayscaleTexture = bool("shieldStatus.grayscale", false);
+        VBVShieldStatus.shownPlayers = VBVShieldStatus.parseShownPlayers(read("shieldStatus.shownPlayers", "all"));
+        VBVShieldStatus.customEnabledShieldColor = bool("shieldStatus.enabledTint", true);
+        VBVShieldStatus.enabledColor = color("shieldStatus.enabledColor", 0xFF00FF00);
+        VBVShieldStatus.customDisabledShieldColor = bool("shieldStatus.disabledTint", true);
+        VBVShieldStatus.disabledColor = color("shieldStatus.disabledColor", 0xFFFF0000);
+        VBVShieldStatus.customRisingShieldColor = bool("shieldStatus.risingTint", false);
+        VBVShieldStatus.risingColor = color("shieldStatus.risingColor", 0xFFFFFF00);
+        VBVShieldStatus.customUsingShieldColor = bool("shieldStatus.activeTint", false);
+        VBVShieldStatus.usingColor = color("shieldStatus.activeColor", 0xFF00FF00);
+        VBVStatusEffectTimer.enabled = bool("statusEffectTimer.enabled", true);
+        VBVEmbeddedPacks.loadFromConfig(read("packs.disabled", ""));
         VBVInventorySorter.enabled = bool("sorter.enabled", true);
         VBVLitematica.setEnabled(bool("litematica.enabled", true));
         VBVChatHeads.enabled = bool("chatHeads.enabled", true);
@@ -551,6 +576,22 @@ public final class VBVConfigStore {
         write("potionHud.compact", VBVPotionHud.compact);
         write("potionHud.x", VBVPotionHud.offsetX);
         write("potionHud.y", VBVPotionHud.offsetY);
+        write("shieldFixes.enabled", VBVShieldFixes.enabled);
+        write("shieldFixes.factorDelay", VBVShieldFixes.factorDelay);
+        write("shieldStatus.enabled", VBVShieldStatus.enabled);
+        write("shieldStatus.interpolate", VBVShieldStatus.colorInterpolation);
+        write("shieldStatus.grayscale", VBVShieldStatus.grayscaleTexture);
+        write("shieldStatus.shownPlayers", VBVShieldStatus.shownPlayersKey());
+        write("shieldStatus.enabledTint", VBVShieldStatus.customEnabledShieldColor);
+        writeColor("shieldStatus.enabledColor", VBVShieldStatus.enabledColor);
+        write("shieldStatus.disabledTint", VBVShieldStatus.customDisabledShieldColor);
+        writeColor("shieldStatus.disabledColor", VBVShieldStatus.disabledColor);
+        write("shieldStatus.risingTint", VBVShieldStatus.customRisingShieldColor);
+        writeColor("shieldStatus.risingColor", VBVShieldStatus.risingColor);
+        write("shieldStatus.activeTint", VBVShieldStatus.customUsingShieldColor);
+        writeColor("shieldStatus.activeColor", VBVShieldStatus.usingColor);
+        write("statusEffectTimer.enabled", VBVStatusEffectTimer.enabled);
+        write("packs.disabled", VBVEmbeddedPacks.disabledCsv());
         write("sorter.enabled", VBVInventorySorter.enabled);
         write("litematica.enabled", VBVLitematica.isEnabled());
         write("notifications.seen", VBVNotifications.seenTag);

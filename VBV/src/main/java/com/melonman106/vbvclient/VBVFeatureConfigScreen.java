@@ -89,6 +89,23 @@ public final class VBVFeatureConfigScreen extends Screen {
             link("Rebind the sort key", () -> VBVNav.open(new VBVKeybindConfigScreen(this)));
         } else if ("chatheads".equals(modId)) {
             option("Chat heads", () -> onOff(VBVChatHeads.enabled), () -> VBVChatHeads.enabled = !VBVChatHeads.enabled);
+        } else if ("shieldfixes".equals(modId)) {
+            option("Shield fixes", () -> onOff(VBVShieldFixes.enabled), () -> VBVShieldFixes.enabled = !VBVShieldFixes.enabled);
+            option("Factor delay", () -> onOff(VBVShieldFixes.factorDelay), () -> VBVShieldFixes.factorDelay = !VBVShieldFixes.factorDelay);
+        } else if ("shieldstatus".equals(modId)) {
+            option("Interpolate colors", () -> onOff(VBVShieldStatus.colorInterpolation), () -> VBVShieldStatus.colorInterpolation = !VBVShieldStatus.colorInterpolation);
+            option("Grayscale texture", () -> onOff(VBVShieldStatus.grayscaleTexture), () -> VBVShieldStatus.grayscaleTexture = !VBVShieldStatus.grayscaleTexture);
+            option("Shown players", VBVShieldStatus::shownPlayersName, VBVShieldStatus::cycleShownPlayers);
+            option("Enabled tint", () -> onOff(VBVShieldStatus.customEnabledShieldColor), () -> VBVShieldStatus.customEnabledShieldColor = !VBVShieldStatus.customEnabledShieldColor);
+            option("Enabled color", VBVShieldStatus::enabledColorName, VBVShieldStatus::cycleEnabledColor);
+            option("Disabled tint", () -> onOff(VBVShieldStatus.customDisabledShieldColor), () -> VBVShieldStatus.customDisabledShieldColor = !VBVShieldStatus.customDisabledShieldColor);
+            option("Disabled color", VBVShieldStatus::disabledColorName, VBVShieldStatus::cycleDisabledColor);
+            option("Rising tint", () -> onOff(VBVShieldStatus.customRisingShieldColor), () -> VBVShieldStatus.customRisingShieldColor = !VBVShieldStatus.customRisingShieldColor);
+            option("Rising color", VBVShieldStatus::risingColorName, VBVShieldStatus::cycleRisingColor);
+            option("Active tint", () -> onOff(VBVShieldStatus.customUsingShieldColor), () -> VBVShieldStatus.customUsingShieldColor = !VBVShieldStatus.customUsingShieldColor);
+            option("Active color", VBVShieldStatus::usingColorName, VBVShieldStatus::cycleUsingColor);
+        } else if ("statuseffecttimer".equals(modId)) {
+            option("Status effect timer", () -> onOff(VBVStatusEffectTimer.enabled), () -> VBVStatusEffectTimer.enabled = !VBVStatusEffectTimer.enabled);
         }
         layoutEntries();
         int doneH = height < 220 ? 18 : 20;

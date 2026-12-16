@@ -40,7 +40,7 @@ public final class VBVPotionHud {
     private VBVPotionHud() {}
 
     public static void render(GuiGraphicsExtractor graphics) {
-        if (!enabled) return;
+        if (!enabled || VBVStatusEffectTimer.enabled) return;
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft == null || minecraft.player == null) return;
         var effects = minecraft.player.getActiveEffects();

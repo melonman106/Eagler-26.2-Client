@@ -70,6 +70,13 @@ public final class VBVModDetailsScreen extends Screen {
             labelY += 28;
         }
 
+        if (java.util.Arrays.asList("shieldfixes", "shieldstatus", "statuseffecttimer").contains(info.id())) {
+            addRenderableWidget(Button.builder(Component.literal("Config"),
+                button -> VBVNav.open(new VBVFeatureConfigScreen(this, info.id(), info.name())))
+                .bounds(width / 2 - 50, labelY + 4, 100, 20).build());
+            labelY += 28;
+        }
+
         if ("custom-crosshair".equals(info.id())) {
             addRenderableWidget(Button.builder(Component.literal("Open Editor"),
                 button -> VBVNav.open(new VBVCrosshairScreen(this)))

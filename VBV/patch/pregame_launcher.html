@@ -879,10 +879,14 @@
     { id: "vbv-optifine", name: "OptiFine", desc: "CEM, CTM and emissive textures." },
     { id: "vbv-first-person-animations", name: "First-Person Animations", desc: "Arm swing and use motion." },
     { id: "litematica", name: "Litematica", desc: "Schematics, ghost view and block placement." },
-    { id: "vbv-polytone", name: "Polytone", desc: "Pack colours, models and fog." }
+    { id: "shieldfixes", name: "ShieldFixes", desc: "Shield blocking fixes and remote shield state." },
+    { id: "shieldstatus", name: "ShieldStatus", desc: "Shield colour states for players." },
+    { id: "statuseffecttimer", name: "Status Effect Timer", desc: "Effect timers on the HUD." },
+    { id: "vbv-polytone", name: "Polytone", desc: "Pack colours, models and fog." }/* __VBV_BUNDLED_PACK_ENTRIES__ */
   ];
   var PVP_OFF = { "ukus-armor-hud": 1, "simple-hud-enhanced": 1, "vbv-minimap": 1, "jade": 1, "chatheads": 1, "betterf3": 1, "vbv-potion-hud": 1, "appleskin": 1 };
   var MOD_IDS = MODS.map(function (m) { return m.id; });
+  var PACK_MOD_IDS = MODS.filter(function (m) { return m.pack; }).map(function (m) { return m.id; });
   // The switches a brand-new profile starts with, matching the game's own defaults.
   var DEFAULT_OFF = { "vbv-minimap": 1, "custom-crosshair": 1, "punchy": 1, "vbv-first-person-animations": 1 };
   var DEFAULT_ON = MOD_IDS.filter(function (id) { return !DEFAULT_OFF[id]; });
@@ -2239,6 +2243,27 @@
     } catch (e) { return false; }
     return true;
   }
+  // Bundled resource packs are listed as built-in switches. Add them once to saved instances so
+  // older profiles start with every bundled pack on; the saved switches rule after that.
+  function migrateBundledPacks() {
+    var key = "vbv.bundledPacks.defaultOn";
+    try {
+      if (localStorage.getItem(key)) return false;
+      localStorage.setItem(key, "1");
+    } catch (e) { return false; }
+    return true;
+  }
+  // The native ShieldFixes, ShieldStatus and Status Effect Timer ports joined after the first
+  // launcher profiles were saved. Add them once to every set, like the bundled packs above.
+  var NEW_NATIVE_MOD_IDS = ["shieldfixes", "shieldstatus", "statuseffecttimer"];
+  function migrateNewNativeMods() {
+    var key = "vbv.nativePorts.defaultOn";
+    try {
+      if (localStorage.getItem(key)) return false;
+      localStorage.setItem(key, "1");
+    } catch (e) { return false; }
+    return true;
+  }
   function loadState() {
     loadLauncherMods();
     state = fromConfig() || defaults();
@@ -2253,6 +2278,24 @@
       state.order.forEach(function (id) {
         var set = state.sets[id];
         if (set && set.builtins.indexOf("litematica") < 0) set.builtins.push("litematica");
+      });
+    }
+    if (migrateNewNativeMods()) {
+      state.order.forEach(function (id) {
+        var set = state.sets[id];
+        if (!set) return;
+        NEW_NATIVE_MOD_IDS.forEach(function (modId) {
+          if (set.builtins.indexOf(modId) < 0) set.builtins.push(modId);
+        });
+      });
+    }
+    if (migrateBundledPacks()) {
+      state.order.forEach(function (id) {
+        var set = state.sets[id];
+        if (!set) return;
+        PACK_MOD_IDS.forEach(function (packId) {
+          if (set.builtins.indexOf(packId) < 0) set.builtins.push(packId);
+        });
       });
     }
     // Imported switches follow the store the game last started with for the active instance.

@@ -130,19 +130,31 @@ jobs:
           grep -qi 'qrafty' "$pack_registry" || { echo "::error::Qrafty font pack was not registered"; exit 1; }
           echo "Verified $actual_pack_count embedded resource packs, including the custom font pack."
           python3 - <<'PYFONT'
-          import glob, json, sys
-          path = "eaglercraft-u2/game/src/main/resources/assets/minecraft/font/default.json"
+          import glob, json, pathlib, sys
+          native_path = pathlib.Path("eaglercraft-u2/game/src/main/resources/assets/minecraft/font/default.json")
           have_enchant = bool(glob.glob("ModsPack/enchant-icons*.zip"))
           try:
-              providers = json.load(open(path, encoding="utf-8"))["providers"]
+              providers = json.loads(native_path.read_text(encoding="utf-8"))["providers"]
           except (OSError, ValueError, KeyError) as exc:
-              if have_enchant:
-                  sys.exit(f"::error::Merged font definition {path} is missing or unreadable: {exc}")
-              sys.exit(0)
-          glyphs = {c for p in providers if p.get("type") == "bitmap" for row in p.get("chars", []) for c in row}
-          if have_enchant and "" not in glyphs:
-              sys.exit("::error::Enchant Icons glyph U+EFE1 is not in the merged font definition")
-          print(f"Verified merged font definition: {len(providers)} providers, {len(glyphs)} custom glyphs.")
+              sys.exit(f"::error::Native font definition {native_path} is missing or unreadable: {exc}")
+          pack_root = pathlib.Path("eaglercraft-u2/game/src/main/resources/vbvclient_packs")
+          enchant_glyph = chr(0xEFE1)
+          found_enchant_glyph = False
+          checked = 0
+          for path in sorted(pack_root.glob("*/assets/minecraft/font/*.json")):
+              try:
+                  pack_providers = json.loads(path.read_text(encoding="utf-8-sig"))["providers"]
+              except (OSError, ValueError, KeyError) as exc:
+                  sys.exit(f"::error::Bundled pack font definition {path} is unreadable: {exc}")
+              if not isinstance(pack_providers, list) or not pack_providers:
+                  sys.exit(f"::error::Bundled pack font definition {path} has no providers")
+              glyphs = {c for p in pack_providers if p.get("type") == "bitmap" for row in p.get("chars", []) for c in row}
+              if enchant_glyph in glyphs:
+                  found_enchant_glyph = True
+              checked += 1
+          if have_enchant and not found_enchant_glyph:
+              sys.exit("::error::Enchant Icons glyph U+EFE1 is not in any bundled pack font definition")
+          print(f"Verified native font definition ({len(providers)} providers) and {checked} bundled pack font file(s).")
           PYFONT
           python3 - <<'PYATLAS'
           import json, pathlib, sys
@@ -162,6 +174,15 @@ jobs:
           items = json.loads((res / "items.json").read_text(encoding="utf-8"))["sources"]
           if not any(s.get("type", "").endswith("directory") and s.get("prefix") == "item/" for s in items):
               sys.exit("::error::items.json no longer has the `item/` directory source; all item textures would be missing")
+          pack_atlases = sorted((res.parent.parent.parent / "vbvclient_packs").glob("*/assets/minecraft/atlases/*.json"))
+          for path in pack_atlases:
+              try:
+                  pack_sources = json.loads(path.read_text(encoding="utf-8-sig"))["sources"]
+              except (OSError, ValueError, KeyError) as exc:
+                  sys.exit(f"::error::Bundled pack atlas {path} is unreadable: {exc}")
+              if not isinstance(pack_sources, list) or not pack_sources:
+                  sys.exit(f"::error::Bundled pack atlas {path} has no sources")
+          print(f"Verified {len(pack_atlases)} bundled pack atlas definition(s).")
           PYATLAS
           python3 - <<'PYKEYS'
           import pathlib, sys
@@ -224,8 +245,14 @@ jobs:
                       "so the shield faces the wrong way"
                   )
               print(f"Verified {len(specials)} shield special model(s) keep the 180 degree rotation.")
+          pack_models = sorted(pathlib.Path("eaglercraft-u2/game/src/main/resources/vbvclient_packs").glob("*/assets/minecraft/models/item/shield.json"))
+          for path in pack_models:
+              text = path.read_text(encoding="utf-8-sig")
+              if '"parent": "builtin/entity"' in text or "Stridey" in text:
+                  sys.exit(f"::error::Bundled pack shield model {path} was not sanitized")
+          print(f"Verified {len(pack_models)} bundled pack shield model(s).")
           PYMODEL
-          for source in VBVSafeMode.java VBVCloudShader.java VBVHardware.java VBVPackIndex.java VBVSettingsFile.java VBVClient.java VBVConfigStore.java VBVAppleSkin.java VBVExtraFeatures.java VBVFirstPersonAnimations.java VBVFirstPersonAnimationsConfigScreen.java VBVStorage.java VBVStorageScreen.java HerzVBVBridge.java HerzClient.java HerzMod.java HerzModRegistry.java VBVGeneratedPackMods.java VBVLauncherScreen.java VBVModrinth.java VBVPackInstaller.java VBVTheme.java VBVUi.java VBVLod.java VBVLodCache.java VBVLodRenderer.java VBVModdedSettingsScreen.java VBVKeybinds.java VBVKeybindConfigScreen.java VBVMapPainter.java VBVWorldMapScreen.java VBVEntityCulling.java VBVPerf.java VBVAdaptive.java VBVMemory.java VBVDiagnosticsScreen.java VBVCem.java VBVCemJem.java VBVCemExpr.java VBVCemRig.java VBVCemNames.java VBVCemNbt.java VBVCtm.java VBVCtmCore.java VBVFriends.java VBVFriendsScreen.java VBVVoice.java VBVBetterF3.java VBVBoot.java VBVLoadingTheme.java VBVPanoramaOverlay.java VBVSplashScreen.java VBVModrinthScreen.java VBVBootScreen.java VBVDungeonsTitleScreen.java VBVNotifications.java VBVPotionHud.java VBVInventorySorter.java VBVScreenshots.java VBVScreenshotsScreen.java VBVModrinthUpdatesScreen.java; do
+          for source in VBVSafeMode.java VBVCloudShader.java VBVHardware.java VBVPackIndex.java VBVSettingsFile.java VBVClient.java VBVConfigStore.java VBVAppleSkin.java VBVExtraFeatures.java VBVFirstPersonAnimations.java VBVFirstPersonAnimationsConfigScreen.java VBVStorage.java VBVStorageScreen.java HerzVBVBridge.java HerzClient.java HerzMod.java HerzModRegistry.java VBVGeneratedPackMods.java VBVLauncherScreen.java VBVModrinth.java VBVPackInstaller.java VBVTheme.java VBVUi.java VBVLod.java VBVLodCache.java VBVLodRenderer.java VBVModdedSettingsScreen.java VBVKeybinds.java VBVKeybindConfigScreen.java VBVMapPainter.java VBVWorldMapScreen.java VBVEntityCulling.java VBVPerf.java VBVAdaptive.java VBVMemory.java VBVDiagnosticsScreen.java VBVCem.java VBVCemJem.java VBVCemExpr.java VBVCemRig.java VBVCemNames.java VBVCemNbt.java VBVCtm.java VBVCtmCore.java VBVFriends.java VBVFriendsScreen.java VBVVoice.java VBVBetterF3.java VBVBoot.java VBVLoadingTheme.java VBVPanoramaOverlay.java VBVSplashScreen.java VBVModrinthScreen.java VBVBootScreen.java VBVDungeonsTitleScreen.java VBVNotifications.java VBVPotionHud.java VBVInventorySorter.java VBVScreenshots.java VBVScreenshotsScreen.java VBVModrinthUpdatesScreen.java VBVEmbeddedPack.java VBVEmbeddedPacks.java VBVEmbeddedPackResources.java VBVEmbeddedPackSource.java VBVShieldState.java VBVShieldFixes.java VBVShieldStatus.java VBVShieldSpecialSubmitter.java VBVStatusEffectTimer.java; do
             test -f "$vbv_src/$source" || { echo "::error::Required VBV/Herz source was not injected: $vbv_src/$source"; exit 1; }
           done
           test -s VBV/patch/storage_manager.js || { echo "::error::Filesystem storage manager source is missing"; exit 1; }
@@ -404,7 +431,7 @@ jobs:
           PY
           test -d eaglercraft-u2/game/src/main/resources/assets/vbvclient/mods
           icon_root="eaglercraft-u2/game/src/main/resources/assets/vbvclient/textures/mods"
-          for icon in viabackportvisuals-client ukus-armor-hud simple-hud-enhanced mouse-tweaks appleskin gamma-utils zoomify betterf3 vbv-minimap jade betteradvancements enchdesc shulkerboxtooltip litematica modrinth vbv-potion-hud vbv-inventory-sorter vbv-screenshot-manager optifine polytone mod-configuration mod-configuration-hover mod-disabled; do
+          for icon in viabackportvisuals-client ukus-armor-hud simple-hud-enhanced mouse-tweaks appleskin gamma-utils zoomify betterf3 vbv-minimap jade betteradvancements enchdesc shulkerboxtooltip litematica shieldfixes shieldstatus statuseffecttimer modrinth vbv-potion-hud vbv-inventory-sorter vbv-screenshot-manager optifine polytone mod-configuration mod-configuration-hover mod-disabled; do
             test -s "$icon_root/$icon.png" || { echo "::error::Required VBV mod icon was not installed: $icon_root/$icon.png"; exit 1; }
           done
           python3 - <<'PY'
@@ -429,6 +456,42 @@ jobs:
           PY
           test -s eaglercraft-u2/game/src/main/resources/assets/minecraft/textures/gui/title/background/panorama_0.png
           test -s eaglercraft-u2/game/src/main/resources/assets/minecraft/textures/gui/title/background/panorama_5.png
+          python3 - <<'PYHOOKS'
+          import pathlib, re, sys
+          root = pathlib.Path("eaglercraft-u2/game/src/main/java")
+          res = pathlib.Path("eaglercraft-u2/game/src/main/resources")
+          registry_path = root / "com/melonman106/vbvclient/VBVGeneratedPackMods.java"
+          registry = registry_path.read_text(encoding="utf-8")
+          if "public static VBVEmbeddedPack[] packs()" not in registry:
+              sys.exit("::error::Generated pack registry has no packs() accessor for the pack source")
+          checks = [
+              ("net/minecraft/client/Minecraft.java", "VBV_BUNDLED_PACK_SOURCE"),
+              ("net/minecraft/world/entity/LivingEntity.java", "vbvSetActiveItem"),
+              ("net/minecraft/client/player/LocalPlayer.java", "VBV_SHIELD_LOCAL_TICK"),
+              ("net/minecraft/client/renderer/entity/player/AvatarRenderer.java", "VBV_SHIELD_ARMPOSE"),
+              ("net/minecraft/client/renderer/item/properties/conditional/IsUsingItem.java", "VBV_SHIELD_IS_USING_ITEM"),
+              ("net/minecraft/client/multiplayer/MultiPlayerGameMode.java", "VBV_SHIELD_ATTACK_TRACK"),
+              ("net/minecraft/client/multiplayer/ClientPacketListener.java", "VBV_SHIELD_EXPLOSION"),
+              ("net/minecraft/client/renderer/special/ShieldSpecialRenderer.java", "VBV_SHIELD_STATUS_SUBMITTER"),
+              ("net/minecraft/client/renderer/item/ItemStackRenderState.java", "VBV_SHIELD_STATUS_REDIRECT"),
+              ("net/minecraft/client/gui/render/GuiRenderer.java", "VBV_SHIELD_STATUS_ANIMATE"),
+              ("net/minecraft/client/renderer/entity/layers/PlayerItemInHandLayer.java", "VBV_SHIELD_STATUS_FOCUS"),
+              ("net/minecraft/client/gui/Hud.java", "VBV_STATUS_EFFECT_TIMER"),
+          ]
+          for rel, token in checks:
+              path = root / rel
+              if not path.is_file() or token not in path.read_text(encoding="utf-8"):
+                  sys.exit(f"::error::Native port hook {token} is missing from {rel}")
+          ids = re.findall(r'new VBVEmbeddedPack\("([^"]+)"', registry)
+          for pack_id in ids:
+              pack_dir = res / "vbvclient_packs" / pack_id
+              if not pack_dir.is_dir():
+                  sys.exit(f"::error::Bundled pack directory is missing: {pack_dir}")
+              icon = res / "assets/vbvclient/textures/mods" / pack_id / "pack.png"
+              if not icon.is_file():
+                  sys.exit(f"::error::Bundled pack icon is missing: {icon}")
+          print(f"Verified native port hooks and {len(ids)} bundled pack directories/icons.")
+          PYHOOKS
       - name: Check the cloud shader through the real WebGL2 translator
         shell: bash
         run: bash VBV/test/run-cloud-translator-tests.sh eaglercraft-u2

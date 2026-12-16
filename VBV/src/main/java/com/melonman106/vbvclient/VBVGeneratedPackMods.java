@@ -1,13 +1,16 @@
 package com.melonman106.vbvclient;
 
-/**
- * Generated during the Eaglercraft build from ZIPs in ModsPack/.
- * The repository copy is intentionally empty so the patch remains buildable
- * when no external resource-pack mods have been uploaded.
- */
+/** Generated at build time from {@code ModsPack/*.zip}; empty in the repository. */
 public final class VBVGeneratedPackMods {
+    private static final VBVEmbeddedPack[] PACKS = new VBVEmbeddedPack[0];
+
     private VBVGeneratedPackMods() {}
 
+    public static VBVEmbeddedPack[] packs() {
+        return PACKS;
+    }
+
     public static void register() {
+        // No bundled packs in the repository stub.
     }
 }

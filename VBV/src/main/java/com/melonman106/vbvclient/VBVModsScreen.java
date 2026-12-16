@@ -143,7 +143,7 @@ public final class VBVModsScreen extends Screen {
             else if ("vbv-screenshot-manager".equals(selected.id())) VBVNav.open(new VBVScreenshotsScreen(this));
             else if ("vbv-polytone".equals(selected.id())) VBVNav.open(new VBVPolytoneScreen(this));
             else if ("litematica".equals(selected.id())) VBVNav.open(new VBVLitematicaScreen(this));
-            else if (java.util.Arrays.asList("gamma-utils", "zoomify", "betterf3", "mouse-tweaks", "jade", "betteradvancements", "enchdesc", "custom-crosshair", "shulkerboxtooltip", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads").contains(selected.id()))
+            else if (java.util.Arrays.asList("gamma-utils", "zoomify", "betterf3", "mouse-tweaks", "jade", "betteradvancements", "enchdesc", "custom-crosshair", "shulkerboxtooltip", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads", "shieldfixes", "shieldstatus", "statuseffecttimer").contains(selected.id()))
                 VBVNav.open(new VBVFeatureConfigScreen(this, selected.id(), selected.name()));
         }).bounds(width - 26, RIGHT_PANE_Y, 20, 20)
             .tooltip(Tooltip.create(Component.literal("Config"))).build();
@@ -208,8 +208,6 @@ public final class VBVModsScreen extends Screen {
         String query = searchText.trim().toLowerCase(Locale.ROOT);
         shown.clear();
         for (VBVModInfo info : all) {
-            // Resource packs stay installed and active; they are managed from Options > Resource Packs.
-            if (info.resourcePackMod()) continue;
             if (!query.isEmpty() && !matches(info, query)) continue;
             shown.add(info);
         }
@@ -257,7 +255,7 @@ public final class VBVModsScreen extends Screen {
             || "vbv-polytone".equals(id)
             || "litematica".equals(id)
             || "custom-crosshair".equals(id)
-            || java.util.Arrays.asList("gamma-utils", "zoomify", "betterf3", "mouse-tweaks", "jade", "betteradvancements", "enchdesc", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads").contains(id);
+            || java.util.Arrays.asList("gamma-utils", "zoomify", "betterf3", "mouse-tweaks", "jade", "betteradvancements", "enchdesc", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads", "shieldfixes", "shieldstatus", "statuseffecttimer").contains(id);
     }
 
     /**
@@ -282,9 +280,18 @@ public final class VBVModsScreen extends Screen {
 
     private void toggleSelectedMod() {
         if (selected == null || !VBVModToggles.canToggle(selected.id())) return;
+        boolean bundledPack = VBVEmbeddedPacks.isPackId(selected.id());
         VBVModToggles.setEnabled(selected.id(), !VBVModToggles.isEnabled(selected.id()));
         updateDisableButton();
         rebuildDescription();
+        if (bundledPack) {
+            try {
+                Minecraft minecraft = Minecraft.getInstance();
+                if (minecraft != null) minecraft.reloadResourcePacks();
+            } catch (RuntimeException ignored) {
+                // The next resource reload still picks up the saved switch.
+            }
+        }
     }
 
     private void toggleFavorite() {
@@ -302,7 +309,7 @@ public final class VBVModsScreen extends Screen {
 
     private void updateFavoriteButton() {
         if (favoriteButton == null) return;
-        boolean visible = selected != null && !selected.resourcePackMod();
+        boolean visible = selected != null;
         favoriteButton.visible = visible;
         if (!visible) return;
         boolean favorite = favorites.contains(selected.id());
@@ -455,7 +462,7 @@ public final class VBVModsScreen extends Screen {
     private void drawCount(GuiGraphicsExtractor graphics) {
         // Resource packs are installed and active but are not listed here, so do not count them in "Showing x/y".
         int total = 0;
-        for (VBVModInfo info : all) if (!info.resourcePackMod()) total++;
+        for (VBVModInfo info : all) total++;
         String full = shown.size() == total ? "Showing " + total + " mods" : "Showing " + shown.size() + "/" + total + " mods";
         String text = full; if (filtersShown && searchBoxX + font.width(full) > filtersX - 5) text = shown.size() + " mods";
         graphics.text(font, text, searchBoxX, 52, 0xFFFFFFFF, true);

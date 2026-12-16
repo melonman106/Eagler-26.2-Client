@@ -76,11 +76,27 @@ public final class VBVInstances {
         // Litematica joined the switchable mods after the first launcher instances were saved. Add it
         // once to every saved instance so it starts on like the other defaults; a later choice to
         // turn it off is kept because the schema marker is already set.
-        if (!"2".equals(VBVConfigStore.readString("launcher.instances.schema", ""))) {
+        String schema = VBVConfigStore.readString("launcher.instances.schema", "");
+        if (!"2".equals(schema) && !"3".equals(schema)) {
             for (Instance instance : INSTANCES) {
                 instance.builtins.add("litematica");
             }
             VBVConfigStore.writeString("launcher.instances.schema", "2");
+            schema = "2";
+            save();
+        }
+        // Bundled resource packs became switchable after the first launcher instances were saved.
+        // Add them once to every saved instance so they start on; a later choice to turn one off is kept.
+        if (!"3".equals(schema)) {
+            for (Instance instance : INSTANCES) {
+                for (VBVEmbeddedPack pack : VBVEmbeddedPacks.all()) {
+                    if (pack != null) instance.builtins.add(pack.id());
+                }
+                for (String id : new String[] {"shieldfixes", "shieldstatus", "statuseffecttimer"}) {
+                    instance.builtins.add(id);
+                }
+            }
+            VBVConfigStore.writeString("launcher.instances.schema", "3");
             save();
         }
         Instance active = find(activeId);

@@ -7,6 +7,7 @@ import java.util.Map;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.melonman106.vbvclient.mods.ModButtonsScreen;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientResourceEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
@@ -110,10 +111,12 @@ public final class VBVClient {
             "Saves every screenshot as a PNG in the managed storage folder and lists, opens, downloads or deletes them.", "vbvclient:textures/mods/vbv-screenshot-manager.png");
         reg("chatheads", "Chat Heads", "1.5.3", "dzwdz",
             "Draws each player's skin head beside their chat messages in a reserved gutter, with the chat text shifted right so heads never cover a message. The Tab player list shows the same faces; vanilla only fills it on online-mode connections.", "vbvclient:textures/mods/chatheads.png");
-        // The 3D layers themselves come from AlphaLeoli's resource pack, which the build bundles into
-        // ModsPack/. This entry only lists it in the Mods screen (there is nothing to configure here).
-        reg("3d-skin-layers-pack", "3D Skin Layers", "1.5.3", "AlphaLeoli",
-            "AlphaLeoli's 3D Skin Layers resource pack, bundled in ModsPack: gives every drawn pixel of the jacket, sleeves, pants and hat its own 3D cube through the pack's custom entity models.", "vbvclient:textures/mods/3d-skin-layers.png");
+        reg("shieldfixes", "Shield Fixes", "2.1.0", "Walksy (design), VBV (port)",
+            "Keeps remote shields visually in sync, fixes remote shield arm poses and plays shield block and break sounds for remote players and explosions.", "vbvclient:textures/mods/shieldfixes.png");
+        reg("shieldstatus", "Shield Status", "4.2.1", "Walksy (design), VBV (port)",
+            "Colours shields by state: enabled, rising, blocking and disabled by an axe, with optional colour interpolation and greyscale textures.", "vbvclient:textures/mods/shieldstatus.png");
+        reg("statuseffecttimer", "Status Effect Timer", "2.0.0", "magicus (design), VBV (port)",
+            "Shows each active effect's remaining time under its HUD icon and its amplifier level at the icon's top right. While on, it replaces the Potion HUD panel so the two do not overlap.", "vbvclient:textures/mods/statuseffecttimer.png");
         reg("punchy", "Punchy", "port", "Punchy team (pack format), VBV (port)",
             "First-person arm and item animations from Punchy resource packs: the pack's animation clips and item rules replace the vanilla hand pose, with adjustable item offsets.", "vbvclient:textures/mods/punchy.png");
         // OptiFine and Polytone are not separate mods here: the client reads their pack formats
@@ -124,8 +127,8 @@ public final class VBVClient {
         reg("vbv-polytone", "Polytone", "port", "MehVahdJukaar (format), VBV (port)",
             "Reads Polytone resource packs: config entries and conditional overlays, block and biome colours, biome sky/fog/cloud attributes, custom particles, particle emitters and particle modifiers. Custom sky textures, lightmaps, post shaders, 3-D and GPU particle models, sounds and GUI edits are not ported; core shaders from selected overlays load through the engine.",
             "vbvclient:textures/mods/polytone.png");
-        registerFabricCallbacks();
         VBVGeneratedPackMods.register();
+        registerFabricCallbacks();
     }
 
     private static void registerFabricCallbacks() {
@@ -137,6 +140,7 @@ public final class VBVClient {
 
         // Zoomify restores the player's normal FOV as soon as a screen opens.
         ScreenEvents.AFTER_INIT.register((screen, width, height) -> VBVExtraFeatures.onScreenOpened());
+        ClientResourceEvents.RELOAD.register(client -> VBVShieldStatus.onResourceReload());
 
         // Shared post-vanilla HUD phase for the native HUD ports.
         HudRenderCallback.EVENT.register((client, graphics, tickCounter) -> {
@@ -161,6 +165,7 @@ public final class VBVClient {
             VBVFriends.tick(client);
             VBVVoice.tick();
             VBVInventorySorter.tick(client);
+            VBVShieldState.tick();
             VBVPolytone.tick();
             VBVWorldMap.tick();
             // The HUD hook does not run on the world-loading screen. Checking here too means a heap

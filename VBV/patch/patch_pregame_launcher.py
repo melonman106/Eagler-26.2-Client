@@ -16,9 +16,11 @@ Play.
 """
 from pathlib import Path
 import base64
+import json
 import re
 import shutil
 import sys
+import zipfile
 
 import build_stamp
 
@@ -64,6 +66,88 @@ else:
     print("[VBV pre-game] Wispcraft injector is not vendored; the Settings row stays hidden")
 
 launcher = TEMPLATE.read_text(encoding="utf-8").strip()
+
+
+def _safe_mod_id(stem):
+    value = re.sub(r"[^a-zA-Z0-9._-]+", "-", stem.strip().lower())
+    value = re.sub(r"-+", "-", value).strip("-._")
+    return value or "resource-pack-mod"
+
+
+def _display_name(stem):
+    value = re.sub(r"[_-]+", " ", re.sub(r"\u00a7.", "", stem)).strip()
+    return value or "Resource Pack"
+
+
+def _text_from_component(value):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return "".join(_text_from_component(part) for part in value)
+    if isinstance(value, dict):
+        if "text" in value:
+            return str(value["text"])
+        if "translate" in value:
+            return str(value["translate"])
+        if "extra" in value:
+            return _text_from_component(value["extra"])
+    return str(value)
+
+
+def _read_pack_description(zippath):
+    try:
+        with zipfile.ZipFile(zippath) as zf:
+            names = [n.replace("\\", "/").lstrip("/") for n in zf.namelist()]
+            root = ""
+            if "pack.mcmeta" not in names:
+                for prefix in sorted({n.split("/", 1)[0] for n in names if "/" in n}):
+                    if f"{prefix}/pack.mcmeta" in names:
+                        root = prefix + "/"
+                        break
+            meta = json.loads(zf.read(root + "pack.mcmeta").decode("utf-8"))
+            pack = meta.get("pack", {}) if isinstance(meta, dict) else {}
+            if isinstance(pack, dict) and "description" in pack:
+                return _text_from_component(pack["description"])
+    except (OSError, KeyError, UnicodeDecodeError, ValueError, zipfile.BadZipFile):
+        pass
+    return ""
+
+
+def _bundled_pack_entries():
+    mods_pack = Path(__file__).resolve().parent.parent.parent / "ModsPack"
+    if not mods_pack.is_dir():
+        return []
+    rows = []
+    for zippath in sorted(p for p in mods_pack.rglob("*.zip") if p.is_file() and "__MACOSX" not in p.parts):
+        mod_id = _safe_mod_id(zippath.stem)
+        name = _display_name(zippath.stem)
+        description = re.sub(r"\u00a7.", "", _read_pack_description(zippath))
+        description = re.sub(r"\s+", " ", description).strip()
+        if not description:
+            description = "Bundled resource pack."
+        if len(description) > 96:
+            description = description[:93].rstrip() + "..."
+        rows.append(
+            "{ id: %s, name: %s, desc: %s, pack: true }"
+            % (
+                json.dumps(mod_id, ensure_ascii=True),
+                json.dumps(name, ensure_ascii=True),
+                json.dumps(description, ensure_ascii=True),
+            )
+        )
+    return rows
+
+
+_pack_marker = "/* __VBV_BUNDLED_PACK_ENTRIES__ */"
+if _pack_marker not in launcher:
+    raise SystemExit("::error::VBV pre-game launcher: bundled-pack marker is missing from the template")
+_pack_rows = _bundled_pack_entries()
+launcher = launcher.replace(
+    _pack_marker,
+    (",\n    " + ",\n    ".join(_pack_rows)) if _pack_rows else "",
+    1,
+)
+print(f"[VBV pre-game] {len(_pack_rows)} bundled resource-pack switches in the launcher")
 
 # Build identity: the footer and the Settings page show the same stamp that the host serves in
 # vbv-build.txt, so a page that came from an old cache can be seen at a glance.
@@ -143,7 +227,7 @@ def _verify_common(html, rel):
             raise SystemExit(
                 f"::error::VBV pre-game launcher verification in {rel}: {token!r} found {count} time(s); expected {expected}"
             )
-    for placeholder in ("__VBV_MODRINTH_LOGO__", "__VBV_BUILD__", "__VBV_BUILD_DATE__"):
+    for placeholder in ("__VBV_MODRINTH_LOGO__", "__VBV_BUILD__", "__VBV_BUILD_DATE__", "__VBV_BUNDLED_PACK_ENTRIES__"):
         if placeholder in html:
             raise SystemExit(f"::error::VBV pre-game launcher: the {placeholder} placeholder remains in {rel}")
     if build_stamp.stamp() not in html:

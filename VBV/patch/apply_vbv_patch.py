@@ -47,6 +47,10 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_ctm_hooks.py",
     "patch_polytone_hooks.py",
     "patch_boot_hooks.py",
+    "patch_embedded_packs.py",
+    "patch_shieldfixes_hooks.py",
+    "patch_shieldstatus_hooks.py",
+    "patch_statuseffecttimer_hooks.py",
     "patch_boot_splash.py",
     "patch_pregame_launcher.py",
     "patch_loading_theme.py",
@@ -83,6 +87,7 @@ runner_source = Path(__file__).read_text(encoding="utf-8")
 required_order_tokens = (
     "subprocess.run([sys.executable, str(sanitize)",
     "subprocess.run([sys.executable, str(upstream_path)",
+    "subprocess.run([sys.executable, str(embedded_packs)",
     "subprocess.run([sys.executable, str(post)",
     "subprocess.run([sys.executable, str(cloud_rendering)",
     "subprocess.run([sys.executable, str(keybind_dispatch)",
@@ -119,6 +124,9 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(social_hook)",
     "subprocess.run([sys.executable, str(mod_worldgen)",
     "subprocess.run([sys.executable, str(litematica)",
+    "subprocess.run([sys.executable, str(shieldfixes_hooks)",
+    "subprocess.run([sys.executable, str(shieldstatus_hooks)",
+    "subprocess.run([sys.executable, str(statuseffecttimer_hooks)",
     "subprocess.run([sys.executable, str(slice_guard)",
     "subprocess.run([sys.executable, str(world_backup)",
     "subprocess.run([sys.executable, str(js_long_checker)",
@@ -399,6 +407,16 @@ if upstream.count(extract_def) != 1:
 upstream = upstream.replace(extract_def, (font_helper + "\n\n").encode("utf-8") + extract_def, 1)
 print("[VBV font compatibility] pack font definitions are merged into the native ones; custom glyphs are enabled.")
 
+# Embedded packs are now real pack layers rather than a flattened resource merge: each ModsPack zip
+# has its own resource tree, so the Mods screen can switch it on or off and reload resource packs.
+extract_replacement = (PATCH_DIR / "embedded_pack_extract.py").read_text(encoding="utf-8")
+extract_start = upstream.find(b"def extract_resource_pack(zippath, mod_id):\n")
+extract_end = upstream.find(b"\npack_entries = []\n", extract_start)
+if extract_start < 0 or extract_end < 0:
+    raise SystemExit("::error::Expected bundled resource-pack extractor was not found")
+upstream = upstream[:extract_start] + extract_replacement.encode("utf-8") + upstream[extract_end:]
+print("[VBV packs] bundled resource packs are extracted as layered packs with per-pack toggle support.")
+
 # The V (Mods) and M (World Map) hotkeys fired in every screen unless a text box had focus, so M
 # opened the map from the inventory, the creative menu, a book or a sign. Only open them from the
 # plain game view.
@@ -416,6 +434,10 @@ try:
     subprocess.run([sys.executable, str(upstream_path), *sys.argv[1:]], check=True)
 finally:
     upstream_path.unlink(missing_ok=True)
+
+embedded_packs = PATCH_DIR / "patch_embedded_packs.py"
+if embedded_packs.is_file():
+    subprocess.run([sys.executable, str(embedded_packs), *sys.argv[1:]], check=True)
 
 post = CLIENT_SIDE / "patch/post_vbv_fixes.py"
 if post.is_file():
@@ -713,6 +735,17 @@ if mod_worldgen.is_file():
 litematica = PATCH_DIR / "patch_litematica.py"
 if litematica.is_file():
     subprocess.run([sys.executable, str(litematica), *sys.argv[1:]], check=True)
+
+# Native ports of ShieldFixes, ShieldStatus and Status Effect Timer.
+shieldfixes_hooks = PATCH_DIR / "patch_shieldfixes_hooks.py"
+if shieldfixes_hooks.is_file():
+    subprocess.run([sys.executable, str(shieldfixes_hooks), *sys.argv[1:]], check=True)
+shieldstatus_hooks = PATCH_DIR / "patch_shieldstatus_hooks.py"
+if shieldstatus_hooks.is_file():
+    subprocess.run([sys.executable, str(shieldstatus_hooks), *sys.argv[1:]], check=True)
+statuseffecttimer_hooks = PATCH_DIR / "patch_statuseffecttimer_hooks.py"
+if statuseffecttimer_hooks.is_file():
+    subprocess.run([sys.executable, str(statuseffecttimer_hooks), *sys.argv[1:]], check=True)
 
 # Slice guard: GPU buffer uploads clip to their destination slice instead of throwing, and the CPU
 # staging copy builds its view without the injected ByteBuffer.slice(int,int) overload.

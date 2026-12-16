@@ -38,7 +38,7 @@ for source in SRC.rglob("*.java"):
 icon_root=CLIENT/"PackIcons";icon_dst=RES/"assets/vbvclient/textures/mods";icon_dst.mkdir(parents=True,exist_ok=True)
 # The two native ports ship with uploaded icons; those files are part of the build, not an optional
 # extra. Fail the patch stage if one disappears instead of shipping a blank button.
-for required_icon in ("BetterAdvancements.png", "EnchantmentDescriptions.png"):
+for required_icon in ("BetterAdvancements.png", "EnchantmentDescriptions.png", "ShieldFixes.png", "ShieldStatus.png", "StatusEffectTimer.png"):
     if not (icon_root / required_icon).is_file():
         raise RuntimeError(f"Required mod icon is missing: {icon_root / required_icon}")
 try:
@@ -65,7 +65,7 @@ def install_icon(src,dst,crop=False):
   canvas.alpha_composite(icon,((64-icon.width)//2,(64-icon.height)//2))
   icon=canvas
  icon.save(dst,"PNG")
-for a,b in (("ShulkerBoxTooltips.jpeg","shulkerboxtooltip.png"),("Viabackportvisuals-client.png","viabackportvisuals-client.png"),("PotionHud.png","vbv-potion-hud.png"),("InventorySorter.png","vbv-inventory-sorter.png"),("ScreenshotManager.png","vbv-screenshot-manager.png"),("crosshair.png","crosshair.png"),("chat.png","chatheads.png"),("skin.png","3d-skin-layers.png"),("optifine.jpeg","optifine.png"),("punchy.jpeg","punchy.png"),("polytone.png","polytone.png"),("AppleSkin.png","appleskin.png"),("AmourHud.png","ukus-armor-hud.png"),("BetterF3.png","betterf3.png"),("gamma.png","gamma-utils.png"),("Jade.png","jade.png"),("Minimap.png","vbv-minimap.png"),("MouseTweaks.jpg","mouse-tweaks.png"),("Zoomify.png","zoomify.png"),("BetterAdvancements.png","betteradvancements.png"),("EnchantmentDescriptions.png","enchdesc.png"),("Limatica.png","litematica.png")):
+for a,b in (("ShulkerBoxTooltips.jpeg","shulkerboxtooltip.png"),("Viabackportvisuals-client.png","viabackportvisuals-client.png"),("PotionHud.png","vbv-potion-hud.png"),("InventorySorter.png","vbv-inventory-sorter.png"),("ScreenshotManager.png","vbv-screenshot-manager.png"),("crosshair.png","crosshair.png"),("chat.png","chatheads.png"),("skin.png","3d-skin-layers.png"),("optifine.jpeg","optifine.png"),("punchy.jpeg","punchy.png"),("polytone.png","polytone.png"),("AppleSkin.png","appleskin.png"),("AmourHud.png","ukus-armor-hud.png"),("BetterF3.png","betterf3.png"),("gamma.png","gamma-utils.png"),("Jade.png","jade.png"),("Minimap.png","vbv-minimap.png"),("MouseTweaks.jpg","mouse-tweaks.png"),("Zoomify.png","zoomify.png"),("BetterAdvancements.png","betteradvancements.png"),("EnchantmentDescriptions.png","enchdesc.png"),("Limatica.png","litematica.png"),("ShieldFixes.png","shieldfixes.png"),("ShieldStatus.png","shieldstatus.png"),("StatusEffectTimer.png","statuseffecttimer.png")):
  src=icon_root/a
  if not src.is_file():continue
  install_icon(src,icon_dst/b)
@@ -164,17 +164,22 @@ if hud_candidates:
  t = re.sub(r"(?m)^\s*// VBV_CUSTOM_CROSSHAIR_RENDER\s*\n?", "", t)
  # The native Potion HUD replaces the vanilla effect icon row while it is enabled.
  marker="VBV_POTION_HUD_SUPPRESS"
+ old_suppress="if (com.melonman106.vbvclient.VBVPotionHud.enabled) {"
+ new_suppress="if (com.melonman106.vbvclient.VBVPotionHud.enabled && !com.melonman106.vbvclient.VBVStatusEffectTimer.enabled) {"
+ if marker in t and old_suppress in t:
+  t=t.replace(old_suppress,new_suppress,1)
  if marker not in t:
   t,n=re.subn(
    r"(?m)^([ \t]*)private void extractEffects\(final GuiGraphicsExtractor \w+, final DeltaTracker \w+\) \{\n",
    lambda m: (
     m.group(0)
-    + m.group(1) + "   // " + marker + ": the Potion HUD draws the active effects instead.\n"
-    + m.group(1) + "   if (com.melonman106.vbvclient.VBVPotionHud.enabled) {\n"
+    + m.group(1) + "   // " + marker + ": the Potion HUD draws the active effects instead, unless Status Effect Timer takes over.\n"
+    + m.group(1) + "   " + new_suppress + "\n"
     + m.group(1) + "      return;\n"
     + m.group(1) + "   }\n"
    ),
-   t,count=1)
+   t,count=1
+  )
   if n!=1: raise RuntimeError("Could not find Hud.extractEffects for the Potion HUD suppression hook")
  # Fabric-shaped HUD render callback: run after native HUD state collection.
  hud_marker="VBV_FABRIC_HUD_RENDER_CALLBACK"

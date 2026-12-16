@@ -41,11 +41,13 @@ EDITS = [
         "// VBV_MODS_HOOK: resource-pack-source",
         "      this.resourcePackRepository = new PackRepository(clientPackSource, this.downloadedPackSource.createRepositorySource(), directoryPacks);\n",
         "      // VBV_MODS_HOOK: resource-pack-source\n"
+        "      // VBV_BUNDLED_PACK_SOURCE: imported mods and bundled packs share this repository.\n"
         "      this.resourcePackRepository = new PackRepository(\n"
         "         clientPackSource,\n"
         "         this.downloadedPackSource.createRepositorySource(),\n"
         "         directoryPacks,\n"
-        "         new com.melonman106.vbvclient.mods.ModPackSource()\n"
+        "         new com.melonman106.vbvclient.mods.ModPackSource(),\n"
+        "         new com.melonman106.vbvclient.VBVEmbeddedPackSource()\n"
         "      );\n",
     ),
     (

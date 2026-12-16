@@ -125,12 +125,15 @@ The client uses Java source injection to integrate the modifications directly in
 | Simple HUD Enhanced | Additional HUD functionality |
 | Mouse Tweaks | Improved inventory interaction |
 | Worldmap | Worldmap and explored-chunk mapping |
-| Potion HUD | Active effect icons, amplifier and remaining time (replaces the vanilla icons while enabled) |
+| Potion HUD | Active effect icons, amplifier and remaining time (replaces the vanilla icons while enabled; yielded to Status Effect Timer when that is on) |
+| ShieldFixes | Fixes shield blocking for remote players and restores shield block/break sounds |
+| ShieldStatus | Colours player shields by their status, with optional interpolation, grayscale textures and enabled/disabled/rising/using tints |
+| Status Effect Timer | Effect duration, amplifier and timer text on the HUD (takes over from Potion HUD while enabled) |
 | Inventory Sorter | Orders the 27 backpack slots or the open storage block and merges partial stacks (R by default) |
 | Screenshot Manager | Saves screenshots into the storage folder and lists them |
 | Chat Heads | Draws the sender's skin head beside each player chat line (only that message is indented) and in the Tab player list |
 
-Additional resource-pack-based client modifications are imported from the `ModsPack/` directory. The bundled 3D Skin Layers pack is listed in the Mods screen without a config screen; its player models are read through the custom entity model pipeline.
+Every resource pack bundled from the `ModsPack/` directory is imported as its own embedded resource pack and listed in the Mods screen. Each one has its own on/off switch there: turning a pack off stops it from supplying any resources on the next resource reload, and turning it back on restores them. The bundled packs layer above the vanilla assets and below the player's own packs, and the Resource Packs screen hides them because the Mods screen manages them. The switches are saved with the rest of the config and also appear in the pre-game launcher; the 3D Skin Layers pack is one of these toggleable packs and its player models still go through the custom entity model pipeline.
 
 Every listed mod that has a runtime feature can be turned off and back on from the Mods screen: the square button with the crossed-out icon sits beside the square Config button, and while a mod is off its Config page stays visible but cannot be opened. The switch is the same one the mod's own config page uses, so the two always agree, and the choice is saved like any other setting.
 
@@ -346,7 +349,8 @@ proportion at any window size or GUI scale (a lower GUI scale just makes the tex
   (accent colour).
 - **Options > Resource Packs** now has a **Modrinth** icon in the top-right corner (the Modrinth mark from
   `VBV/PackIcons/modrinth.png`) that opens the Modrinth pack browser. The footer keeps only
-  *Import Pack...* and *Done*. Resource packs are no longer listed in the Mods menu; they still work
+  *Import Pack...* and *Done*. The bundled `ModsPack` resource packs are listed in the Mods menu so
+  each one can be switched on and off; other resource packs still work through Options > Resource Packs
   exactly as before. Installs also fetch the pack's **required dependency packs** (up to eight, three
   levels deep) and queue them behind it, so a pack that depends on another one works on the first
   try. The browser's **UPDATES** button compares every pack it installed with the newest Modrinth
@@ -494,6 +498,20 @@ draws it (with the pack's textures) in the vanilla orientation. The build fails 
 copied again. A pack that replaces the shield's item definition (`items/shield.json`, as Enchantment
 Outlines does for its glowing overlay) also gets the game's own 180 degree shield rotation put back on
 every special shield model, because without it the shield faces the player instead of the world.
+
+- **ShieldFixes** is a native port of the 26.2 Fabric mod. It syncs remote players' shield use and
+arm poses, adds the missing block and break sounds for remote shields, and handles shield break-sound
+attribution and explosion block sounds. Its **Factor delay** switch is in its config page.
+- **ShieldStatus** is a native port of the 26.2 Fabric mod. It colours player shields by status
+(enabled, disabled, rising and using) with optional colour interpolation and grayscale textures, and
+lets the player choose which players are shown. The original mod's custom cropped banner textures are
+not shipped; the shield colours are still drawn with the vanilla shield model, and each colour cycles
+through a fixed palette in the config page.
+- **Status Effect Timer** is a native port of the 26.2 Fabric mod. It draws the remaining duration,
+timer text and amplifier on the HUD effects. While it is enabled it takes precedence over the built-in
+Potion HUD so the two rows do not overlap; turning it off brings the Potion HUD back when that is on.
+All three mods have on/off switches in the Mods screen, config pages for their options, and per-instance
+switches in the pre-game launcher.
 
 ## Herz Client API
 
