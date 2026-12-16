@@ -261,7 +261,7 @@ The build preserves the core Minecraft font atlas while supporting additional fo
 
 ### Included Resource Assets
 
-- AppleSkin texture atlas.
+- AppleSkin default saturation atlas, bundled as a base resource so the overlay still draws when the Unique Dark UI pack is disabled. Unique Dark overrides it while enabled.
 - Embedded resource-pack client modifications.
 - Custom font resources.
 - Animated menu panoramas (one entry per file in `VBV/panorama/`).

@@ -5,6 +5,7 @@ from urllib.request import Request, urlopen
 import hashlib
 import os
 import subprocess
+import struct
 import sys
 import zipfile
 import ast
@@ -81,6 +82,15 @@ for script in sorted(PATCH_DIR.rglob("*.py")):
     except SyntaxError as exc:
         raise SystemExit(f"::error::Patch script syntax error in {script}: {exc}") from exc
 print(f"[VBV preflight] Python syntax validated for {len(list(PATCH_DIR.rglob('*.py')))} patch scripts.")
+
+# The base resource overlay must always contain AppleSkin's default saturation atlas so the overlay
+# still draws when the bundled Unique Dark pack is disabled. Fail early on a local run too.
+apple_icons = PATCH_DIR / "resources" / "assets" / "appleskin" / "textures" / "icons.png"
+if not apple_icons.is_file():
+    raise SystemExit(f"::error::Base AppleSkin saturation atlas is missing: {apple_icons}")
+_apple_data = apple_icons.read_bytes()
+if _apple_data[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", _apple_data[16:24]) != (256, 256):
+    raise SystemExit(f"::error::Base AppleSkin saturation atlas is not a valid 256x256 PNG: {apple_icons}")
 
 # Guard the order of transformations that depend on earlier generated files.
 runner_source = Path(__file__).read_text(encoding="utf-8")

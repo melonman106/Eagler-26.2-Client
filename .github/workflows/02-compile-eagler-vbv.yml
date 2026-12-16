@@ -482,6 +482,13 @@ jobs:
               path = root / rel
               if not path.is_file() or token not in path.read_text(encoding="utf-8"):
                   sys.exit(f"::error::Native port hook {token} is missing from {rel}")
+          import struct
+          apple_icons = res / "assets/appleskin/textures/icons.png"
+          if not apple_icons.is_file():
+              sys.exit("::error::Base AppleSkin saturation atlas is missing")
+          apple_data = apple_icons.read_bytes()
+          if apple_data[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", apple_data[16:24]) != (256, 256):
+              sys.exit("::error::Base AppleSkin saturation atlas is not a valid 256x256 PNG")
           ids = re.findall(r'new VBVEmbeddedPack\("([^"]+)"', registry)
           for pack_id in ids:
               pack_dir = res / "vbvclient_packs" / pack_id

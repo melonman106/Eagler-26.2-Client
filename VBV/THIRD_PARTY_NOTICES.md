@@ -1,5 +1,9 @@
 # Third-party notices
 
+## AppleSkin
+
+The default AppleSkin saturation overlay atlas (`assets/appleskin/textures/icons.png`) comes from the supplied AppleSkin build (`appleskin-fabric-mc26.2-3.0.10.zip`). AppleSkin is released into the public domain under the Unlicense.
+
 ## Better Advancements
 
 The native advancement screen follows the layout and interaction style of [Better Advancements](https://github.com/way2muchnoise/BetterAdvancements) by way2muchnoise. It is an independent implementation: no upstream code or artwork is included, and the icon was drawn for this project. Better Advancements is distributed under its author's "Don't Be a Jerk" non-commercial care-free license.
