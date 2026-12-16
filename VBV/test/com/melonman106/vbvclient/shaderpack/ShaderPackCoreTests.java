@@ -421,7 +421,7 @@ public final class ShaderPackCoreTests {
         "uniform.float.a = 1",
         "variable.float.b = 2",
         "version.1.12.2 = F5",
-        "#ifdef MC_OS_OTHER",
+        "#ifdef MC_OS_MAC",
         "os = other",
         "#endif",
         "#if MC_VERSION >= 11605",

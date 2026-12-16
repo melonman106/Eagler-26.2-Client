@@ -288,6 +288,21 @@ public final class GlslTranslatorTests {
         GlslTranslator.Result k = fragment("void main() { float input = 1.0; float sample = input * 2.0; }");
         check(has(k.text, "floatvbv_r_input=1.0;") && has(k.text, "floatvbv_r_sample=vbv_r_input*2.0;"), "names ES keeps for itself are prefixed");
 
+        // a variable named like a function ES 3.00 has (the block texture sampler is called "texture" in many packs) is renamed, a call is not
+        GlslTranslator.Result tx = fragment("uniform sampler2D texture;\nin vec2 uv;\nvoid main() {\n  vec4 c = texture2D(texture, uv);\n  float round = 2.0;\n"
+            + "  c.a = round + float(isnan(c.r));\n  gl_FragData[0] = c;\n}\n");
+        check(has(tx.text, "uniformsampler2Dvbv_v_texture;") && has(tx.text, "c=texture(vbv_v_texture,uv);"), "a sampler named texture does not hide the texture function: " + tx.text);
+        check(has(tx.text, "floatvbv_v_round=2.0;") && has(tx.text, "c.a=vbv_v_round+float(isnan(c.r));"), "a variable named round is renamed, the isnan call is not");
+        check(tx.uniforms.containsKey("vbv_v_texture"), "the renamed sampler is listed as a uniform: " + tx.uniforms.keySet());
+        GlslTranslator.Result calls = fragment("#version 130\nuniform sampler2D a;\nin vec2 uv;\nvoid main() { gl_FragData[0] = texture(a, uv) + vec4(round(uv.x)); }\n");
+        check(has(calls.text, "texture(a,uv)+vec4(round(uv.x))") && !has(calls.text, "vbv_v_"), "calls of those functions are left alone: " + calls.text);
+
+        // gl_FogFragCoord is a varying the vertex shader writes and the fragment shader reads
+        GlslTranslator.Result fv = vertex("void main() {\n  gl_Position = ftransform();\n  gl_FogFragCoord = length(gl_Position.xyz);\n}\n");
+        GlslTranslator.Result ff = fragment("void main() {\n  gl_FragData[0] = vec4(gl_FogFragCoord * 0.01);\n}\n");
+        check(has(fv.text, "outfloatvbv_FogFragCoord;") && has(fv.text, "vbv_FogFragCoord=length(gl_Position.xyz);") && fv.problems.isEmpty(), "gl_FogFragCoord in a vertex shader: " + fv.text + fv.problems);
+        check(has(ff.text, "infloatvbv_FogFragCoord;") && has(ff.text, "vec4(vbv_FogFragCoord*0.01)") && ff.problems.isEmpty(), "gl_FogFragCoord in a fragment shader: " + ff.text + ff.problems);
+
         GlslTranslator.Result n = vertex("uniform float viewWidth;\nvoid main() {\n  vec4 p = projectionMatrix * modelViewMatrix * vec4(vaPosition, 1.0);\n"
             + "  gl_Position = p; }\n");
         check(has(n.text, "vbv_ProjectionMatrix*vbv_ModelViewMatrix*vec4((vbv_Vertex.xyz),1.0)"), "newer names map to the compatibility ones: " + n.text);
@@ -303,7 +318,9 @@ public final class GlslTranslatorTests {
     private static void translatorMacros() {
         GlslTranslator.Result r = fragment("#if MC_VERSION >= 11300\nint a;\n#endif\n#ifdef IS_IRIS\nint iris;\n#endif\n#ifdef MC_OS_MAC\nint mac;\n#endif\n"
             + "uniform int renderStage;\nvoid main() {\n  bool sun = renderStage == MC_RENDER_STAGE_SUN;\n  bool moon = renderStage == MC_RENDER_STAGE_MOON;\n}\n");
-        check(has(r.text, "inta;") && !has(r.text, "intiris;") && !has(r.text, "intmac;"), "loader macros decide the #if lines");
+        check(has(r.text, "inta;") && !has(r.text, "intiris;") && has(r.text, "intmac;"), "loader macros decide the #if lines (MC_OS_MAC is on: WebGL2 has no images or compute, like macOS)");
+        GlslTranslator.Result q = fragment("out vec4 o;\nvoid main() { o = vec4(MC_RENDER_QUALITY * 0.25 + MC_SHADOW_QUALITY); }\n");
+        check(q.problems.isEmpty() && has(q.text, "o=vec4(1.0*0.25+1.0);"), "MC_RENDER_QUALITY and MC_SHADOW_QUALITY are 1.0: " + q.problems + " " + q.text);
         Map<String, String> m = GlslTranslator.sourceMacros();
         check(!m.get("MC_RENDER_STAGE_SUN").equals(m.get("MC_RENDER_STAGE_MOON")), "render stages differ");
         java.util.Set<String> values = new java.util.HashSet<>();
