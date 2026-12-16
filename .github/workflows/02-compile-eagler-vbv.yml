@@ -72,6 +72,10 @@ jobs:
         shell: bash
         run: python3 VBV/test/check_mouse_tweak_patch.py
 
+      - name: Check the resource pack priority patch
+        shell: bash
+        run: python3 VBV/test/check_pack_priority.py
+
       - name: Restore verified resource overlay from the U2 Setup kit
         shell: bash
         run: |
@@ -477,6 +481,8 @@ jobs:
               ("net/minecraft/client/gui/render/GuiRenderer.java", "VBV_SHIELD_STATUS_ANIMATE"),
               ("net/minecraft/client/renderer/entity/layers/PlayerItemInHandLayer.java", "VBV_SHIELD_STATUS_FOCUS"),
               ("net/minecraft/client/gui/Hud.java", "VBV_STATUS_EFFECT_TIMER"),
+              ("net/minecraft/server/packs/repository/PackRepository.java", "VBV_PACK_PRIORITY"),
+              ("com/melonman106/vbvclient/VBVPackPriority.java", "VBVEmbeddedPackSource.ID_PREFIX"),
           ]
           for rel, token in checks:
               path = root / rel

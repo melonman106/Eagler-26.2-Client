@@ -153,7 +153,7 @@ def patch_resource_pack_visibility():
     if marker in text:
         print("[VBV packs] resource-pack screen already hides bundled packs")
         return
-    prefix = '"vbvpack/"'
+    prefix = "com.melonman106.vbvclient.VBVEmbeddedPackSource.ID_PREFIX"
     old_unselected = "      return this.unselected.stream().map(x$0 -> new PackSelectionModel.UnselectedPackEntry(x$0));\n"
     new_unselected = (
         "      // " + marker + ": bundled VBV packs are switched in the Mods screen.\n"
@@ -174,6 +174,29 @@ def patch_resource_pack_visibility():
     print("[VBV packs] resource-pack screen hides bundled packs (managed in Mods screen)")
 
 
+def patch_resource_pack_priority():
+    repo = GAME / "net/minecraft/server/packs/repository/PackRepository.java"
+    if not repo.is_file():
+        raise RuntimeError(f"PackRepository.java is missing: {repo}")
+    text = repo.read_text(encoding="utf-8")
+    marker = "VBV_PACK_PRIORITY"
+    if marker in text:
+        print("[VBV packs] repository already keeps ordinary packs above VBV packs")
+        return
+    old = "      return ImmutableList.copyOf(selectedAndPresent);\n"
+    if text.count(old) != 1:
+        raise RuntimeError("Could not locate PackRepository.rebuildSelected return")
+    new = (
+        "      // " + marker + ": ordinary resource packs layer above bundled VBV and imported mod packs.\n"
+        "      com.melonman106.vbvclient.VBVPackPriority.enforce(selectedAndPresent);\n"
+        "\n"
+        + old
+    )
+    repo.write_text(text.replace(old, new, 1), encoding="utf-8")
+    print("[VBV packs] ordinary resource packs layer above bundled VBV packs in PackRepository")
+
+
 entries = collect_packs()
 write_generated_class(entries)
 patch_resource_pack_visibility()
+patch_resource_pack_priority()

@@ -23,9 +23,10 @@ import net.minecraft.server.packs.repository.RepositorySource;
 /**
  * Offers every bundled resource pack as a required fixed bottom pack. Disabled packs stay in the
  * list with no exposed resources so re-enabling one never changes its priority. The location id
- * prefix sorts after {@code vanilla} and before imported mod packs, so fixed bottom insertion
- * places the packs above vanilla assets and below imported mods and the player's own packs. The
- * rank prefix preserves registry order, so later entries keep a higher priority.
+ * prefix marks the bundled layer and its zero-padded rank; {@link VBVPackPriority} keeps the
+ * layers in low-to-high priority order: vanilla base, bundled packs, imported mod packs and
+ * ordinary resource packs, so players can override bundled assets. Later bundled entries keep a
+ * higher priority through the rank prefix.
  */
 public final class VBVEmbeddedPackSource implements RepositorySource {
     public static final String ID_PREFIX = "vbvpack/";

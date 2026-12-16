@@ -62,9 +62,8 @@ public final class ModPackSource implements RepositorySource {
                 return new ModPackResources(info, assets, meta, pkg.icon);
             }
         };
-        // Required fixed bottom pack whose id sorts after vanilla and after bundled VBV packs: vanilla
-        // stays below imported mod assets, bundled packs stay below these mods, and the player's own
-        // packs stay above them.
+        // Required fixed bottom pack: VBVPackPriority keeps vanilla below bundled packs, bundled
+        // packs below these imported mods, and ordinary player packs above all of them.
         return Pack.readMetaAndCreate(location, supplier, PackType.CLIENT_RESOURCES, new PackSelectionConfig(true, Pack.Position.BOTTOM, true));
     }
 }
