@@ -84,7 +84,8 @@ function mulberry32(seed) {
 
 /**
  * options: width, height (the size of the picture), noFloat (do not ask for the float colour buffer extensions: tests the
- * fallbacks), only (list of pass id fragments: the others are never compiled or run), shadowRes (upper limit for the shadow map),
+ * fallbacks), only (list of pass id fragments: the others are never compiled or run), shadowRes (upper limit for the shadow map; the
+ * packs' shadowMapResolution shader constant is changed to the map actually made),
  * strips (draw full-screen passes in this many scissored strips; for slow software GL), onPass(pass, rec) (called after a pass),
  * checkErrors (call gl.getError after every pass and copy; the game turns this off and drains once per frame instead).
  */
@@ -191,7 +192,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   gl.bindTexture(gl.TEXTURE_2D, null);
 
   // ---------------------------------------------------------------- constants of the pack, and the state of the frame
-  const consts = bundle.constants || {};
+  const consts = Object.assign({}, bundle.constants || {});
   const numConst = (name, dflt) => {
     const v = parseNumber(consts[name]);
     return v === undefined ? dflt : v;
@@ -201,6 +202,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   // OptiFine's shadowIntervalSize: the shadow camera moves in steps, so that the shadow map does not shimmer while the player walks. 0 turns it off.
   const shadowInterval = numConst('shadowIntervalSize', 2);
   const shadowRes = Math.min(numConst('shadowMapResolution', 1024), opts.shadowRes || 2048, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+  // Every constant expression and shader must use the map size that is really allocated, not the bigger one the pack asked for.
+  consts.shadowMapResolution = String(shadowRes);
 
   /** What the frame looks like; filled by setFrame(). The game textures are the block atlas and the light map the geometry uses. */
   const S = {
@@ -315,7 +318,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
       S.centerDepthSmooth += (S.centerDepth - S.centerDepthSmooth) * k;
     }
     FU = frameUniforms();
-    frameCache = new Map();
+    frameCache.clear();
   }
 
   // the composite quad: [0,1] square, the same numbers used as texture coordinates
@@ -384,22 +387,26 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   }
   let depth = null;
   let screen = null;
-  const fboStatusCache = new Map();
+  const fboCache = new Map();
   const texIds = new Map();
   let nextTexId = 1;
+  const bufferList = [];
   const shadow = {
     depth0: makeDepth(shadowRes, shadowRes), depth1: makeDepth(shadowRes, shadowRes),
     color: [0, 1].map(() => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, shadowRes, shadowRes); setParams(gl.TEXTURE_2D, gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE); return { tex: t, w: shadowRes, h: shadowRes }; }),
   };
   function freeTargets() {
-    fboStatusCache.clear();
+    for (const rec of fboCache.values()) gl.deleteFramebuffer(rec.fb);
+    fboCache.clear();
     texIds.clear();
     nextTexId = 1;
-    for (const k of Object.keys(byIndex)) {
-      gl.deleteTexture(byIndex[k].main);
-      gl.deleteTexture(byIndex[k].alt);
-      delete byIndex[k];
+    for (const b of bufferList) {
+      gl.deleteTexture(b.main);
+      gl.deleteTexture(b.alt);
     }
+    bufferList.length = 0;
+    for (const k of Object.keys(byIndex)) delete byIndex[k];
+    for (const p of bundle.passes) p._targets = null;
     if (depth) for (const d of depth) gl.deleteTexture(d.tex);
     if (screen) gl.deleteTexture(screen.tex);
     report.buffers.length = 0;
@@ -409,7 +416,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
       const { info, tried } = chosenFormat[pb.index];
       const w = pb.fixedW > 0 ? pb.fixedW : Math.max(1, Math.round(W * pb.relW));
       const h = pb.fixedH > 0 ? pb.fixedH : Math.max(1, Math.round(H * pb.relH));
-      byIndex[pb.index] = { index: pb.index, plan: pb, info, w, h, mip: !!pb.mipmap, main: makeBufferTexture(info, w, h, pb.mipmap), alt: makeBufferTexture(info, w, h, pb.mipmap) };
+      const b = byIndex[pb.index] = { index: pb.index, plan: pb, info, w, h, mip: !!pb.mipmap, main: makeBufferTexture(info, w, h, pb.mipmap), alt: makeBufferTexture(info, w, h, pb.mipmap) };
+      bufferList.push(b);
       report.buffers.push({ index: pb.index, requested: pb.requested, planned: pb.format, used: info.name, width: w, height: h, skipped: tried });
     }
     depth = [makeDepth(W, H), makeDepth(W, H), makeDepth(W, H)];
@@ -421,34 +429,45 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     if (!byIndex[i]) {
       const info = formatInfo(gl, 'RGBA8');
       byIndex[i] = { index: i, plan: { index: i, clear: true, clearColor: null, mipmap: false }, info, w: W, h: H, mip: false, main: makeBufferTexture(info, W, H, false), alt: makeBufferTexture(info, W, H, false), implicit: true };
+      bufferList.push(byIndex[i]);
       note('colortex' + i + ' is read but not in the plan: created as RGBA8');
     }
     return byIndex[i];
   }
   allocateTargets();
 
-  const fbo = gl.createFramebuffer();
   const readFbo = gl.createFramebuffer();
   const copyFbo = gl.createFramebuffer();
   const MAXDB = report.caps.maxDrawBuffers;
-  function attachColors(list) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    for (let i = 0; i < MAXDB; i++) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, i < list.length ? list[i] : null, 0);
-  }
   function textureId(tex) {
     if (!tex) return 0;
     let id = texIds.get(tex);
     if (id === undefined) { id = nextTexId++; texIds.set(tex, id); }
     return id;
   }
-  function fboKey(colors, depthTex) {
-    let key = textureId(depthTex) + '|';
-    for (let i = 0; i < colors.length; i++) key += textureId(colors[i]) + ',';
-    return key;
+  /** One framebuffer per colour+depth texture set, attached once and reused every frame. */
+  function bindTargetFbo(colors, depthTex) {
+    let key = depthTex ? textureId(depthTex) : 0;
+    for (let i = 0; i < colors.length; i++) key += ',' + textureId(colors[i]);
+    let rec = fboCache.get(key);
+    if (rec) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, rec.fb);
+      return rec;
+    }
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    for (let i = 0; i < MAXDB; i++) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, i < colors.length ? colors[i] : null, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthTex || null, 0);
+    rec = { fb, status: gl.checkFramebufferStatus(gl.FRAMEBUFFER), dbKey: '' };
+    fboCache.set(key, rec);
+    return rec;
   }
-  function setDepthAttachment(t) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0);
+  function setFboDrawBuffers(rec, dbl) {
+    const key = dbl.join(',');
+    if (rec.dbKey !== key) {
+      rec.dbKey = key;
+      gl.drawBuffers(dbl);
+    }
   }
   function copyDepth(i, j) {
     const src = depth[i], dst = depth[j];
@@ -462,18 +481,14 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     drain('copy depth');
   }
   function clearColor(tex, rgba) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    attachColors([tex]);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, null, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    const rec = bindTargetFbo([tex], null);
+    setFboDrawBuffers(rec, [gl.COLOR_ATTACHMENT0]);
     gl.colorMask(true, true, true, true);
     gl.clearBufferfv(gl.COLOR, 0, rgba);
   }
   function clearDepthTexture(d, value) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    attachColors([]);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, d.tex, 0);
-    gl.drawBuffers([gl.NONE]);
+    const rec = bindTargetFbo([], d.tex);
+    setFboDrawBuffers(rec, [gl.NONE]);
     gl.depthMask(true);
     gl.clearBufferfv(gl.DEPTH, 0, [value]);
   }
@@ -506,11 +521,17 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     }
   }
   const selected = (p) => !opts.only || opts.only.some((o) => p.id.includes(o));
+  const usedAttribs = new Set();
   for (const p of bundle.passes) {
     programs[p.id] = { pass: p, ok: false, log: '', compiled: false, skipped: !selected(p) };
   }
   const extParallel = gl.getExtension('KHR_parallel_shader_compile');
   report.caps.parallelCompile = !!extParallel;
+  /** Puts the real shadow-map size into the pack's const so its bias, blur and sampling math agree with the map. */
+  function packShaderSource(text) {
+    if (text.indexOf('shadowMapResolution') < 0) return text;
+    return text.replace(/(const\s+int\s+shadowMapResolution\s*=\s*)\d+(\s*;)/g, '$1' + shadowRes + '$2');
+  }
   /** Starts the compile and link of one program. With KHR_parallel_shader_compile this does not wait for the driver. */
   function startProgram(entry) {
     if (entry.started) return;
@@ -518,10 +539,10 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     const p = entry.pass;
     if (entry.skipped) { entry.compiled = true; return; }
     const vs = gl.createShader(gl.VERTEX_SHADER);
-    gl.shaderSource(vs, p.vertex.text);
+    gl.shaderSource(vs, packShaderSource(p.vertex.text));
     gl.compileShader(vs);
     const fs = gl.createShader(gl.FRAGMENT_SHADER);
-    gl.shaderSource(fs, p.fragment.text);
+    gl.shaderSource(fs, packShaderSource(p.fragment.text));
     gl.compileShader(fs);
     const prog = gl.createProgram();
     gl.attachShader(prog, vs);
@@ -579,6 +600,12 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     entry.attribs = [];
     for (let i = 0; i < na; i++) entry.attribs.push(gl.getActiveAttrib(prog, i).name);
     for (const a of entry.attribs) if (!ATTRIBS.includes(a) && !a.startsWith('gl_')) problem(p.id + ' has an attribute the runtime does not supply: ' + a);
+    entry.wantsInvMV = entry.byKey.has('vbv_ModelViewMatrixInverse');
+    entry.wantsInvProj = entry.byKey.has('vbv_ProjectionMatrixInverse');
+    entry.wantsNormal = entry.byKey.has('vbv_NormalMatrix');
+    if (p.requested === 'gbuffers_terrain' || p.requested === 'gbuffers_water') {
+      for (const a of entry.attribs) usedAttribs.add(a);
+    }
     drain('compile ' + p.id);
   }
   function ensureProgram(entry) {
@@ -689,7 +716,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
       nightVision: 0, blindness: 0, darknessFactor: 0, darknessLightFactor: 0, playerMood: 0, isElytraFlying: 0, isRightHanded: 1,
       entityId: 0, blockEntityId: 0, currentRenderedItemId: 0, renderStage: 0, instanceId: 0, entityColor: [0, 0, 0, 0], lightningBoltPosition: [0, 0, 0, 0],
       biome: 1, biome_category: 1, biome_precipitation: 1, temperature: 0.8, rainfall: 0.4,
-      endFlashIntensity: 0,
+      cloudHeight: 192, heavyFog: 0, dhRenderDistance: 0, vxRenderDistance: 0,
+      endFlashPosition: [0, 0, 0], endFlashIntensity: 0,
       // the Overworld: it has a sky and no ceiling, and its ambient light is 0 (the shadow pass and the other dimensions are not in yet)
       hasSkylight: 1, hasCeiling: 0, ambientLight: 0,
     };
@@ -853,26 +881,32 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     if (pass.blend) spec = pass.blend.off ? 'off' : pass.blend.factors;
     else spec = dflt;
     const f = blendEnums(spec);
+    let on = false;
     if (f) {
       gl.enable(gl.BLEND);
       if (f.length >= 4) gl.blendFuncSeparate(f[0], f[1], f[2], f[3]); else gl.blendFunc(f[0], f[1]);
+      on = true;
     }
     // blend.PROGRAM.BUFFER: per draw buffer
-    const bb = pass.bufferBlends || {};
-    for (const key of Object.keys(bb)) {
-      const slot = dbList.indexOf(+key);
-      if (slot < 0) continue;
-      if (!extIdx) { note('per-buffer blend of ' + pass.id + ' ignored: no OES_draw_buffers_indexed'); continue; }
-      const b = bb[key];
-      if (b.off) extIdx.disableiOES(gl.BLEND, slot);
-      else {
-        const f = blendEnums(b.factors);
-        if (f) {
-          extIdx.enableiOES(gl.BLEND, slot);
-          if (f.length >= 4) extIdx.blendFuncSeparateiOES(slot, f[0], f[1], f[2], f[3]); else extIdx.blendFunciOES(slot, f[0], f[1]);
+    const keys = pass._bufferBlendKeys;
+    if (keys && keys.length) {
+      const bb = pass.bufferBlends;
+      for (const key of keys) {
+        const slot = dbList.indexOf(+key);
+        if (slot < 0) continue;
+        if (!extIdx) { note('per-buffer blend of ' + pass.id + ' ignored: no OES_draw_buffers_indexed'); continue; }
+        const b = bb[key];
+        if (b.off) extIdx.disableiOES(gl.BLEND, slot);
+        else {
+          const bf = blendEnums(b.factors);
+          if (bf) {
+            extIdx.enableiOES(gl.BLEND, slot);
+            if (bf.length >= 4) extIdx.blendFuncSeparateiOES(slot, bf[0], bf[1], bf[2], bf[3]); else extIdx.blendFunciOES(slot, bf[0], bf[1]);
+          }
         }
       }
     }
+    return on;
   }
 
   /** The reference for the alpha test of a geometry pass: the pack's own line when it has one, else what the caller asks for. */
@@ -887,12 +921,16 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   }
 
   const recFor = (p) => {
+    if (p._rec) return p._rec;
     let r = report.passes.find((x) => x.id === p.id);
     if (!r) { r = { id: p.id, kind: p.kind, geometry: '', draws: 0 }; report.passes.push(r); }
+    p._rec = r;
     return r;
   };
+  const passesByKind = {};
   for (const p of bundle.passes) {
     recFor(p);
+    (passesByKind[p.kind] || (passesByKind[p.kind] = [])).push(p);
     const texMap = new Map();
     if (p.textures) for (const t of p.textures) {
       if (t.game || !t.exists) continue;
@@ -901,7 +939,10 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     }
     p._packTex = texMap;
     p._outputs = p.outputs && p.outputs.length ? new Set(p.outputs) : null;
+    p._bufferBlendKeys = p.bufferBlends ? Object.keys(p.bufferBlends) : null;
+    p._hasBufferBlends = p._bufferBlendKeys !== null && p._bufferBlendKeys.length > 0;
   }
+  const attachedScratch = new Set();
 
   /**
    * Draws one pass. o: {rec, items | quad, local, target ('screen' | 'shadow' | undefined: the pass's own buffers), targets, targetAlt,
@@ -914,25 +955,33 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     if (entry) ensureProgram(entry);
     if (!entry || !entry.ok) { rec.skipped = entry && entry.skipped ? 'not selected' : 'program missing'; return false; }
     const prog = entry.prog;
-    // targets
+    // targets (the per-pass arrays are reused, so a frame makes no new ones here)
     const db = pass.drawBuffers || [];
-    const bufs = o.targets ? o.targets : db.map((i) => getBuffer(i));
-    const writeTex = o.target === 'screen' ? [screen.tex] : (o.target === 'shadow' ? shadow.color.map((c) => c.tex) : bufs.map((b) => (o.targetAlt ? b.alt : b.main)));
-    const depthTex = o.depthTexture || null;
-    attachColors(writeTex);
-    setDepthAttachment(depthTex);
-    const outs = pass._outputs || (pass.outputs && pass.outputs.length ? new Set(pass.outputs) : null);
-    const dbl = writeTex.map((_, i) => (!outs || outs.has(i) ? gl.COLOR_ATTACHMENT0 + i : gl.NONE));
-    gl.drawBuffers(dbl.length ? dbl : [gl.NONE]);
-    const fk = fboKey(writeTex, depthTex);
-    let status = fboStatusCache.get(fk);
-    if (status === undefined) {
-      status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-      fboStatusCache.set(fk, status);
+    const writeTex = pass._writeTex || (pass._writeTex = []);
+    writeTex.length = 0;
+    if (o.target === 'screen') {
+      writeTex.push(screen.tex);
+    } else if (o.target === 'shadow') {
+      writeTex.push(shadow.color[0].tex, shadow.color[1].tex);
+    } else {
+      const bufs = o.targets || pass._targets || (pass._targets = db.map((i) => getBuffer(i)));
+      if (o.targetAlt) for (let i = 0; i < bufs.length; i++) writeTex.push(bufs[i].alt);
+      else for (let i = 0; i < bufs.length; i++) writeTex.push(bufs[i].main);
     }
+    const depthTex = o.depthTexture || null;
+    const targetFbo = bindTargetFbo(writeTex, depthTex);
+    const outs = pass._outputs;
+    const dbl = pass._dbl || (pass._dbl = []);
+    dbl.length = writeTex.length;
+    for (let i = 0; i < writeTex.length; i++) dbl[i] = !outs || outs.has(i) ? gl.COLOR_ATTACHMENT0 + i : gl.NONE;
+    if (dbl.length === 0) dbl.push(gl.NONE);
+    setFboDrawBuffers(targetFbo, dbl);
+    const status = targetFbo.status;
     rec.fbo = status === gl.FRAMEBUFFER_COMPLETE ? 'complete' : 'INCOMPLETE 0x' + status.toString(16);
     if (status !== gl.FRAMEBUFFER_COMPLETE) { problem(pass.id + ': framebuffer is not complete (0x' + status.toString(16) + ')'); return false; }
-    const attached = new Set(writeTex);
+    attachedScratch.clear();
+    for (let i = 0; i < writeTex.length; i++) attachedScratch.add(writeTex[i]);
+    const attached = attachedScratch;
 
     gl.useProgram(prog);
     // viewport (scaled passes draw into a corner of the buffers)
@@ -951,7 +1000,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     if (o.cull) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW); } else gl.disable(gl.CULL_FACE);
     if (o.depthTest) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(o.depthFunc || gl.LEQUAL); } else gl.disable(gl.DEPTH_TEST);
     gl.depthMask(!!o.depthWrite);
-    applyBlend(pass, o.blend || 'off', pass.drawBuffers || []);
+    const blendOn = applyBlend(pass, o.blend || 'off', pass.drawBuffers || []);
     // mipmaps of buffers this pass reads
     for (const i of pass.mipmapBefore || []) {
       const b = getBuffer(i);
@@ -959,13 +1008,16 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     }
     // uniforms: work out the derived matrices only when the program really reads them
     const local = o.local;
-    if (entry.byKey.has('vbv_ModelViewMatrixInverse')) local.vbv_ModelViewMatrixInverse = M.invertInto(local.vbv_ModelViewMatrix, INV_MV);
-    if (entry.byKey.has('vbv_ProjectionMatrixInverse')) local.vbv_ProjectionMatrixInverse = M.invertInto(local.vbv_ProjectionMatrix, INV_PROJ);
-    if (entry.byKey.has('vbv_NormalMatrix')) local.vbv_NormalMatrix = M.normalMatrixInto(local.vbv_ModelViewMatrix, NORMAL_MAT);
+    if (entry.wantsInvMV) local.vbv_ModelViewMatrixInverse = M.invertInto(local.vbv_ModelViewMatrix, INV_MV);
+    if (entry.wantsInvProj) local.vbv_ProjectionMatrixInverse = M.invertInto(local.vbv_ProjectionMatrix, INV_PROJ);
+    if (entry.wantsNormal) local.vbv_NormalMatrix = M.normalMatrixInto(local.vbv_ModelViewMatrix, NORMAL_MAT);
     local.vbv_alphaRef = o.quad ? 0 : alphaRefFor(pass, o.alphaRef);
-    const unknown = [];
-    const blanked = [];
-    const boundUnits = [];
+    const unknown = rec._unknown || (rec._unknown = []);
+    unknown.length = 0;
+    const blanked = rec._blanked || (rec._blanked = []);
+    blanked.length = 0;
+    const boundUnits = rec._boundUnits || (rec._boundUnits = []);
+    boundUnits.length = 0;
     for (const u of entry.uniforms) {
       if (u.sampler) { bindSampler(pass, u, attached, blanked, boundUnits); continue; }
       const v = uniformValue(u.key, local, pass);
@@ -1004,8 +1056,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
         setLocal(key, v) { const u = entry.byKey.get(key); if (u && !u.sampler) setUniform(u, v); },
         setModelView(mv) {
           ctx.setLocal('vbv_ModelViewMatrix', mv);
-          if (entry.byKey.has('vbv_ModelViewMatrixInverse')) ctx.setLocal('vbv_ModelViewMatrixInverse', M.invertInto(mv, INV_MV));
-          if (entry.byKey.has('vbv_NormalMatrix')) ctx.setLocal('vbv_NormalMatrix', M.normalMatrixInto(mv, NORMAL_MAT));
+          if (entry.wantsInvMV) ctx.setLocal('vbv_ModelViewMatrixInverse', M.invertInto(mv, INV_MV));
+          if (entry.wantsNormal) ctx.setLocal('vbv_NormalMatrix', M.normalMatrixInto(mv, NORMAL_MAT));
         },
       };
       for (const item of o.items) {
@@ -1017,8 +1069,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
       }
     }
     gl.bindVertexArray(null);
-    gl.disable(gl.BLEND);
-    if (extIdx) for (let i = 0; i < MAXDB; i++) extIdx.disableiOES(gl.BLEND, i);
+    if (blendOn) gl.disable(gl.BLEND);
+    if (extIdx && pass._hasBufferBlends) for (let i = 0; i < MAXDB; i++) extIdx.disableiOES(gl.BLEND, i);
     for (const unit of boundUnits) gl.bindSampler(unit, null);
     if (opts.checkErrors) {
       const errs = drain(pass.id);
@@ -1041,34 +1093,46 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     return out;
   }
   const TEXTURE_MATRICES = lightmapTextureMatrixArray();
-  function fogLocal() {
+  const FOG_COLOR = [0, 0, 0, 1];
+  function updateFogLocal(o) {
     const endF = S.far, startF = S.far * 0.5;
-    return { 'vbv_Fog.color': [S.fogColor[0], S.fogColor[1], S.fogColor[2], 1], 'vbv_Fog.density': 0.1, 'vbv_Fog.start': startF, 'vbv_Fog.end': endF, 'vbv_Fog.scale': 1 / (endF - startF) };
+    FOG_COLOR[0] = S.fogColor[0]; FOG_COLOR[1] = S.fogColor[1]; FOG_COLOR[2] = S.fogColor[2]; FOG_COLOR[3] = 1;
+    o['vbv_Fog.color'] = FOG_COLOR;
+    o['vbv_Fog.density'] = 0.1;
+    o['vbv_Fog.start'] = startF;
+    o['vbv_Fog.end'] = endF;
+    o['vbv_Fog.scale'] = 1 / (endF - startF);
+    return o;
   }
+  const QUAD_LOCAL = { vbv_ModelViewMatrix: IDENTITY_MAT4, vbv_ProjectionMatrix: QUAD_PROJ, vbv_TextureMatrix: TEXTURE_MATRICES };
+  const WORLD_LOCAL = { vbv_ModelViewMatrix: null, vbv_ProjectionMatrix: null, vbv_TextureMatrix: TEXTURE_MATRICES };
+  const SHADOW_LOCAL = { vbv_ModelViewMatrix: null, vbv_ProjectionMatrix: null, vbv_TextureMatrix: TEXTURE_MATRICES };
   function quadLocal() {
-    return Object.assign({ vbv_ModelViewMatrix: IDENTITY_MAT4, vbv_ProjectionMatrix: QUAD_PROJ, vbv_TextureMatrix: TEXTURE_MATRICES }, fogLocal());
+    return updateFogLocal(QUAD_LOCAL);
   }
   /** The per-pass values of a geometry pass over the world: the camera's view and the pack's projection. */
   function worldLocal() {
-    return Object.assign({ vbv_ModelViewMatrix: S.view, vbv_ProjectionMatrix: S.proj, vbv_TextureMatrix: TEXTURE_MATRICES }, fogLocal());
+    WORLD_LOCAL.vbv_ModelViewMatrix = S.view;
+    WORLD_LOCAL.vbv_ProjectionMatrix = S.proj;
+    return updateFogLocal(WORLD_LOCAL);
   }
 
   // ---------------------------------------------------------------- the steps of a frame
   const passByRequested = {};
   for (const p of bundle.passes) passByRequested[p.requested] = p;
-  const passesOf = (kind) => bundle.passes.filter((x) => x.kind === kind);
+  const NO_PASSES = [];
+  const passesOf = (kind) => passesByKind[kind] || NO_PASSES;
 
   /** Starts a frame: new state, the colour buffers back to their clear values, the depth buffer to 1. */
   function beginFrame(st) {
     if (st) setFrame(st);
-    else { FU = frameUniforms(); frameCache = new Map(); }
+    else { FU = frameUniforms(); frameCache.clear(); }
     S.begun = true;
     for (const c of customDefs) exprCtx.get(c.name); // evaluate everything once, in file order
-    for (const idx of Object.keys(byIndex)) {
-      const b = byIndex[idx];
+    for (const b of bufferList) {
       if (b.plan.clear === false) continue;
       let c = b.plan.clearColor;
-      if (!c) c = +idx === 0 ? [S.fogColor[0], S.fogColor[1], S.fogColor[2], 1] : +idx === 1 ? [1, 1, 1, 1] : [0, 0, 0, 0];
+      if (!c) c = b.index === 0 ? [S.fogColor[0], S.fogColor[1], S.fogColor[2], 1] : b.index === 1 ? [1, 1, 1, 1] : [0, 0, 0, 0];
       clearColor(b.main, c);
     }
     clearDepthTexture(depth[0], 1);
@@ -1088,10 +1152,11 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     if (!shadowPass) return false;
     const rec = recFor(shadowPass);
     clearShadow();
-    const local = Object.assign({ vbv_ModelViewMatrix: S.shadowView, vbv_ProjectionMatrix: S.shadowProj, vbv_TextureMatrix: TEXTURE_MATRICES }, fogLocal());
+    SHADOW_LOCAL.vbv_ModelViewMatrix = S.shadowView;
+    SHADOW_LOCAL.vbv_ProjectionMatrix = S.shadowProj;
+    const local = updateFogLocal(SHADOW_LOCAL);
     rec.geometry = label || 'terrain, translucent, entity';
     const common = { rec, target: 'shadow', depthTest: true, depthWrite: true, local, vw: shadowRes, vh: shadowRes, depthTexture: shadow.depth0.tex };
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     runPass(shadowPass, Object.assign({ items: opaqueItems }, common));
     copyDepth0to1(shadow);
     runPass(shadowPass, Object.assign({}, common, { items: translucentItems, blend: ['SRC_ALPHA', 'ONE_MINUS_SRC_ALPHA'] }));
@@ -1136,7 +1201,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     if (!p) return false;
     const rec = recFor(p);
     rec.geometry = o.label || '';
-    const ran = runPass(p, Object.assign({ rec, items, local: worldLocal(), depthTexture: depth[0].tex, targets: (p.drawBuffers || []).map((i) => getBuffer(i)) }, o));
+    const ran = runPass(p, Object.assign({ rec, items, local: worldLocal(), depthTexture: depth[0].tex }, o));
     if (ran) passDone(p);
     return ran;
   }
@@ -1169,7 +1234,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     /** Whether the plan has a program for this geometry pass (the pack's own, or the one it falls back to). */
     hasGeometry: (name) => !!passByRequested[name],
     /** Whether a compiled terrain or water program of the pack reads this attribute (the compiler drops the ones it does not use). */
-    usesAttribute: (attrib) => bundle.passes.some((p) => (p.requested === 'gbuffers_terrain' || p.requested === 'gbuffers_water') && programs[p.id] && programs[p.id].attribs && programs[p.id].attribs.includes(attrib)),
+    usesAttribute: (attrib) => usedAttribs.has(attrib),
     compileAll, compileStep, compiledCount, hasPass: (name) => !!passByRequested[name], passesOf, pass: (name) => passByRequested[name],
     get width() { return W; }, get height() { return H; },
     get depth() { return depth; }, shadow, get screen() { return screen; },

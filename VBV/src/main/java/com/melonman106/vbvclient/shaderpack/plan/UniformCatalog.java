@@ -42,7 +42,12 @@ public final class UniformCatalog {
         // sky and fog
         add("vec3", "skyColor", "fogColor");
         add("int", "fogMode", "fogShape");
-        add("float", "fogDensity", "fogStart", "fogEnd");
+        add("float", "fogDensity", "fogStart", "fogEnd", "cloudHeight");
+        add("bool", "heavyFog");
+        // Distant Horizons / Voxy (0: not installed) and the End's flash (the runtime sends no flash)
+        add("int", "dhRenderDistance", "vxRenderDistance");
+        add("vec3", "endFlashPosition");
+        add("float", "endFlashIntensity");
         // the player
         add("int", "isEyeInWater", "heldItemId", "heldItemId2", "heldBlockLightValue", "heldBlockLightValue2");
         add("float", "nightVision", "blindness", "darknessFactor", "darknessLightFactor", "playerMood");

@@ -442,8 +442,12 @@ can now also show `shadowcolor0` and `shadowdepth` (the shadow map as grey, whit
   and much bigger change.)
 * At most 12,000 shadow draws a frame (`VBVShaderPackFeed.MAX_SHADOW_DRAWS`); the nearest are kept, the Shader Packs screen says when the
   farthest were left out. A large render distance with a large `shadowDistance` can reach that.
-* It is slow: the terrain in range is drawn a second time every frame, one draw call per section and layer, plus the picture's own. FPS was
-  not a goal here (getting a pack to work was), and **Shadows: Off** is there for that reason.
+* Shadows still cost a second terrain draw: the terrain in range is drawn again every frame, one draw call per section and layer. To keep
+  that affordable the game caps the shadow map at 1024×1024 (512×512 in Low-End Mode) whatever resolution the pack asks for, and
+  changes the pack's `shadowMapResolution` shader constant to the map size that is really made so the pack's own shadow math agrees
+  with it; the runtime caches framebuffers, pass records and local uniform tables between frames, and the terrain normal pre-pass runs
+  only when a terrain or water program really reads `vbv_Normal`. **Shadows: Off** removes the whole cost. These figures were not timed
+  in the game yet.
 * Entities, block entities, the hand and particles still do not cast shadows (S6), and the programs that need `shadowcomp` (Complementary's
   coloured lighting, a compute shader) are not translated (S2), as before.
 * Nothing was measured in the game.

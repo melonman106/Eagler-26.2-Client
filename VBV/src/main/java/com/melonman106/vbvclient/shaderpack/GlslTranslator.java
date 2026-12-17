@@ -135,14 +135,63 @@ public final class GlslTranslator {
         Fixer.Out fixed = Fixer.fix(renamed);
         for (Problem p : fixed.problems) problems.add(where(source.map, p) + ": " + p.message);
 
-        String header = r.header();
+        StringBuilder header = new StringBuilder(r.header());
+        // A pack can declare a variable only in the other branch of an #if (Breezy 1.0.1 uses finalLight this way).
+        // If the active branch still mentions that name, give it a zero value of the declared type instead of leaving
+        // an undeclared identifier that no GLSL compiler accepts. Only a single declaration inside a conditional block
+        // counts; a name declared nowhere, twice with different types, or only in unconditional code stays unknown.
+        Set<String> unknown = new LinkedHashSet<>(fixed.unknownNames);
+        repairBranchVariables(header, source.text, unknown);
         String text = header + "#line 1 1\n" + fixed.body + "\n";
         return new Result(stage, text, source.map, pre.version, r.builtins, r.outputs, fixed.uniformDefaults, fixed.uniforms, problems,
-            fixed.unknownNames, fixed.failed, fixed.conversions, fixed.movedInitialisers);
+            unknown, fixed.failed, fixed.conversions, fixed.movedInitialisers);
     }
 
     private static String where(ShaderIncludes.SourceMap map, Problem p) {
         return p.line > 0 ? map.describe(p.line) : "shader";
+    }
+
+    /** A variable declaration (not a function) in the expanded source, for names used only through a conditional branch. */
+    private static final java.util.regex.Pattern BRANCH_DECL = java.util.regex.Pattern.compile(
+        "(?m)^[ \\t]*(?:const[ \\t]+)?(?:(?:highp|mediump|lowp)[ \\t]+)?"
+        + "(float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|mat[234](?:x[234])?)[ \\t]+([A-Za-z_][A-Za-z0-9_]*)[ \\t]*(?=[=;,\\[])");
+
+    /** Adds a zero-valued header declaration for an unknown name that has one declaration inside a preprocessor branch. */
+    private static void repairBranchVariables(StringBuilder header, String sourceText, Set<String> unknown) {
+        if (unknown.isEmpty()) return;
+        java.util.Map<String, Integer> counts = new java.util.HashMap<>();
+        java.util.Map<String, String> branchType = new java.util.HashMap<>();
+        int depth = 0;
+        for (String line : sourceText.split("\n", -1)) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("#if")) depth++;
+            else if (trimmed.startsWith("#endif")) depth = Math.max(0, depth - 1);
+            java.util.regex.Matcher m = BRANCH_DECL.matcher(line);
+            while (m.find()) {
+                String name = m.group(2);
+                if (!unknown.contains(name)) continue;
+                counts.put(name, counts.getOrDefault(name, 0) + 1);
+                if (depth > 0) branchType.putIfAbsent(name, m.group(1));
+            }
+        }
+        for (String name : new java.util.ArrayList<>(unknown)) {
+            if (counts.getOrDefault(name, 0) != 1) continue;
+            String type = branchType.get(name);
+            if (type == null) continue;
+            unknown.remove(name);
+            header.append(type).append(' ').append(name).append(" = ").append(zeroValue(type)).append(";\n");
+        }
+    }
+
+    private static String zeroValue(String type) {
+        if (type.equals("float")) return "0.0";
+        if (type.equals("int")) return "0";
+        if (type.equals("uint")) return "0u";
+        if (type.equals("bool")) return "false";
+        if (type.startsWith("uvec")) return type + "(0u)";
+        if (type.startsWith("ivec")) return type + "(0)";
+        if (type.startsWith("vec") || type.startsWith("mat")) return type + "(0.0)";
+        return type + "(0)";
     }
 
     // ---- renaming ----

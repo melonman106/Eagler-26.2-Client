@@ -586,7 +586,10 @@ public final class VBVShaderPack {
             PassPlan plan = PassPlanner.plan(pack, "world0", planCaps);
             String bundle = PackBundle.json(pack, plan, Collections.<String>emptyList());
             // The game checks GL errors once at the end of the frame (game.js), not after every pass and copy.
-            String error = VBVShaderPackJs.start(bridge.gl(), bundle, "{\"runtime\":{\"checkErrors\":false}}");
+            // Shadow maps are capped at 1024 (512 in Low-End Mode): the packs ask for 1680-3072, which costs many
+            // millions of shadow pixels a frame for little visible gain on a school laptop.
+            int shadowRes = VBVPerf.isLowEndMode() ? 512 : 1024;
+            String error = VBVShaderPackJs.start(bridge.gl(), bundle, "{\"runtime\":{\"checkErrors\":false,\"shadowRes\":" + shadowRes + "}}");
             if (!error.isEmpty()) fail(error);
         } catch (Throwable t) {
             fail("it could not be prepared: " + t);

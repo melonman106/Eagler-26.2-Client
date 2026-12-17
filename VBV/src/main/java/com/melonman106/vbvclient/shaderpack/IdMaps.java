@@ -22,7 +22,7 @@ public final class IdMaps {
         }
     }
 
-    private static final Pattern NAME = Pattern.compile("[a-z0-9_.-]+");
+    private static final Pattern NAME = Pattern.compile("[a-z0-9_./-]+");
 
     private final Map<Integer, List<Entry>> byId = new LinkedHashMap<>();
     private final List<String> problems = new ArrayList<>();
@@ -59,8 +59,12 @@ public final class IdMaps {
         int firstProperty;
         if (parts.length >= 2 && !parts[1].contains("=")) {
             namespace = parts[0];
-            name = parts[1];
-            firstProperty = 2;
+            int at = 1;
+            // A few packs write ns::path by mistake: treat the empty part as no part.
+            while (at < parts.length && parts[at].isEmpty()) at++;
+            if (at >= parts.length) return null;
+            name = parts[at];
+            firstProperty = at + 1;
         } else {
             namespace = "minecraft";
             name = parts[0];

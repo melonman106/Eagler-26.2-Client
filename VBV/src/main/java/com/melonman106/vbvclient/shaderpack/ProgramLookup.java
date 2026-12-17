@@ -115,13 +115,27 @@ public final class ProgramLookup {
         return out;
     }
 
-    /** The dimension folders present in the pack ({@code world0}, {@code world-1}, {@code world1}, and any named by dimension.properties). */
+    /**
+     * The dimension folders present in the pack ({@code world0}, {@code world-1}, {@code world1}, and any named by
+     * dimension.properties). A pack whose overworld programs are at the top of the shaders folder (no {@code world0/})
+     * still has an overworld: when top-level program files exist, {@code world0} is added so they are found and checked.
+     */
     public static Set<String> dimensionFolders(PackSource files, ShaderProperties dimension) {
         Set<String> out = new LinkedHashSet<>();
+        boolean rootProgram = false;
         for (String path : files.paths()) {
             int slash = path.indexOf('/');
-            if (slash > 0 && path.startsWith("world")) out.add(path.substring(0, slash));
+            if (slash > 0 && path.startsWith("world")) {
+                out.add(path.substring(0, slash));
+            } else if (slash < 0) {
+                int dot = path.lastIndexOf('.');
+                if (dot > 0) {
+                    String ext = path.substring(dot + 1);
+                    if (ext.equals("vsh") || ext.equals("fsh") || ext.equals("gsh") || ext.equals("csh")) rootProgram = true;
+                }
+            }
         }
+        if (rootProgram) out.add("world0");
         if (dimension != null) out.addAll(folderToIds(dimension).keySet());
         return Collections.unmodifiableSet(out);
     }

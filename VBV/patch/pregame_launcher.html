@@ -2610,7 +2610,7 @@
       var builtinSection = shown.length
         ? '<div class="vbv-mod-section"><span>Built-in mods</span><span>' + shown.length + " shown</span></div>"
         : "";
-      list.innerHTML = section + importedHtml + packSection + packHtml + builtinSection + shown.map(modRow).join("");
+      list.innerHTML = section + importedHtml + builtinSection + shown.map(modRow).join("") + packSection + packHtml;
     }
     var heading = $("vbv-mods-heading");
     if (heading) heading.textContent = "Mods · " + item.name;

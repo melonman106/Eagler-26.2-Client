@@ -116,48 +116,54 @@ function createGame(rt, optsIn) {
   gl.bindVertexArray(null);
   const noVao = gl.createVertexArray();
 
-  /** One item per layer: the runtime calls draw() once, and it draws every section of the layer among the draws from..to of the table. */
-  function layerItem(table, layer, view, from, to) {
+  /** One item per layer: the runtime calls draw() once, and it draws every section of the layer among the draws from..to of the table.
+   *  An optional out object lets the game reuse the item and its matrix across frames. */
+  function layerItem(table, layer, view, from, to, out) {
     const first = from === undefined ? 0 : from;
     const last = to === undefined ? table.count : to;
-    const mv = new Float64Array(16);
-    const item = {
-      draws: 0, vertices: 0,
-      draw(ctx) {
-        const ints = table.ints, floats = table.floats;
-        let n = 0, verts = 0, vboNow = -1, iboNow = -1, normalsNow = false;
-        gl.bindVertexArray(vao);
-        for (let i = first; i < last; i++) {
-          const o = i * INTS;
-          if (ints[o + 6] !== layer) continue;
-          const f = i * FLOATS;
-          M.setTranslateMul(mv, view, floats[f], floats[f + 1], floats[f + 2]);
-          ctx.setModelView(mv);
-          if (ints[o] !== vboNow) { vboNow = ints[o]; gl.bindBuffer(gl.ARRAY_BUFFER, table.vbos[vboNow]); }
-          if (ints[o + 1] !== iboNow) { iboNow = ints[o + 1]; gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, table.ibos[iboNow]); }
-          // no base-vertex draw in WebGL 2: the vertex pointers start at the section's own first vertex instead
-          const base = ints[o + 3] * VERTEX_STRIDE;
-          gl.vertexAttribPointer(0, 3, gl.FLOAT, false, VERTEX_STRIDE, base);
-          gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, VERTEX_STRIDE, base + 12);
-          gl.vertexAttribPointer(3, 2, gl.FLOAT, false, VERTEX_STRIDE, base + 16);
-          gl.vertexAttribPointer(4, 2, gl.SHORT, false, VERTEX_STRIDE, base + 24);
-          // the normal comes from the scratch buffer of the pre-pass (only for the draws it covered); otherwise the runtime's constant
-          const nOff = normals.off && i < normals.end ? normals.off[i] : -1;
-          if (nOff >= 0) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, normals.buf);
-            gl.vertexAttribPointer(2, 3, gl.BYTE, true, 4, nOff);
-            if (!normalsNow) { gl.enableVertexAttribArray(2); normalsNow = true; }
-            vboNow = -1; // the array buffer binding is the scratch buffer now
-          } else if (normalsNow) { gl.disableVertexAttribArray(2); normalsNow = false; }
-          gl.drawElements(gl.TRIANGLES, ints[o + 2], ints[o + 5] === 1 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, ints[o + 4]);
-          n++;
-          verts += ints[o + 2];
-        }
-        if (normalsNow) gl.disableVertexAttribArray(2);
-        item.draws = n;
-        item.vertices = verts;
-      },
-    };
+    let item = out;
+    if (!item) {
+      item = {
+        draws: 0, vertices: 0, table: null, layer: 0, view: null, first: 0, last: 0, mv: new Float64Array(16),
+        draw(ctx) {
+          const table = item.table, layer = item.layer, view = item.view, first = item.first, last = item.last, mv = item.mv;
+          const ints = table.ints, floats = table.floats;
+          let n = 0, verts = 0, vboNow = -1, iboNow = -1, normalsNow = false;
+          gl.bindVertexArray(vao);
+          for (let i = first; i < last; i++) {
+            const o = i * INTS;
+            if (ints[o + 6] !== layer) continue;
+            const f = i * FLOATS;
+            M.setTranslateMul(mv, view, floats[f], floats[f + 1], floats[f + 2]);
+            ctx.setModelView(mv);
+            if (ints[o] !== vboNow) { vboNow = ints[o]; gl.bindBuffer(gl.ARRAY_BUFFER, table.vbos[vboNow]); }
+            if (ints[o + 1] !== iboNow) { iboNow = ints[o + 1]; gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, table.ibos[iboNow]); }
+            // no base-vertex draw in WebGL 2: the vertex pointers start at the section's own first vertex instead
+            const base = ints[o + 3] * VERTEX_STRIDE;
+            gl.vertexAttribPointer(0, 3, gl.FLOAT, false, VERTEX_STRIDE, base);
+            gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, VERTEX_STRIDE, base + 12);
+            gl.vertexAttribPointer(3, 2, gl.FLOAT, false, VERTEX_STRIDE, base + 16);
+            gl.vertexAttribPointer(4, 2, gl.SHORT, false, VERTEX_STRIDE, base + 24);
+            // the normal comes from the scratch buffer of the pre-pass (only for the draws it covered); otherwise the runtime's constant
+            const nOff = normals.off && i < normals.end ? normals.off[i] : -1;
+            if (nOff >= 0) {
+              gl.bindBuffer(gl.ARRAY_BUFFER, normals.buf);
+              gl.vertexAttribPointer(2, 3, gl.BYTE, true, 4, nOff);
+              if (!normalsNow) { gl.enableVertexAttribArray(2); normalsNow = true; }
+              vboNow = -1; // the array buffer binding is the scratch buffer now
+            } else if (normalsNow) { gl.disableVertexAttribArray(2); normalsNow = false; }
+            gl.drawElements(gl.TRIANGLES, ints[o + 2], ints[o + 5] === 1 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, ints[o + 4]);
+            n++;
+            verts += ints[o + 2];
+          }
+          if (normalsNow) gl.disableVertexAttribArray(2);
+          item.draws = n;
+          item.vertices = verts;
+        },
+      };
+    }
+    item.table = table; item.layer = layer; item.view = view; item.first = first; item.last = last; item.draws = 0; item.vertices = 0;
+    item.alphaRef = undefined;
     return item;
   }
 
@@ -295,18 +301,28 @@ function createGame(rt, optsIn) {
     return sky;
   }
   /** The sky as an item for rt.drawGeometry: the dome follows the camera's turning, not its position, and sits well inside the far plane. */
+  const skyItemState = { mesh: null, view: null, radius: 16, color: [0, 0, 0], mv: new Float64Array(16) };
+  const skyItemObject = {
+    draws: 1, vertices: 0,
+    draw(ctx) {
+      const st = skyItemState;
+      gl.bindVertexArray(st.mesh.vao);
+      gl.vertexAttrib4f(1, st.color[0], st.color[1], st.color[2], 1);
+      const v = st.view, mv = st.mv, r = st.radius;
+      for (let c = 0; c < 3; c++) for (let row = 0; row < 4; row++) mv[c * 4 + row] = v[c * 4 + row] * r;
+      mv[12] = v[12]; mv[13] = v[13]; mv[14] = v[14]; mv[15] = v[15];
+      ctx.setModelView(mv);
+      gl.drawElements(gl.TRIANGLES, st.mesh.count, gl.UNSIGNED_SHORT, 0);
+    },
+  };
   function skyItem(view, far, color) {
     const mesh = skyMesh();
-    return {
-      draws: 1, vertices: mesh.count,
-      draw(ctx) {
-        gl.bindVertexArray(mesh.vao);
-        gl.vertexAttrib4f(1, color[0], color[1], color[2], 1);
-        const radius = Math.max(8, far * 0.8);
-        ctx.setModelView(M.mul(view, M.scale(radius, radius, radius)));
-        gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
-      },
-    };
+    skyItemState.mesh = mesh;
+    skyItemState.view = view;
+    skyItemState.radius = Math.max(8, far * 0.8);
+    skyItemState.color[0] = color[0]; skyItemState.color[1] = color[1]; skyItemState.color[2] = color[2];
+    skyItemObject.vertices = mesh.count;
+    return skyItemObject;
   }
 
   // ---------------------------------------------------------------- composing into the game's target
@@ -315,6 +331,8 @@ function createGame(rt, optsIn) {
     [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.NONE]]) gl.samplerParameteri(nearest, k, v);
   let compose = null;
   const composeMats = { inv: new Float32Array(16), game: new Float32Array(16) };
+  const COMPOSE_DB_OFFSCREEN = [gl.COLOR_ATTACHMENT0];
+  const COMPOSE_DB_SCREEN = [gl.BACK];
   function composeProgram() {
     if (compose) return compose;
     const vs = gl.createShader(gl.VERTEX_SHADER);
@@ -343,7 +361,7 @@ function createGame(rt, optsIn) {
     const W = rt.width, H = rt.height;
     const target = frame.target || {};
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo || null);
-    gl.drawBuffers(target.fbo ? [gl.COLOR_ATTACHMENT0] : [gl.BACK]);
+    gl.drawBuffers(target.fbo ? COMPOSE_DB_OFFSCREEN : COMPOSE_DB_SCREEN);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.CULL_FACE);
@@ -386,6 +404,10 @@ function createGame(rt, optsIn) {
     return true;
   }
 
+  // One layer item per layer and pass kind, reused every frame so the render makes no new item or matrix objects.
+  const mainLayerItems = [null, null, null];
+  const shadowLayerItems = [null, null, null];
+
   // ---------------------------------------------------------------- a frame
   /**
    * frame: what rt.setFrame takes (cameraPos, view, fov, near, far, worldTime, rain, thunder, wetness, skyColor, fogColor,
@@ -414,7 +436,7 @@ function createGame(rt, optsIn) {
     let shadowDraws = 0;
     if (opts.shadows && rt.hasShadowPass() && table.count > mainEnd) {
       const shadowItem = (layer, ref) => {
-        const item = layerItem(table, layer, rt.state.shadowView, mainEnd, table.count);
+        const item = layerItem(table, layer, rt.state.shadowView, mainEnd, table.count, shadowLayerItems[layer]);
         item.alphaRef = ref;
         return item;
       };
@@ -434,7 +456,7 @@ function createGame(rt, optsIn) {
     }
     let draws = 0;
     const geo = (name, layer, o) => {
-      const item = layerItem(table, layer, view, 0, mainEnd);
+      const item = layerItem(table, layer, view, 0, mainEnd, mainLayerItems[layer]);
       const ran = rt.drawGeometry(name, [item], Object.assign({ depthTest: true, depthWrite: true }, o));
       if (!ran) problem(name + ' did not run');
       draws += item.draws;

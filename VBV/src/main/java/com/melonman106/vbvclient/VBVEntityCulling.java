@@ -71,6 +71,9 @@ public final class VBVEntityCulling {
     private static double viewY;
     private static double viewZ;
     private static boolean viewValid;
+    /** Cached once per frame so each entity test does not ask Minecraft for the player again. */
+    private static Entity playerEntity;
+    private static Entity cameraEntity;
 
     // Counters for the performance meter (last finished frame).
     private static int entitiesSeen;
@@ -131,6 +134,8 @@ public final class VBVEntityCulling {
         viewValid = false;
         try {
             Minecraft mc = Minecraft.getInstance();
+            playerEntity = mc == null ? null : mc.player;
+            cameraEntity = mc == null ? null : mc.getCameraEntity();
             if (mc != null && mc.player != null) {
                 net.minecraft.world.phys.Vec3 look = mc.player.getViewVector(1.0F);
                 double length = Math.sqrt(look.x * look.x + look.y * look.y + look.z * look.z);
@@ -160,9 +165,14 @@ public final class VBVEntityCulling {
         }
         entitiesSeen++;
         try {
-            Minecraft mc = Minecraft.getInstance();
-            if (entity == mc.player || entity == mc.getCameraEntity() || entity.isCurrentlyGlowing()
-                || (mc.player != null && entity.hasIndirectPassenger(mc.player))) {
+            Entity me = playerEntity;
+            if (me == null) {
+                Minecraft mc = Minecraft.getInstance();
+                me = mc == null ? null : mc.player;
+                cameraEntity = mc == null ? null : mc.getCameraEntity();
+            }
+            if (entity == me || entity == cameraEntity || entity.isCurrentlyGlowing()
+                || (me != null && entity.hasIndirectPassenger(me))) {
                 return true;
             }
             AABB box = entity.getBoundingBox();

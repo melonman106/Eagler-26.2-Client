@@ -106,6 +106,18 @@ public final class ShaderOptions {
             String line = lines[i].endsWith("\r") ? lines[i].substring(0, lines[i].length() - 1) : lines[i];
             String trimmed = line.trim();
             if (trimmed.isEmpty()) continue;
+            // Most shader lines are not option declarations: skip them before running three regexes on each.
+            if (!trimmed.startsWith("#") && !trimmed.startsWith("const")) {
+                if (!trimmed.startsWith("//")) {
+                    previous = trimmed;
+                    continue;
+                }
+                // Only a commented-out define (//#define or // #define) can be an option.
+                if (!trimmed.substring(2).trim().startsWith("#")) {
+                    previous = trimmed;
+                    continue;
+                }
+            }
             try {
                 Matcher m = CONST.matcher(line);
                 if (m.matches()) {
@@ -182,13 +194,10 @@ public final class ShaderOptions {
         int open = comment.lastIndexOf('[', close);
         if (open < 0) return null;
         String inside = comment.substring(open + 1, close).trim();
-        List<String> out = new ArrayList<>();
-        if (!inside.isEmpty()) {
-            for (String word : inside.split("\\s+")) {
-                if (!out.contains(word)) out.add(word);
-            }
-        }
-        return out;
+        if (inside.isEmpty()) return new ArrayList<>();
+        Set<String> words = new LinkedHashSet<>();
+        for (String word : inside.split("\\s+")) words.add(word);
+        return new ArrayList<>(words);
     }
 
     private static String cleanComment(String comment) {

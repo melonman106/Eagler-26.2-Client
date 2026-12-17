@@ -185,6 +185,7 @@ public final class Builtins {
         VARIABLES.put("vbv_NormalMatrix", Ty.of("mat3"));
         VARIABLES.put("vbv_TextureMatrix", Ty.array(Ty.of("mat4"), 8));
         VARIABLES.put("vbv_Fog", Ty.of("vbv_FogParameters"));
+        VARIABLES.put("vbv_FogFragCoord", Ty.FLOAT);
         for (int i = 0; i < 8; i++) VARIABLES.put("vbv_FragData" + i, Ty.of("vec4"));
     }
 }
