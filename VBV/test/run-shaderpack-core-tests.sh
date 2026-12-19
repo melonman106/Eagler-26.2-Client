@@ -33,6 +33,8 @@ if command -v node >/dev/null 2>&1; then
   node "$here/shaderpack_runner/blob_test.js" "$emit"
   # the expression language of the custom uniforms (shaders.properties), no Java needed
   node "$here/shaderpack_runner/expr_test.js"
+  # the per-section view inverse and normal-matrix fast path, no Java needed
+  node "$here/shaderpack_runner/math_test.js"
 else
   echo "node is not installed: the Java/JavaScript block check and the expression checks were skipped"
 fi

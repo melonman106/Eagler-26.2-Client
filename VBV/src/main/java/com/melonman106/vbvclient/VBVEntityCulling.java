@@ -37,6 +37,9 @@ public final class VBVEntityCulling {
      * the object's own radius, so it can only remove something that cannot be on screen.
      */
     private static final double CONE_LIMIT = 0.14;
+    private static final double CONE_LIMIT_SQR = CONE_LIMIT * CONE_LIMIT;
+    /** Bounding-sphere radius of one block: half the diagonal of a unit cube. */
+    private static final double BLOCK_HALF = 0.5 * Math.sqrt(3.0);
     /** Close objects are left alone: at arm's length the cone is not worth the doubt. */
     private static final double CONE_NEAR_SQR = 16.0 * 16.0;
     /** Very large entities (dragon, big modded mobs) are never culled. */
@@ -171,12 +174,14 @@ public final class VBVEntityCulling {
                 me = mc == null ? null : mc.player;
                 cameraEntity = mc == null ? null : mc.getCameraEntity();
             }
-            if (entity == me || entity == cameraEntity || entity.isCurrentlyGlowing()
-                || (me != null && entity.hasIndirectPassenger(me))) {
+            if (entity == me || entity == cameraEntity) {
                 return true;
             }
+            // The box and distance checks are cheap and answer most entities before the glowing and
+            // passenger checks, which are never needed for anything that is drawn anyway.
             AABB box = entity.getBoundingBox();
-            if (box.getXsize() > MAX_CULLED_SIZE || box.getYsize() > MAX_CULLED_SIZE || box.getZsize() > MAX_CULLED_SIZE) {
+            double sizeX = box.getXsize(), sizeY = box.getYsize(), sizeZ = box.getZsize();
+            if (sizeX > MAX_CULLED_SIZE || sizeY > MAX_CULLED_SIZE || sizeZ > MAX_CULLED_SIZE) {
                 return true;
             }
             double cx = (box.minX + box.maxX) * 0.5;
@@ -186,7 +191,11 @@ public final class VBVEntityCulling {
             if (distanceSqr < NEAR_DISTANCE_SQR || distanceSqr > FAR_DISTANCE_SQR) {
                 return true;
             }
-            if (outsideView(camX, camY, camZ, cx, cy, cz, box.getXsize(), box.getYsize(), box.getZsize())) {
+            if (entity.isCurrentlyGlowing() || (me != null && entity.hasIndirectPassenger(me))) {
+                return true;
+            }
+            double half = 0.5 * Math.sqrt(sizeX * sizeX + sizeY * sizeY + sizeZ * sizeZ);
+            if (outsideView(camX, camY, camZ, cx, cy, cz, half, distanceSqr)) {
                 entitiesCulled++;
                 return false;
             }
@@ -229,12 +238,12 @@ public final class VBVEntityCulling {
             }
             BlockPos pos = blockEntity.getBlockPos();
             double cx = pos.getX() + 0.5, cy = pos.getY() + 0.5, cz = pos.getZ() + 0.5;
+            double distanceSqr = distanceSqr(camX, camY, camZ, cx, cy, cz);
             // The cone test is free and works at any distance, so it runs before the distance gate.
-            if (outsideView(camX, camY, camZ, cx, cy, cz, 1.0, 1.0, 1.0)) {
+            if (outsideView(camX, camY, camZ, cx, cy, cz, BLOCK_HALF, distanceSqr)) {
                 blockEntitiesCulled++;
                 return false;
             }
-            double distanceSqr = distanceSqr(camX, camY, camZ, cx, cy, cz);
             if (distanceSqr < NEAR_DISTANCE_SQR || distanceSqr > FAR_DISTANCE_SQR) {
                 return true;
             }
@@ -360,21 +369,17 @@ public final class VBVEntityCulling {
      */
     private static boolean outsideView(double camX, double camY, double camZ,
                                        double cx, double cy, double cz,
-                                       double sizeX, double sizeY, double sizeZ) {
-        if (!viewValid) {
+                                       double half, double distanceSqr) {
+        if (!viewValid || distanceSqr < CONE_NEAR_SQR) {
             return false;
         }
         double dx = cx - camX;
         double dy = cy - camY;
         double dz = cz - camZ;
-        double distanceSqr = dx * dx + dy * dy + dz * dz;
-        if (distanceSqr < CONE_NEAR_SQR) {
-            return false;
-        }
-        double distance = Math.sqrt(distanceSqr);
-        double half = 0.5 * Math.sqrt(sizeX * sizeX + sizeY * sizeY + sizeZ * sizeZ);
         double along = dx * viewX + dy * viewY + dz * viewZ;
-        return along / distance + (half + MARGIN) / distance < CONE_LIMIT;
+        // along/d + (half + MARGIN)/d < CONE_LIMIT, squared so a candidate needs no square root here.
+        double t = along + half + MARGIN;
+        return t < 0.0 || t * t < CONE_LIMIT_SQR * distanceSqr;
     }
 
     private static double distanceSqr(double ax, double ay, double az, double bx, double by, double bz) {

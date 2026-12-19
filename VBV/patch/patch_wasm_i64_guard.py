@@ -23,38 +23,55 @@ if pos < 0:
 guard = r'''/* VBV_WASM_I64_EXPORT_GUARD_V1 */
 function vbvWrapWasmInstance(instance) {
   if (!instance || !instance.exports || instance.__vbvI64GuardWrapped) return instance;
-  const cache = new Map();
-  const wrappedExports = new Proxy(instance.exports, {
-    get(target, property, receiver) {
-      const value = Reflect.get(target, property, receiver);
-      if (typeof value !== "function") return value;
-      if (cache.has(property)) return cache.get(property);
-      const wrapped = function(...args) {
-        try { return Reflect.apply(value, this, args); }
-        catch (error) {
-          const message = String(error && error.message || error);
-          if (!(error instanceof TypeError) || !/(?:BigInt|i64)/i.test(message)) throw error;
-          const numeric = args.map((arg, index) =>
-            typeof arg === "number" && Number.isSafeInteger(arg) ? index : -1
-          ).filter(index => index >= 0);
-          if (!numeric.length) throw error;
-          const limit = Math.min(numeric.length, 8);
-          const count = 1 << limit;
-          for (let mask = 1; mask < count; ++mask) {
-            const candidate = args.slice();
-            for (let bit = 0; bit < limit; ++bit) {
-              if (mask & (1 << bit)) candidate[numeric[bit]] = BigInt(candidate[numeric[bit]]);
-            }
-            try { return Reflect.apply(value, this, candidate); }
-            catch (_) {}
-          }
-          throw error;
-        }
-      };
-      cache.set(property, wrapped);
-      return wrapped;
+  // Every exported function is called on the hot path (Java operations, array helpers, GL glue), so the wrapper
+  // keeps the normal call free of rest arrays, Reflect.apply and Proxy or Map lookups: fixed arities call the
+  // export directly, and only a TypeError that mentions BigInt/i64 runs the recovery search below.
+  function recover(fn, self, args, error) {
+    const message = String(error && error.message || error);
+    if (!(error instanceof TypeError) || !/(?:BigInt|i64)/i.test(message)) throw error;
+    const numeric = [];
+    for (let index = 0; index < args.length && numeric.length < 8; ++index) {
+      if (typeof args[index] === "number" && Number.isSafeInteger(args[index])) numeric.push(index);
     }
-  });
+    if (!numeric.length) throw error;
+    const limit = numeric.length;
+    const count = 1 << limit;
+    for (let mask = 1; mask < count; ++mask) {
+      const candidate = Array.prototype.slice.call(args);
+      for (let bit = 0; bit < limit; ++bit) {
+        if (mask & (1 << bit)) candidate[numeric[bit]] = BigInt(candidate[numeric[bit]]);
+      }
+      try { return fn.apply(self, candidate); }
+      catch (_) {}
+    }
+    throw error;
+  }
+  function wrapExport(fn) {
+    return function(a0, a1, a2, a3, a4, a5) {
+      try {
+        switch (arguments.length) {
+          case 0: return fn.call(this);
+          case 1: return fn.call(this, a0);
+          case 2: return fn.call(this, a0, a1);
+          case 3: return fn.call(this, a0, a1, a2);
+          case 4: return fn.call(this, a0, a1, a2, a3);
+          case 5: return fn.call(this, a0, a1, a2, a3, a4);
+          case 6: return fn.call(this, a0, a1, a2, a3, a4, a5);
+          default: return fn.apply(this, arguments);
+        }
+      } catch (error) {
+        return recover(fn, this, arguments, error);
+      }
+    };
+  }
+  // One plain object of wrapped exports built at instantiation: reads no longer go through an exports Proxy and
+  // a Map on every call. The instance Proxy only answers `exports`; every other property passes through.
+  const source = instance.exports;
+  const wrappedExports = Object.create(null);
+  for (const key of Object.getOwnPropertyNames(source)) {
+    const value = source[key];
+    wrappedExports[key] = typeof value === "function" ? wrapExport(value) : value;
+  }
   Object.defineProperty(instance, "__vbvI64GuardWrapped", { value: true });
   return new Proxy(instance, {
     get(target, property, receiver) {

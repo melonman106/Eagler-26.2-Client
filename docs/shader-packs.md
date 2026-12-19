@@ -697,7 +697,16 @@ are rebuilt; sampler declarations and places are found once per program and pack
 are cached; sampler objects are unbound only for the units a pass bound. The game starts the runtime with `checkErrors: false` and
 `game.js` calls `drain('frame')` once at the end of the frame (the browser tests keep the default check after every pass). On the
 Java side the frame header, matrix scratch, LOD colour/offset/identity and the entity-culling box test no longer allocate per
-frame or per block entity.
+frame or per block entity. Each program now keeps one reusable draw context with its matrix uniform handles, and a terrain
+section gets its `vbv_ModelViewMatrixInverse` and `vbv_NormalMatrix` from the frame's view instead of a fresh 4x4 inverse:
+for an affine view, the inverse of view x translate(x, y, z) is translate(-x, -y, -z) x view inverse, and a translation
+leaves the normal matrix unchanged. A view that is not affine uses the general inverse as before. The section model-view and
+its inverse are written straight into the program's float32 uniform buffers (one copy fewer for each), typed-array values are
+copied into uniform buffers with `TypedArray.set`, and the normal matrix is uploaded once per program, view and frame. The
+pass-level inverse of the world and shadow view reuses the inverse `setFrame` already computed, sampler pack textures and
+the parsed default expressions of a pass's uniforms are looked up or parsed once instead of every pass or frame, and a
+geometry or shadow pass is skipped when its layer has no draws. `math_test.js` checks the fast path against the general
+inverse and normal matrix for every test view and offset, and the matrices written into float32 buffers.
 
 Compatibility additions in the same pass:
 
@@ -707,8 +716,9 @@ Compatibility additions in the same pass:
   runtime strips the `vbv_v_` prefix when it matches a pass's texture list.
 * The plan's real-pack check now expects no unsupplied uniforms, and the frame-blob tests cover the new world-day header entry.
 
-These changes were checked with Node syntax checks and the plain expression/math tests; the browser scene/GL checks and the game
-were not run in this change.
+These changes were checked with the plain-JVM shader pack core tests (`run-shaderpack-core-tests.sh`, including the Java/JavaScript
+frame-block test) and the Node syntax, expression and math tests (`expr_test.js`, `math_test.js`); the browser scene/GL checks and
+the game were not run in this change.
 
 ## What the pack does not draw yet
 

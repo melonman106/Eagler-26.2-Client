@@ -97,6 +97,9 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   const INV_MV = new Float64Array(16);
   const INV_PROJ = new Float64Array(16);
   const NORMAL_MAT = new Float64Array(9);
+  const MV_TMP = new Float64Array(16);
+  // bumped for every frame's view: lets a draw context know when its uploaded normal matrix is stale
+  let viewEpoch = 0;
   const report = { problems: [], notes: [], buffers: [], passes: [], glErrors: [], time: {} };
   const t0 = performance.now();
   const note = (s) => { if (!report.notes.includes(s)) report.notes.push(s); };
@@ -319,6 +322,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     }
     FU = frameUniforms();
     frameCache.clear();
+    viewEpoch++;
   }
 
   // the composite quad: [0,1] square, the same numbers used as texture coordinates
@@ -752,8 +756,17 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     if (customByName.has(key)) return customValue(key);
     const dflt = pass.defaults && pass.defaults[key];
     if (dflt !== undefined) {
-      const v = parseDefault(pass.uniforms && pass.uniforms[key], dflt);
-      if (v !== undefined) return v;
+      // a uniform's initial value is a constant expression of the shader: parse it once, not once per frame
+      let cache = pass._defaultValues;
+      if (!cache) cache = pass._defaultValues = new Map();
+      let v;
+      if (cache.has(key)) v = cache.get(key);
+      else {
+        const parsed = parseDefault(pass.uniforms && pass.uniforms[key], dflt);
+        v = parsed === undefined ? null : parsed;
+        cache.set(key, v);
+      }
+      if (v !== null) return v;
     }
     return undefined;
   }
@@ -762,8 +775,16 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   const firstNumber = (v) => Number(arrayLike(v) ? v[0] : v);
   function fillFloats(buf, v) {
     if (!arrayLike(v)) {
-      const x = Number(v);
-      for (let i = 0; i < buf.length; i++) buf[i] = x;
+      buf.fill(Number(v));
+      return;
+    }
+    if (ArrayBuffer.isView(v)) {
+      // typed arrays (matrices, vectors) copy in one native call instead of a Number() loop per element
+      const n = buf.length, m = v.length;
+      if (m === n) { buf.set(v); return; }
+      if (m > n) { buf.set(v.subarray(0, n)); return; }
+      buf.set(v);
+      buf.fill(0, m);
       return;
     }
     const n = Math.min(buf.length, v.length);
@@ -817,7 +838,9 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     const name = u.key;
     const m = u.meaning || samplerMeaning(name);
     gl.activeTexture(gl.TEXTURE0 + u.unit);
-    const bound = packTexFor(pass, name);
+    // each sampler uniform belongs to one pass's program, so its pack texture is looked up once
+    if (u._packTex === undefined) u._packTex = packTexFor(pass, name);
+    const bound = u._packTex;
     const shadowType = u.shadowType;
     let tex = null;
     let depthObj = null;
@@ -945,6 +968,88 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   const attachedScratch = new Set();
 
   /**
+   * One draw context per program, reused across frames. The matrix uniform handles are looked up once
+   * here instead of by name for every section draw. setSectionModelView also reuses the frame's view
+   * inverse and normal matrix: for an affine view, view * translate(x, y, z) has the inverse
+   * translate(-x, -y, -z) * viewInverse and the same normal matrix as the view itself (a translation
+   * does not change the upper-left 3x3 block).
+   */
+  function drawContext(entry) {
+    if (entry._ctx) return entry._ctx;
+    const byKey = entry.byKey;
+    const uMV = byKey.get('vbv_ModelViewMatrix');
+    const uInvMV = byKey.get('vbv_ModelViewMatrixInverse');
+    const uNormal = byKey.get('vbv_NormalMatrix');
+    // the common case: a single matrix uniform whose float buffer can be written and uploaded directly
+    const directMV = !!(uMV && !uMV.sampler && uMV.buf && uMV.buf.length === 16);
+    const directInv = !!(uInvMV && uInvMV.buf && uInvMV.buf.length === 16);
+    const directNormal = !!(uNormal && uNormal.buf && uNormal.buf.length === 9);
+    const ctx = {
+      gl, pass: null, entry, normalRef: null, normalEpoch: -1,
+      setLocal(key, v) { const u = byKey.get(key); if (u && !u.sampler) setUniform(u, v); },
+      setModelView(mv) {
+        if (uMV && !uMV.sampler) setUniform(uMV, mv);
+        if (uInvMV) setUniform(uInvMV, M.invertInto(mv, INV_MV));
+        if (uNormal) {
+          // this normal is not a frame view's: forget the cached fast-path upload
+          ctx.normalRef = null;
+          setUniform(uNormal, M.normalMatrixInto(mv, NORMAL_MAT));
+        }
+      },
+      /**
+       * One terrain section: model view = view * translate(x, y, z). When the caller passed viewInv and
+       * viewNormal (it checked once per frame that the view is affine), the inverse is
+       * translate(-x, -y, -z) * viewInverse and the normal matrix is the view's own, uploaded once per
+       * view and frame. The model view and its inverse are written straight into the float uniform
+       * buffers, so a section makes one fewer copy of each matrix. Without those two arrays the
+       * generic inverse and normal matrix are used.
+       */
+      setSectionModelView(view, viewInv, viewNormal, x, y, z) {
+        const fast = !!viewInv && !!viewNormal;
+        let mv = null;
+        if (uMV && !uMV.sampler) {
+          if (directMV) {
+            M.setTranslateMul(uMV.buf, view, x, y, z);
+            gl.uniformMatrix4fv(uMV.loc, false, uMV.buf);
+          } else {
+            mv = M.setTranslateMul(MV_TMP, view, x, y, z);
+            setUniform(uMV, mv);
+          }
+        }
+        if (fast) {
+          if (uInvMV) {
+            if (directInv) {
+              M.setSectionInverse(uInvMV.buf, viewInv, x, y, z);
+              gl.uniformMatrix4fv(uInvMV.loc, false, uInvMV.buf);
+            } else {
+              setUniform(uInvMV, M.setSectionInverse(INV_MV, viewInv, x, y, z));
+            }
+          }
+          if (uNormal && (ctx.normalRef !== viewNormal || ctx.normalEpoch !== viewEpoch)) {
+            if (directNormal) {
+              fillFloats(uNormal.buf, viewNormal);
+              gl.uniformMatrix3fv(uNormal.loc, false, uNormal.buf);
+            } else {
+              setUniform(uNormal, viewNormal);
+            }
+            ctx.normalRef = viewNormal;
+            ctx.normalEpoch = viewEpoch;
+          }
+        } else {
+          ctx.normalRef = null;
+          if (uInvMV || uNormal) {
+            if (mv === null) mv = M.setTranslateMul(MV_TMP, view, x, y, z);
+            if (uInvMV) setUniform(uInvMV, M.invertInto(mv, INV_MV));
+            if (uNormal) setUniform(uNormal, M.normalMatrixInto(mv, NORMAL_MAT));
+          }
+        }
+      },
+    };
+    entry._ctx = ctx;
+    return ctx;
+  }
+
+  /**
    * Draws one pass. o: {rec, items | quad, local, target ('screen' | 'shadow' | undefined: the pass's own buffers), targets, targetAlt,
    * depthTexture, depthTest, depthFunc, depthWrite, cull, blend, alphaRef, vw, vh}.
    * An item is {draw(ctx), draws, vertices}: ctx has setLocal(key, value) and setModelView(matrix) for values that change per draw.
@@ -1008,7 +1113,10 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     }
     // uniforms: work out the derived matrices only when the program really reads them
     const local = o.local;
-    if (entry.wantsInvMV) local.vbv_ModelViewMatrixInverse = M.invertInto(local.vbv_ModelViewMatrix, INV_MV);
+    const localMV = local.vbv_ModelViewMatrix;
+    // the world and shadow passes use the frame's own view, whose inverse is already worked out
+    if (entry.wantsInvMV) local.vbv_ModelViewMatrixInverse = localMV === S.view ? S.invView
+      : (localMV === S.shadowView ? S.invShadowView : M.invertInto(localMV, INV_MV));
     if (entry.wantsInvProj) local.vbv_ProjectionMatrixInverse = M.invertInto(local.vbv_ProjectionMatrix, INV_PROJ);
     if (entry.wantsNormal) local.vbv_NormalMatrix = M.normalMatrixInto(local.vbv_ModelViewMatrix, NORMAL_MAT);
     local.vbv_alphaRef = o.quad ? 0 : alphaRefFor(pass, o.alphaRef);
@@ -1051,15 +1159,8 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
       }
       rec.draws = (rec.draws || 0) + 1;
     } else {
-      const ctx = {
-        gl, pass, entry,
-        setLocal(key, v) { const u = entry.byKey.get(key); if (u && !u.sampler) setUniform(u, v); },
-        setModelView(mv) {
-          ctx.setLocal('vbv_ModelViewMatrix', mv);
-          if (entry.wantsInvMV) ctx.setLocal('vbv_ModelViewMatrixInverse', M.invertInto(mv, INV_MV));
-          if (entry.wantsNormal) ctx.setLocal('vbv_NormalMatrix', M.normalMatrixInto(mv, NORMAL_MAT));
-        },
-      };
+      const ctx = drawContext(entry);
+      ctx.pass = pass;
       for (const item of o.items) {
         // an item may need its own alpha reference (the shadow pass draws solid and cutout terrain in one pass)
         if (item.alphaRef !== undefined) ctx.setLocal('vbv_alphaRef', alphaRefFor(pass, item.alphaRef));
@@ -1084,16 +1185,15 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
   }
 
   function lightmapTextureMatrixArray() {
-    // vbv_TextureMatrix[0] = identity, [1] = light map coordinates 0..240 to 0..1 with the half-texel offset, then 6 more identities
-    const out = [];
-    for (let i = 0; i < 8; i++) {
-      const m = i === 1 ? M.mul(M.translate(8 / 256, 8 / 256, 0), M.scale(1 / 256, 1 / 256, 1)) : M.identity();
-      for (const x of m) out.push(x);
-    }
+    // vbv_TextureMatrix[0] = identity, [1] = light map coordinates 0..240 to 0..1 with the half-texel offset, then 6 more identities.
+    // A Float32Array lets fillFloats copy all 128 numbers into the uniform buffer with one native call.
+    const out = new Float32Array(8 * 16);
+    const lightmap = M.mul(M.translate(8 / 256, 8 / 256, 0), M.scale(1 / 256, 1 / 256, 1));
+    for (let i = 0; i < 8; i++) out.set(i === 1 ? lightmap : IDENTITY_MAT4, i * 16);
     return out;
   }
   const TEXTURE_MATRICES = lightmapTextureMatrixArray();
-  const FOG_COLOR = [0, 0, 0, 1];
+  const FOG_COLOR = new Float32Array(4);
   function updateFogLocal(o) {
     const endF = S.far, startF = S.far * 0.5;
     FOG_COLOR[0] = S.fogColor[0]; FOG_COLOR[1] = S.fogColor[1]; FOG_COLOR[2] = S.fogColor[2]; FOG_COLOR[3] = 1;
@@ -1125,6 +1225,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
 
   /** Starts a frame: new state, the colour buffers back to their clear values, the depth buffer to 1. */
   function beginFrame(st) {
+    viewEpoch++;
     if (st) setFrame(st);
     else { FU = frameUniforms(); frameCache.clear(); }
     S.begun = true;
@@ -1157,9 +1258,9 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     const local = updateFogLocal(SHADOW_LOCAL);
     rec.geometry = label || 'terrain, translucent, entity';
     const common = { rec, target: 'shadow', depthTest: true, depthWrite: true, local, vw: shadowRes, vh: shadowRes, depthTexture: shadow.depth0.tex };
-    runPass(shadowPass, Object.assign({ items: opaqueItems }, common));
+    if (opaqueItems && opaqueItems.length) runPass(shadowPass, Object.assign({ items: opaqueItems }, common));
     copyDepth0to1(shadow);
-    runPass(shadowPass, Object.assign({}, common, { items: translucentItems, blend: ['SRC_ALPHA', 'ONE_MINUS_SRC_ALPHA'] }));
+    if (translucentItems && translucentItems.length) runPass(shadowPass, Object.assign({}, common, { items: translucentItems, blend: ['SRC_ALPHA', 'ONE_MINUS_SRC_ALPHA'] }));
     shadow.depth0.mode = 'unknown';
     shadow.depth1.mode = 'unknown';
     return true;

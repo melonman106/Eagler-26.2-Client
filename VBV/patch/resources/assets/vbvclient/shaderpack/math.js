@@ -113,6 +113,20 @@ const M = {
     return out;
   },
 
+  /**
+   * out = translate(-x, -y, -z) * invBase. When invBase is the inverse of an affine view matrix, this is
+   * the inverse of view * translate(x, y, z) without another 4x4 inverse.
+   */
+  setSectionInverse(out, invBase, x, y, z) {
+    for (let i = 0; i < 12; i++) out[i] = invBase[i];
+    const w = invBase[15];
+    out[12] = invBase[12] - x * w;
+    out[13] = invBase[13] - y * w;
+    out[14] = invBase[14] - z * w;
+    out[15] = w;
+    return out;
+  },
+
   /** General 4x4 inverse (cofactor expansion) into inv. Returns the identity for a singular matrix. */
   invertInto(m, inv) {
     inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
@@ -191,6 +205,11 @@ const M = {
   /** Inverse transpose of the upper-left 3x3 block (what gl_NormalMatrix is). */
   normalMatrix(m) {
     return M.normalMatrixInto(m, new Float64Array(9));
+  },
+
+  /** True when m is an affine transform (bottom row 0 0 0 1) within floating-point error. */
+  isAffine(m) {
+    return Math.abs(m[3]) <= 1e-12 && Math.abs(m[7]) <= 1e-12 && Math.abs(m[11]) <= 1e-12 && Math.abs(m[15] - 1) <= 1e-9;
   },
 
   /** A mat4 holding only the 3x3 block of m (no translation). */

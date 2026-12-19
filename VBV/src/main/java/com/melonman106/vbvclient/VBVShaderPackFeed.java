@@ -49,6 +49,12 @@ public final class VBVShaderPackFeed {
     private static int iboCount;
     private static final IdentityHashMap<GpuBuffer, Integer> VBO_INDEX = new IdentityHashMap<>();
     private static final IdentityHashMap<GpuBuffer, Integer> IBO_INDEX = new IdentityHashMap<>();
+    /** The buffers of the previous draw: solid and cutout sections share one vertex and index buffer, so this
+     *  one-entry cache answers most lookups without hashing. */
+    private static GpuBuffer lastVbo;
+    private static int lastVboSlot = -1;
+    private static GpuBuffer lastIbo;
+    private static int lastIboSlot = -1;
 
     /** Output of {@link #build}: the table in the order the pack draws it, as hook.js reads it. */
     private static int[] outInts = new int[FrameBlob.DRAW_INTS * 512];
@@ -80,6 +86,10 @@ public final class VBVShaderPackFeed {
         shadowFrom = 0;
         vboCount = 0;
         iboCount = 0;
+        lastVbo = null;
+        lastVboSlot = -1;
+        lastIbo = null;
+        lastIboSlot = -1;
         if (!VBO_INDEX.isEmpty()) VBO_INDEX.clear();
         if (!IBO_INDEX.isEmpty()) IBO_INDEX.clear();
         // do not keep the previous frame's buffers alive through the arrays
@@ -153,20 +163,34 @@ public final class VBVShaderPackFeed {
     }
 
     private static int vboIndex(GpuBuffer buffer) {
+        if (buffer == lastVbo && lastVboSlot >= 0) return lastVboSlot;
         Integer known = VBO_INDEX.get(buffer);
-        if (known != null) return known;
+        if (known != null) {
+            lastVbo = buffer;
+            lastVboSlot = known;
+            return known;
+        }
         if (vboCount == vbos.length) vbos = java.util.Arrays.copyOf(vbos, vboCount * 2);
         vbos[vboCount] = buffer;
         VBO_INDEX.put(buffer, vboCount);
+        lastVbo = buffer;
+        lastVboSlot = vboCount;
         return vboCount++;
     }
 
     private static int iboIndex(GpuBuffer buffer) {
+        if (buffer == lastIbo && lastIboSlot >= 0) return lastIboSlot;
         Integer known = IBO_INDEX.get(buffer);
-        if (known != null) return known;
+        if (known != null) {
+            lastIbo = buffer;
+            lastIboSlot = known;
+            return known;
+        }
         if (iboCount == ibos.length) ibos = java.util.Arrays.copyOf(ibos, iboCount * 2);
         ibos[iboCount] = buffer;
         IBO_INDEX.put(buffer, iboCount);
+        lastIbo = buffer;
+        lastIboSlot = iboCount;
         return iboCount++;
     }
 

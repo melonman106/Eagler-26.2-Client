@@ -115,18 +115,24 @@ function createGame(rt, optsIn) {
   for (const loc of [0, 1, 3, 4]) gl.enableVertexAttribArray(loc);
   gl.bindVertexArray(null);
   const noVao = gl.createVertexArray();
+  // Normal matrices of the frame's two camera views, reused for every section draw (see runtime setSectionModelView).
+  const mainViewNormal = new Float64Array(9);
+  const shadowViewNormal = new Float64Array(9);
 
   /** One item per layer: the runtime calls draw() once, and it draws every section of the layer among the draws from..to of the table.
    *  An optional out object lets the game reuse the item and its matrix across frames. */
-  function layerItem(table, layer, view, from, to, out) {
+  function layerItem(table, layer, view, from, to, out, viewInv, viewNormal) {
     const first = from === undefined ? 0 : from;
     const last = to === undefined ? table.count : to;
     let item = out;
     if (!item) {
       item = {
         draws: 0, vertices: 0, table: null, layer: 0, view: null, first: 0, last: 0, mv: new Float64Array(16),
+        viewInv: null, viewNormal: null,
         draw(ctx) {
           const table = item.table, layer = item.layer, view = item.view, first = item.first, last = item.last, mv = item.mv;
+          const viewInv = item.viewInv, viewNormal = item.viewNormal;
+          const section = !!(viewInv && viewNormal && ctx.setSectionModelView);
           const ints = table.ints, floats = table.floats;
           let n = 0, verts = 0, vboNow = -1, iboNow = -1, normalsNow = false;
           gl.bindVertexArray(vao);
@@ -134,8 +140,11 @@ function createGame(rt, optsIn) {
             const o = i * INTS;
             if (ints[o + 6] !== layer) continue;
             const f = i * FLOATS;
-            M.setTranslateMul(mv, view, floats[f], floats[f + 1], floats[f + 2]);
-            ctx.setModelView(mv);
+            if (section) ctx.setSectionModelView(view, viewInv, viewNormal, floats[f], floats[f + 1], floats[f + 2]);
+            else {
+              M.setTranslateMul(mv, view, floats[f], floats[f + 1], floats[f + 2]);
+              ctx.setModelView(mv);
+            }
             if (ints[o] !== vboNow) { vboNow = ints[o]; gl.bindBuffer(gl.ARRAY_BUFFER, table.vbos[vboNow]); }
             if (ints[o + 1] !== iboNow) { iboNow = ints[o + 1]; gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, table.ibos[iboNow]); }
             // no base-vertex draw in WebGL 2: the vertex pointers start at the section's own first vertex instead
@@ -163,6 +172,7 @@ function createGame(rt, optsIn) {
       };
     }
     item.table = table; item.layer = layer; item.view = view; item.first = first; item.last = last; item.draws = 0; item.vertices = 0;
+    item.viewInv = viewInv || null; item.viewNormal = viewNormal || null;
     item.alphaRef = undefined;
     return item;
   }
@@ -390,7 +400,8 @@ function createGame(rt, optsIn) {
     gl.uniform1i(c.u.uColor, 0);
     gl.uniform1i(c.u.uDepth, 1);
     const inv = composeMats.inv, game = composeMats.game;
-    for (let i = 0; i < 16; i++) { inv[i] = rt.state.invProj[i]; game[i] = frame.gameProj[i]; }
+    inv.set(rt.state.invProj);
+    game.set(frame.gameProj);
     gl.uniformMatrix4fv(c.u.uPackProjInv, false, inv);
     gl.uniformMatrix4fv(c.u.uGameProj, false, game);
     gl.uniform1i(c.u.uMode, mode);
@@ -424,6 +435,11 @@ function createGame(rt, optsIn) {
     if (!table || mainEnd === 0) return { ran: false, reason: 'no terrain', draws: 0, ms: 0 };
     const left = rt.compileStep(opts.compileBudgetMs);
     if (left > 0) return { ran: false, reason: 'compiling', left, draws: 0, ms: Math.round(performance.now() - t0) };
+    // count the draws of every layer once, so an empty layer does not set up and run a pass with nothing in it
+    const ints = table.ints;
+    const mainCounts = [0, 0, 0], shadowCounts = [0, 0, 0];
+    for (let i = 0; i < mainEnd; i++) { const l = ints[i * INTS + 6]; if (l >= 0 && l < 3) mainCounts[l]++; }
+    for (let i = mainEnd; i < table.count; i++) { const l = ints[i * INTS + 6]; if (l >= 0 && l < 3) shadowCounts[l]++; }
     status.ready = true;
     if (frame.width !== rt.width || frame.height !== rt.height) rt.resize(frame.width, frame.height);
     rt.beginFrame(frame);
@@ -434,18 +450,30 @@ function createGame(rt, optsIn) {
     // The shadow maps first: every section the game has built within the shadow distance, not only the ones in view (a mountain behind
     // the player still shades what is in front of them). Without such draws, or without a shadow program, nothing is in shadow.
     let shadowDraws = 0;
-    if (opts.shadows && rt.hasShadowPass() && table.count > mainEnd) {
+    if (opts.shadows && rt.hasShadowPass() && shadowCounts[0] + shadowCounts[1] + shadowCounts[2] > 0) {
+      const sv = rt.state.shadowView, siv = rt.state.invShadowView;
+      const shadowAffine = !!(sv && siv && M.isAffine(sv) && M.isAffine(siv));
+      if (shadowAffine) M.normalMatrixInto(sv, shadowViewNormal);
       const shadowItem = (layer, ref) => {
-        const item = layerItem(table, layer, rt.state.shadowView, mainEnd, table.count, shadowLayerItems[layer]);
+        const item = layerItem(table, layer, sv, mainEnd, table.count, shadowLayerItems[layer],
+          shadowAffine ? siv : null, shadowAffine ? shadowViewNormal : null);
         item.alphaRef = ref;
         return item;
       };
-      const solid = shadowItem(LAYER.SOLID, 0), cutout = shadowItem(LAYER.CUTOUT, opts.alphaRefCutout), water = shadowItem(LAYER.TRANSLUCENT, opts.alphaRefTranslucent);
-      if (!rt.drawShadow([solid, cutout], [water], 'terrain (sections in shadow range)')) problem('the shadow pass did not run');
-      shadowDraws = solid.draws + cutout.draws + water.draws;
+      const solid = shadowCounts[LAYER.SOLID] ? shadowItem(LAYER.SOLID, 0) : null;
+      const cutout = shadowCounts[LAYER.CUTOUT] ? shadowItem(LAYER.CUTOUT, opts.alphaRefCutout) : null;
+      const water = shadowCounts[LAYER.TRANSLUCENT] ? shadowItem(LAYER.TRANSLUCENT, opts.alphaRefTranslucent) : null;
+      const opaque = [];
+      if (solid) opaque.push(solid);
+      if (cutout) opaque.push(cutout);
+      const translucent = water ? [water] : [];
+      if (!rt.drawShadow(opaque, translucent, 'terrain (sections in shadow range)')) problem('the shadow pass did not run');
+      shadowDraws = (solid ? solid.draws : 0) + (cutout ? cutout.draws : 0) + (water ? water.draws : 0);
     } else rt.clearShadow();
     rt.runPrepare();
-    const view = rt.state.view;
+    const view = rt.state.view, viewInv = rt.state.invView;
+    const viewAffine = !!(view && viewInv && M.isAffine(view) && M.isAffine(viewInv));
+    if (viewAffine) M.normalMatrixInto(view, mainViewNormal);
     // the pack's own sky, behind everything: only when the pack has a sky program (its own or the basic one it falls back to) and
     // the game says so; without one the game's sky stays where the pack draws no terrain
     status.sky = false;
@@ -456,7 +484,9 @@ function createGame(rt, optsIn) {
     }
     let draws = 0;
     const geo = (name, layer, o) => {
-      const item = layerItem(table, layer, view, 0, mainEnd, mainLayerItems[layer]);
+      if (mainCounts[layer] === 0) return;
+      const item = layerItem(table, layer, view, 0, mainEnd, mainLayerItems[layer],
+        viewAffine ? viewInv : null, viewAffine ? mainViewNormal : null);
       const ran = rt.drawGeometry(name, [item], Object.assign({ depthTest: true, depthWrite: true }, o));
       if (!ran) problem(name + ' did not run');
       draws += item.draws;

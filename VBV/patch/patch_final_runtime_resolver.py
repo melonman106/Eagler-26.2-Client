@@ -74,11 +74,20 @@ let getGlobalName = function(name) {
     let result = globalsCache.get(name);
     if (typeof result === "undefined") {
         let parts = globalPath(name);
-        result = function() {
-            let value = globalThis;
-            for (let part of parts) value = value[part];
-            return value;
-        };
+        // One- and two-part names are most of the lookups: return the value without an iterator or a loop.
+        if (parts.length === 1) {
+            let p0 = parts[0];
+            result = function() { return globalThis[p0]; };
+        } else if (parts.length === 2) {
+            let p0 = parts[0], p1 = parts[1];
+            result = function() { return globalThis[p0][p1]; };
+        } else {
+            result = function() {
+                let value = globalThis;
+                for (let i = 0; i < parts.length; ++i) value = value[parts[i]];
+                return value;
+            };
+        }
         globalsCache.set(name, result);
     }
     return result();
