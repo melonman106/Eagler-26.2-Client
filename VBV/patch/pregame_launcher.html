@@ -876,13 +876,14 @@
     { id: "vbv-inventory-sorter", name: "Inventory Sorter", desc: "Sort inventory stacks." },
     { id: "chatheads", name: "Chat Heads", desc: "Player skins in chat." },
     { id: "punchy", name: "Punchy", desc: "First-person arm and item motion." },
-    { id: "vbv-optifine", name: "OptiFine", desc: "CEM, CTM, emissive textures and CIT." },
+    { id: "vbv-optifine", name: "OptiFine", desc: "CEM, CTM, emissive textures and CIT, plus OptiFine's default connected glass." },
     { id: "vbv-first-person-animations", name: "First-Person Animations", desc: "Arm swing and use motion." },
     { id: "litematica", name: "Litematica", desc: "Schematics, ghost view and block placement." },
     { id: "shieldfixes", name: "ShieldFixes", desc: "Shield blocking fixes and remote shield state." },
     { id: "shieldstatus", name: "ShieldStatus", desc: "Shield colour states for players." },
     { id: "statuseffecttimer", name: "Status Effect Timer", desc: "Effect timers on the HUD." },
-    { id: "vbv-polytone", name: "Polytone", desc: "Pack colours, models and fog." }
+    { id: "vbv-polytone", name: "Polytone", desc: "Pack colours, models and fog." },
+    { id: "visuality", name: "Visuality", desc: "Water circles, slime blobs, sparkles, souls and hit particles." }
   ];
   // Bundled ModsPack resource packs. patch_pregame_launcher.py inserts their entries here.
   var PACK_MODS = [/* __VBV_BUNDLED_PACK_ENTRIES__ */];
@@ -2260,7 +2261,7 @@
   }
   // The native ShieldFixes, ShieldStatus and Status Effect Timer ports joined after the first
   // launcher profiles were saved. Add them once to every set, like the bundled packs above.
-  var NEW_NATIVE_MOD_IDS = ["shieldfixes", "shieldstatus", "statuseffecttimer"];
+  var NEW_NATIVE_MOD_IDS = ["shieldfixes", "shieldstatus", "statuseffecttimer", "visuality"];
   function migrateNewNativeMods() {
     var key = "vbv.nativePorts.defaultOn";
     try {

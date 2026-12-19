@@ -121,9 +121,12 @@ public final class VBVClient {
             "First-person arm and item animations from Punchy resource packs: the pack's animation clips and item rules replace the vanilla hand pose, with adjustable item offsets.", "vbvclient:textures/mods/punchy.png");
         // OptiFine and Polytone are not separate mods here: the client reads their pack formats
         // itself. The entries only say what is supported, so the list matches what is installed.
-        reg("vbv-optifine", "OptiFine", "compatibility", "sp614x (format), VBV (implementation)",
-            "Built-in compatibility for OptiFine-format resource packs: custom entity models (.jem/.jpm) with variant rules and random entity textures, connected textures, custom sky layers, emissive textures and custom item textures (CIT). This is not the OptiFine mod; OptiFine shader packs are not supported.",
+        reg("vbv-optifine", "OptiFine", "26.3 HD U K3", "sp614x (format), VBV (implementation)",
+            "Built-in compatibility for OptiFine 26.3 HD U K3 resource packs: custom entity models (.jem/.jpm) with variant rules and random entity textures, connected textures (including an optional bundled pack with OptiFine's default glass, pane, bookshelf and sandstone CTM sets), custom sky layers, emissive textures and custom item textures (CIT). This is not the OptiFine mod; OptiFine shader packs are not supported.",
             "vbvclient:textures/mods/optifine.png");
+        reg("visuality", "Visuality", "0.7.15+26.3", "PinkGoosik (design), VBV (port)",
+            "Particles from Visuality, rebuilt with the mod's own textures: rain circles on water, coloured slime blobs, charged creeper bolts, sparkles on gold and diamond armour and shiny blocks, souls above soul sand, and bone, feather or emerald hits. Each group can be switched in its config page.",
+            "vbvclient:textures/mods/visuality.png");
         reg("vbv-polytone", "Polytone", "port", "MehVahdJukaar (format), VBV (port)",
             "Reads Polytone resource packs: config entries and conditional overlays, block and biome colours, biome sky/fog/cloud attributes, custom particles, particle emitters and particle modifiers. Custom sky textures, lightmaps, post shaders, 3-D and GPU particle models, sounds and GUI edits are not ported; core shaders from selected overlays load through the engine.",
             "vbvclient:textures/mods/polytone.png");
@@ -140,7 +143,10 @@ public final class VBVClient {
 
         // Zoomify restores the player's normal FOV as soon as a screen opens.
         ScreenEvents.AFTER_INIT.register((screen, width, height) -> VBVExtraFeatures.onScreenOpened());
-        ClientResourceEvents.RELOAD.register(client -> VBVShieldStatus.onResourceReload());
+        ClientResourceEvents.RELOAD.register(client -> {
+            VBVShieldStatus.onResourceReload();
+            VBVVisuality.onReload();
+        });
 
         // Shared post-vanilla HUD phase for the native HUD ports.
         HudRenderCallback.EVENT.register((client, graphics, tickCounter) -> {
@@ -167,6 +173,7 @@ public final class VBVClient {
             VBVInventorySorter.tick(client);
             VBVShieldState.tick();
             VBVPolytone.tick();
+            VBVVisuality.tick(client);
             VBVWorldMap.tick();
             // The HUD hook does not run on the world-loading screen. Checking here too means a heap
             // spike while chunks are loading can still shed caches before the browser kills the tab.

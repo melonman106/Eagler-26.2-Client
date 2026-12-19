@@ -56,6 +56,8 @@ public final class FrameBlob {
     public static final int SKY = 28;
     /** Full days since the world started; the page takes worldDay and moonPhase (day modulo 8) from it. */
     public static final int WORLD_DAY = 29;
+    /** What the camera is in: 0 none, 1 water, 2 lava, 3 powder snow (OptiFine's isEyeInWater). */
+    public static final int IN_WATER = 30;
     /** 16 numbers: the view matrix with the camera's bobbing in it (rotation only), column-major. */
     public static final int VIEW = 32;
     /** 16 numbers: the game's projection (depth reversed), column-major, without the bobbing. */
@@ -85,9 +87,16 @@ public final class FrameBlob {
      * {@code floats} hold at least count * 8 and count * 4 numbers.
      */
     public static byte[] encode(double[] header, int count, int[] ints, float[] floats) {
+        byte[] out = new byte[size(count)];
+        encodeInto(header, count, ints, floats, out);
+        return out;
+    }
+
+    /** Writes a block into an existing array of at least {@link #size(int)} bytes, so a caller can reuse one buffer every frame. */
+    public static void encodeInto(double[] header, int count, int[] ints, float[] floats, byte[] out) {
         if (header.length != HEADER) throw new IllegalArgumentException("the header has " + header.length + " numbers, not " + HEADER);
         if (count < 0 || ints.length < count * DRAW_INTS || floats.length < count * DRAW_FLOATS) throw new IllegalArgumentException("the table is shorter than " + count + " draws");
-        byte[] out = new byte[size(count)];
+        if (out.length < size(count)) throw new IllegalArgumentException("the output has " + out.length + " bytes, not " + size(count));
         int p = 0;
         for (int i = 0; i < HEADER; i++) {
             double v = i == COUNT ? count : header[i];
@@ -108,16 +117,15 @@ public final class FrameBlob {
             out[p++] = (byte) (v >>> 16);
             out[p++] = (byte) (v >>> 24);
         }
-        return out;
     }
 
     /** The header indexes as JSON, {"camX":0,...}, in the names hook.js uses; for the cross-language test. */
     public static String layoutJson() {
         String[] names = {"camX", "camY", "camZ", "fov", "near", "far", "dayTime", "rain", "thunder", "wetness", "skyR", "skyG", "skyB",
             "fogR", "fogG", "fogB", "eyeBlock", "eyeSky", "width", "height", "frame", "dt", "count", "atlasW", "atlasH", "tile", "atlasMip",
-            "shadowFrom", "sky", "worldDay", "view", "gameProj"};
+            "shadowFrom", "sky", "worldDay", "inWater", "view", "gameProj"};
         int[] values = {CAM_X, CAM_Y, CAM_Z, FOV, NEAR, FAR, DAY_TIME, RAIN, THUNDER, WETNESS, SKY_R, SKY_G, SKY_B, FOG_R, FOG_G, FOG_B,
-            EYE_BLOCK, EYE_SKY, WIDTH, HEIGHT, FRAME, DT, COUNT, ATLAS_W, ATLAS_H, TILE, ATLAS_MIP, SHADOW_FROM, SKY, WORLD_DAY, VIEW, GAME_PROJ};
+            EYE_BLOCK, EYE_SKY, WIDTH, HEIGHT, FRAME, DT, COUNT, ATLAS_W, ATLAS_H, TILE, ATLAS_MIP, SHADOW_FROM, SKY, WORLD_DAY, IN_WATER, VIEW, GAME_PROJ};
         StringBuilder sb = new StringBuilder("{\"header\":").append(HEADER).append(",\"drawInts\":").append(DRAW_INTS)
             .append(",\"drawFloats\":").append(DRAW_FLOATS).append(",\"indexes\":{");
         for (int i = 0; i < names.length; i++) {

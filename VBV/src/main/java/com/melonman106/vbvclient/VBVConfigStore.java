@@ -238,6 +238,18 @@ public final class VBVConfigStore {
         VBVEmissive.restoreEnabled(bool("emissive.enabled", true));
         VBVCit.setEnabled(bool("cit.enabled", true));
         VBVPolytone.setEnabled(bool("polytone.enabled", true));
+        VBVVisuality.enabled = bool("visuality.enabled", true);
+        VBVVisuality.waterEnabled = bool("visuality.water", true);
+        VBVVisuality.waterColored = bool("visuality.waterColored", true);
+        VBVVisuality.waterDensity = integer("visuality.waterDensity", 10, 1, 20);
+        VBVVisuality.waterRadius = integer("visuality.waterRadius", 16, 4, 32);
+        VBVVisuality.slimeEnabled = bool("visuality.slime", true);
+        VBVVisuality.chargeEnabled = bool("visuality.charge", true);
+        VBVVisuality.sparkleEnabled = bool("visuality.sparkle", true);
+        VBVVisuality.soulEnabled = bool("visuality.soul", true);
+        VBVVisuality.hitEnabled = bool("visuality.hit", true);
+        VBVVisuality.shinyArmorEnabled = bool("visuality.shinyArmor", true);
+        VBVVisuality.shinyBlocksEnabled = bool("visuality.shinyBlocks", true);
         VBVPanoramaOverlay.selectById(read("panorama.selected", VBVPanoramaOverlay.DEFAULT_ID));
         // A still backdrop costs one blit; a moving one costs a decode and an upload on every frame.
         // Low-end machines start still and can turn Motion back on in Extras > Panoramas.
@@ -544,6 +556,18 @@ public final class VBVConfigStore {
         write("emissive.enabled", VBVEmissive.isEnabled());
         write("cit.enabled", VBVCit.isEnabled());
         write("polytone.enabled", VBVPolytone.isEnabled());
+        write("visuality.enabled", VBVVisuality.enabled);
+        write("visuality.water", VBVVisuality.waterEnabled);
+        write("visuality.waterColored", VBVVisuality.waterColored);
+        write("visuality.waterDensity", VBVVisuality.waterDensity);
+        write("visuality.waterRadius", VBVVisuality.waterRadius);
+        write("visuality.slime", VBVVisuality.slimeEnabled);
+        write("visuality.charge", VBVVisuality.chargeEnabled);
+        write("visuality.sparkle", VBVVisuality.sparkleEnabled);
+        write("visuality.soul", VBVVisuality.soulEnabled);
+        write("visuality.hit", VBVVisuality.hitEnabled);
+        write("visuality.shinyArmor", VBVVisuality.shinyArmorEnabled);
+        write("visuality.shinyBlocks", VBVVisuality.shinyBlocksEnabled);
         write("chatHeads.enabled", VBVChatHeads.enabled);
         write("panorama.selected", VBVPanoramaOverlay.selectedId());
         write("panorama.motion", VBVPanoramaOverlay.isMotion());

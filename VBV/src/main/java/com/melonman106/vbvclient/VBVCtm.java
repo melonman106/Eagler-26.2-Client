@@ -66,6 +66,16 @@ public final class VBVCtm {
     private static volatile Scan pending;
     private static final Set<String> reported = Collections.synchronizedSet(new HashSet<>());
     private static final ThreadLocal<BlockPos.MutableBlockPos> NEIGHBOUR = ThreadLocal.withInitial(BlockPos.MutableBlockPos::new);
+    // Reused per render thread so a replacing quad does not allocate its UV and neighbour scratch arrays on every face.
+    private static final ThreadLocal<Scratch> SCRATCH = ThreadLocal.withInitial(Scratch::new);
+
+    private static final class Scratch {
+        final long[] uv = new long[4];
+        final float[] u = new float[4];
+        final float[] v = new float[4];
+        final boolean[] cardinal = new boolean[4];
+        final boolean[] diagonal = new boolean[4];
+    }
 
     /** Per face and texture orientation, the four in-plane directions in OptiFine's order. */
     private static final Direction[][][] DIRECTIONS = new Direction[6][8][];
@@ -275,7 +285,7 @@ public final class VBVCtm {
         if (u1 <= u0 || v1 <= v0) {
             return quad;
         }
-        long[] uv = new long[4];
+        long[] uv = SCRATCH.get().uv;
         for (int i = 0; i < 4; i++) {
             float localU = (UVPair.unpackU(quad.packedUV(i)) - u0) / (u1 - u0);
             float localV = (UVPair.unpackV(quad.packedUV(i)) - v0) / (v1 - v0);
@@ -600,8 +610,9 @@ public final class VBVCtm {
         }
         float u0 = sprite.getU0();
         float v0 = sprite.getV0();
-        float[] u = new float[4];
-        float[] v = new float[4];
+        Scratch scratch = SCRATCH.get();
+        float[] u = scratch.u;
+        float[] v = scratch.v;
         for (int i = 0; i < 4; i++) {
             u[i] = (UVPair.unpackU(quad.packedUV(i)) - u0) / du;
             v[i] = (UVPair.unpackV(quad.packedUV(i)) - v0) / dv;
@@ -788,10 +799,12 @@ public final class VBVCtm {
             }
             Direction[] directions = DIRECTIONS[face.ordinal()][textureOrientation(quad)];
             BlockPos.MutableBlockPos neighbour = NEIGHBOUR.get();
-            boolean[] cardinal = new boolean[4];
-            boolean[] diagonal = new boolean[4];
+            Scratch scratch = SCRATCH.get();
+            boolean[] cardinal = scratch.cardinal;
+            boolean[] diagonal = scratch.diagonal;
             for (int i = 0; i < 4; i++) {
                 cardinal[i] = connects(level, state, neighbour.set(pos).move(directions[i]), this.connect);
+                diagonal[i] = false;
             }
             for (int i = 0; i < 4; i++) {
                 int next = (i + 1) & 3;

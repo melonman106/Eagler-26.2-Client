@@ -240,6 +240,8 @@ These are read from documentation and memory, and the runner follows them. They 
   `blend.*` lines replace them. Per-buffer blends need `OES_draw_buffers_indexed` (Chromium has it; otherwise they are ignored with a note).
 * The sun path: `sunPathRotation` tilts the path around the east-west axis; `sunAngle`/`shadowAngle` from the world time as OptiFine
   documents them; sky and fog colours are simple blends of the vanilla day and night colours; `eyeBrightness` is (0, 240) (outdoors).
+  `isEyeInWater` comes from the camera's fluid state (0 air, 1 water), and when the camera is in water the pack draws the
+  terrain and the `gbuffers_water` layer, so it can tint, fog or refract the water it renders.
 
 ### What S3 does not cover
 
@@ -353,7 +355,7 @@ With no pack chosen all of it returns at once: the capture is off, `renderTerrai
 * `VBVShaderPack`: the controller. States `OFF`, `LOADING`, `COMPILING`, `RUNNING`, `FAILED`. When a world is showing it reads the chosen
   zip from the browser storage, translates and plans it (S1 to S3, plain Java), and hands the bundle to the page. Each frame it builds the
   frame block (below) and asks the page to run. The game's own terrain is drawn instead whenever the pack cannot take the frame: no world, the
-  menu panorama, any dimension but the Overworld, the camera in water, lava or powder snow, programs still compiling, or any error. An error
+  menu panorama, any dimension but the Overworld, the camera in lava or powder snow, programs still compiling, or any error. An error
   switches the pack off (`FAILED`, with the reason on the Shader Packs screen and in the console) until it is chosen again.
 * `FrameBlob` (`shaderpack/`, plain Java) and `hook.js` (page): the per-frame data crosses from Java to the page as one little-endian byte block,
   a 512-byte header of doubles (camera, fov, view and projection matrices, time, weather, sky and fog colours, sizes, atlas, frame number) then

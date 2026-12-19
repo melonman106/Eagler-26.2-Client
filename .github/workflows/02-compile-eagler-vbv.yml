@@ -393,6 +393,9 @@ jobs:
           grep -q 'VBV_RPO_HOOK: watcher' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/packs/PackSelectionScreen.java
           grep -q 'VBV_RPO_HOOK: draw' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/packs/TransferableSelectionList.java
           grep -q 'VBV_RPO_HOOK: click' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/packs/TransferableSelectionList.java
+          grep -q 'VBV_VISUALITY_SLIME' eaglercraft-u2/game/src/main/java/net/minecraft/world/entity/monster/cubemob/AbstractCubeMob.java
+          grep -q 'VBV_VISUALITY_HURT' eaglercraft-u2/game/src/main/java/net/minecraft/world/entity/LivingEntity.java
+          grep -q 'VBV_VISUALITY_SPRINT' eaglercraft-u2/game/src/main/java/net/minecraft/world/entity/Entity.java
           test -s eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVRpoPackOptions.java
           grep -q 'VBV_SCREENSHOT_STORAGE' eaglercraft-u2/game/src/main/java/net/minecraft/client/Screenshot.java
           grep -q 'VBVScreenshots.capture' eaglercraft-u2/game/src/main/java/net/minecraft/client/Screenshot.java

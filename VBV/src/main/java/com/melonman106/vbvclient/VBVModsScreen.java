@@ -136,7 +136,7 @@ public final class VBVModsScreen extends Screen {
             else if ("vbv-screenshot-manager".equals(selected.id())) VBVNav.open(new VBVScreenshotsScreen(this));
             else if ("vbv-polytone".equals(selected.id())) VBVNav.open(new VBVPolytoneScreen(this));
             else if ("litematica".equals(selected.id())) VBVNav.open(new VBVLitematicaScreen(this));
-            else if (java.util.Arrays.asList("gamma-utils", "zoomify", "betterf3", "mouse-tweaks", "jade", "betteradvancements", "enchdesc", "custom-crosshair", "shulkerboxtooltip", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads", "shieldfixes", "shieldstatus", "statuseffecttimer").contains(selected.id()))
+            else if (java.util.Arrays.asList("gamma-utils", "zoomify", "betterf3", "mouse-tweaks", "jade", "betteradvancements", "enchdesc", "custom-crosshair", "shulkerboxtooltip", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads", "shieldfixes", "shieldstatus", "statuseffecttimer", "visuality").contains(selected.id()))
                 VBVNav.open(new VBVFeatureConfigScreen(this, selected.id(), selected.name()));
         }).bounds(width - 26, RIGHT_PANE_Y, 20, 20)
             .tooltip(Tooltip.create(Component.literal("Config"))).build();
@@ -246,6 +246,7 @@ public final class VBVModsScreen extends Screen {
             || "vbv-optifine".equals(id)
             || "vbv-screenshot-manager".equals(id)
             || "vbv-polytone".equals(id)
+            || "visuality".equals(id)
             || "litematica".equals(id)
             || "custom-crosshair".equals(id)
             || java.util.Arrays.asList("gamma-utils", "zoomify", "betterf3", "mouse-tweaks", "jade", "betteradvancements", "enchdesc", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads", "shieldfixes", "shieldstatus", "statuseffecttimer").contains(id);

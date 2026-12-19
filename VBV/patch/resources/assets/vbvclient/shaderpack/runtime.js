@@ -251,6 +251,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     else if (st.fov !== undefined || st.near !== undefined || st.far !== undefined) S.proj = M.perspective((S.fov * Math.PI) / 180, W / H, S.near, S.far);
     if (st.worldTime !== undefined) S.worldTime = st.worldTime;
     if (st.worldDay !== undefined) S.worldDay = Math.trunc(Number(st.worldDay)) || 0;
+    if (st.inWater !== undefined) S.inWater = st.inWater | 0;
     if (st.rain !== undefined) S.rain = st.rain;
     if (st.thunder !== undefined) S.thunder = st.thunder;
     if (st.wetness !== undefined) S.wetness = st.wetness;
@@ -716,7 +717,7 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
       worldTime: S.worldTime, worldDay: S.worldDay, moonPhase: ((S.worldDay % 8) + 8) % 8, frameCounter: f, frameTime: S.dt, frameTimeCounter: S.time,
       sunAngle: S.sunAngle, shadowAngle: S.shadowAngle, rainStrength: S.rain, wetness: S.wetness, thunderStrength: S.thunder,
       skyColor: S.skyColor, fogColor: S.fogColor, fogMode: 9729, fogShape: 0, fogDensity: 0.1, fogStart: far * 0.5, fogEnd: far,
-      isEyeInWater: 0, heldItemId: 0, heldItemId2: 0, heldBlockLightValue: 0, heldBlockLightValue2: 0,
+      isEyeInWater: S.inWater | 0, heldItemId: 0, heldItemId2: 0, heldBlockLightValue: 0, heldBlockLightValue2: 0,
       nightVision: 0, blindness: 0, darknessFactor: 0, darknessLightFactor: 0, playerMood: 0, isElytraFlying: 0, isRightHanded: 1,
       entityId: 0, blockEntityId: 0, currentRenderedItemId: 0, renderStage: 0, instanceId: 0, entityColor: [0, 0, 0, 0], lightningBoltPosition: [0, 0, 0, 0],
       biome: 1, biome_category: 1, biome_precipitation: 1, temperature: 0.8, rainfall: 0.4,

@@ -75,6 +75,8 @@ public final class VBVShaderPack {
     /** Reused between frames: the page copies what it needs while run() is on the stack, so no per-frame arrays or matrices are made. */
     private static final double[] HEADER = new double[FrameBlob.HEADER];
     private static final float[] MATRIX_SCRATCH = new float[16];
+    /** One block buffer reused every frame instead of allocating the header and draw table again. */
+    private static byte[] frameBlock = new byte[0];
     private static final Matrix4f VIEW_MATRIX = new Matrix4f();
     private static final Matrix4f VIEW_PRE = new Matrix4f();
 
@@ -380,12 +382,14 @@ public final class VBVShaderPack {
         }
     }
 
-    /** A frame the pack may draw: a world is showing (not the panorama), it is the Overworld, and the camera is in air (not water, lava or snow). */
+    /** A frame the pack may draw: a world is showing (not the panorama), it is the Overworld, and the camera is in air or water (not lava or snow). */
     private static boolean isPackFrame(ClientLevel level, CameraRenderState cam) {
         if (level == null || !cam.initialized || cam.isPanoramicMode) return false;
-        // the pack is the overworld's; the other dimensions, and the camera in water, lava or snow, are the game's for now
+        // the pack is the overworld's; the other dimensions, and the camera in lava or powder snow, are the game's for now.
+        // Under water the pack draws the terrain and the water layer, and reads isEyeInWater = 1.
         if (level.dimension() != Level.OVERWORLD) return false;
-        return cam.fogType == net.minecraft.world.level.material.FogType.NONE;
+        return cam.fogType == net.minecraft.world.level.material.FogType.NONE
+            || cam.fogType == net.minecraft.world.level.material.FogType.WATER;
     }
 
     /**
@@ -493,8 +497,15 @@ public final class VBVShaderPack {
         header[FrameBlob.ATLAS_MIP] = atlasView.texture().getMipLevels() > 1 ? 1 : 0;
         header[FrameBlob.SHADOW_FROM] = VBVShaderPackFeed.shadowFrom();
         header[FrameBlob.SKY] = skyOn ? 1 : 0;
+        net.minecraft.world.level.material.FogType fluid = cam.fogType;
+        header[FrameBlob.IN_WATER] = fluid == net.minecraft.world.level.material.FogType.WATER ? 1
+            : fluid == net.minecraft.world.level.material.FogType.LAVA ? 2
+            : fluid == net.minecraft.world.level.material.FogType.POWDER_SNOW ? 3 : 0;
 
-        byte[] block = FrameBlob.encode(header, n, VBVShaderPackFeed.outInts(), VBVShaderPackFeed.outFloats());
+        int blockSize = FrameBlob.size(n);
+        if (frameBlock.length < blockSize) frameBlock = new byte[blockSize];
+        FrameBlob.encodeInto(header, n, VBVShaderPackFeed.outInts(), VBVShaderPackFeed.outFloats(), frameBlock);
+        byte[] block = frameBlock;
         String result;
         try {
             result = VBVShaderPackJs.run(Int8Array.fromJavaArray(block), atlas, lightmap, color, depth, debugView);

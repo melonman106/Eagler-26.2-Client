@@ -18,7 +18,7 @@ public final class VBVModToggles {
         "ukus-armor-hud", "simple-hud-enhanced", "mouse-tweaks", "appleskin", "gamma-utils", "zoomify",
         "betterf3", "vbv-minimap", "jade", "betteradvancements", "enchdesc", "shulkerboxtooltip",
         "custom-crosshair", "vbv-potion-hud", "vbv-inventory-sorter", "chatheads", "punchy",
-        "vbv-optifine", "vbv-first-person-animations", "vbv-polytone", "litematica",
+        "vbv-optifine", "vbv-first-person-animations", "vbv-polytone", "visuality", "litematica",
         "shieldfixes", "shieldstatus", "statuseffecttimer"
     };
 
@@ -56,6 +56,7 @@ public final class VBVModToggles {
             case "vbv-optifine": return VBVOptifine.isEnabled();
             case "vbv-first-person-animations": return VBVFirstPersonAnimations.isEnabled();
             case "vbv-polytone": return VBVPolytone.isEnabled();
+            case "visuality": return VBVVisuality.enabled;
             case "litematica": return VBVLitematica.isEnabled();
             case "shieldfixes": return VBVShieldFixes.enabled;
             case "shieldstatus": return VBVShieldStatus.enabled;
@@ -128,6 +129,7 @@ public final class VBVModToggles {
             case "vbv-optifine": VBVOptifine.setEnabled(enabled); break;
             case "vbv-first-person-animations": VBVFirstPersonAnimations.setEnabled(enabled); break;
             case "vbv-polytone": VBVPolytone.setEnabled(enabled); break;
+            case "visuality": VBVVisuality.enabled = enabled; break;
             case "litematica": VBVLitematica.setEnabled(enabled); break;
             case "shieldfixes": VBVShieldFixes.enabled = enabled; break;
             case "shieldstatus": VBVShieldStatus.enabled = enabled; break;

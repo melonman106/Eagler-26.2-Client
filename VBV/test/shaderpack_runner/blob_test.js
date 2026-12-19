@@ -63,6 +63,7 @@ for (const shift of [0, 3]) {
   check(f.gameProj.length === 16 && f.gameProj[0] === 200 && f.gameProj[15] === 207.5, 'game projection' + tag);
   check(f.width === 1920 && f.height === 1080 && f.atlasSize[0] === 1024 && f.atlasSize[1] === 512 && f.atlasMip === true, 'sizes and atlas' + tag);
   check(f.worldTime === 23999.5 && f.worldDay === 17338 && f.rain === 0.75 && f.thunder === 0.25 && f.wetness === 0.5, 'time and weather' + tag);
+  check(f.inWater === 1, 'eye-in-water state' + tag);
   check(f.eyeBrightness[0] === 15 && f.eyeBrightness[1] === 240, 'eye brightness' + tag);
 }
 

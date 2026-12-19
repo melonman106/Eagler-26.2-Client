@@ -23,7 +23,19 @@ public final class VBVFeatureConfigScreen extends Screen {
         super.init();
         entries.clear();
         panels.clear();
-        if ("gamma-utils".equals(modId)) {
+        if ("visuality".equals(modId)) {
+            option("Water circles", () -> onOff(VBVVisuality.waterEnabled), () -> VBVVisuality.waterEnabled = !VBVVisuality.waterEnabled);
+            option("Coloured water circles", () -> onOff(VBVVisuality.waterColored), () -> VBVVisuality.waterColored = !VBVVisuality.waterColored);
+            option("Water circle density", () -> String.valueOf(VBVVisuality.waterDensity), () -> VBVVisuality.waterDensity = VBVVisuality.waterDensity >= 20 ? 1 : VBVVisuality.waterDensity + 1);
+            option("Water circle radius", () -> VBVVisuality.waterRadius + " blocks", () -> VBVVisuality.waterRadius = VBVVisuality.waterRadius >= 32 ? 4 : VBVVisuality.waterRadius + 4);
+            option("Slime blobs", () -> onOff(VBVVisuality.slimeEnabled), () -> VBVVisuality.slimeEnabled = !VBVVisuality.slimeEnabled);
+            option("Charged creeper bolts", () -> onOff(VBVVisuality.chargeEnabled), () -> VBVVisuality.chargeEnabled = !VBVVisuality.chargeEnabled);
+            option("Block sparkles", () -> onOff(VBVVisuality.sparkleEnabled), () -> VBVVisuality.sparkleEnabled = !VBVVisuality.sparkleEnabled);
+            option("Shiny armour sparkles", () -> onOff(VBVVisuality.shinyArmorEnabled), () -> VBVVisuality.shinyArmorEnabled = !VBVVisuality.shinyArmorEnabled);
+            option("Shiny block sparkles", () -> onOff(VBVVisuality.shinyBlocksEnabled), () -> VBVVisuality.shinyBlocksEnabled = !VBVVisuality.shinyBlocksEnabled);
+            option("Soul particles", () -> onOff(VBVVisuality.soulEnabled), () -> VBVVisuality.soulEnabled = !VBVVisuality.soulEnabled);
+            option("Hit particles", () -> onOff(VBVVisuality.hitEnabled), () -> VBVVisuality.hitEnabled = !VBVVisuality.hitEnabled);
+        } else if ("gamma-utils".equals(modId)) {
             option("Gamma feature", () -> onOff(VBVExtraFeatures.isGammaFeatureEnabled()), VBVExtraFeatures::toggleGammaFeature);
             option("Brightness", () -> String.valueOf((int) VBVExtraFeatures.gammaLevel()), VBVExtraFeatures::cycleGammaLevel);
             option("Status message", () -> onOff(VBVExtraFeatures.isGammaStatusEnabled()), VBVExtraFeatures::toggleGammaStatus);

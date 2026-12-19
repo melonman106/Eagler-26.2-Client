@@ -32,6 +32,7 @@ const H = {
   shadowFrom: 27, // draws before this index are drawn into the picture; the rest are only for the shadow maps
   sky: 28, // 1: draw the pack's own sky (its sky program over a dome around the camera); 0: leave the game's sky
   worldDay: 29, // full days since the world started (the moon phase comes from it)
+  inWater: 30, // 0 none, 1 water, 2 lava, 3 powder snow (the pack's isEyeInWater uniform)
   view: 32, // 16 numbers: the view matrix with the camera's bobbing in it, rotation only, column-major
   gameProj: 48, // 16 numbers: the game's own projection (depth reversed), without the bobbing
 };
@@ -75,6 +76,7 @@ function frameFrom(d, atlas, lightmap) {
     view: h.subarray(H.view, H.view + 16),
     fov: h[H.fov], near: h[H.near], far: h[H.far],
     worldTime: h[H.dayTime], worldDay: Math.floor(h[H.worldDay]) || 0, rain: h[H.rain], thunder: h[H.thunder], wetness: h[H.wetness],
+    inWater: h[H.inWater] | 0,
     skyColor: h.subarray(H.skyR, H.skyR + 3),
     fogColor: h.subarray(H.fogR, H.fogR + 3),
     eyeBrightness: h.subarray(H.eyeBlock, H.eyeBlock + 2),

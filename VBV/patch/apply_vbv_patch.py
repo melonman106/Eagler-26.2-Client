@@ -65,6 +65,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_punchy_hooks.py",
     "patch_rpo_hooks.py",
     "patch_shaderpack_hooks.py",
+    "patch_visuality_hooks.py",
     "patch_cloud_rendering.py",
     "patch_advancement_enchdesc_hooks.py",
     "patch_social_hook.py",
@@ -130,6 +131,7 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(mouse_tweaks)",
     "subprocess.run([sys.executable, str(mods_hooks)",
     "subprocess.run([sys.executable, str(shaderpack_hooks)",
+    "subprocess.run([sys.executable, str(visuality_hooks)",
     "subprocess.run([sys.executable, str(advancement_enchdesc_hooks)",
     "subprocess.run([sys.executable, str(social_hook)",
     "subprocess.run([sys.executable, str(mod_worldgen)",
@@ -719,6 +721,13 @@ if rpo_hooks.is_file():
 shaderpack_hooks = PATCH_DIR / "patch_shaderpack_hooks.py"
 if shaderpack_hooks.is_file():
     subprocess.run([sys.executable, str(shaderpack_hooks), *sys.argv[1:]], check=True)
+
+# Visuality: native particles from the Visuality mod (water circles, slime blobs, charge bolts, sparkles,
+# souls and hit particles). The three game hooks replace slime landing dust, add hurt particles and swap
+# the sprint dust on wither base blocks for a soul; clear sprite caches on every resource reload.
+visuality_hooks = PATCH_DIR / "patch_visuality_hooks.py"
+if visuality_hooks.is_file():
+    subprocess.run([sys.executable, str(visuality_hooks), *sys.argv[1:]], check=True)
 
 # Better Advancements and Enchantment Descriptions: the advancement screen opens through a factory
 # that can fall back to the vanilla screen, and the enchantment tooltip lines get one description
