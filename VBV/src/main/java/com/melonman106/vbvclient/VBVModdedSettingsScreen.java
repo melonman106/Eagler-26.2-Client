@@ -261,6 +261,8 @@ public final class VBVModdedSettingsScreen extends Screen {
             button.setMessage(ghostLabel());
         });
         ghostButton.active = VBVLitematica.hasSchematic();
+        addButton(tab, "Time & Weather...", button -> VBVNav.open(new VBVTimeWeatherScreen(this)))
+            .setTooltip(Tooltip.create(Component.literal("Set world time and weather with /time and /weather commands. Needs op permission; allow cheats in singleplayer.")));
         addButton(tab, "Diagnostics...", button -> VBVNav.open(new VBVDiagnosticsScreen(this)));
         addLink(tab, "GitHub Repo", GITHUB_URL);
         addLink(tab, "Join Discord", DISCORD_URL);
@@ -429,7 +431,7 @@ public final class VBVModdedSettingsScreen extends Screen {
     private static String[] notesFor(Page page) {
         return switch (page) {
             case VISUALS -> new String[] {
-                "Shader packs are experimental and not known to work in the game yet: terrain only, "
+                "Shader packs are experimental and not known to work in the game yet: terrain and water only, "
                     + "no entities, shadows or weather."
             };
             case UI -> new String[] {

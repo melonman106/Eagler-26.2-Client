@@ -5,7 +5,7 @@ or off, pick a colour scheme, set a number) in the way of the [Respackopts](http
 VBV reads that file, shows the options on a screen, and applies the player's choices to the pack: files are switched on
 or off, replaced by alternatives, or have values written into them.
 
-> **Status:** this is a first version. It is compile-checked, the parts that use no game classes (JSON5 reader,
+> **Status:** this is a first version. It is compile-checked; imported mods can also carry options, and the parts that use no game classes (JSON5 reader,
 > condition language, option definitions, saved values, `.rpo` rules) are covered by plain-JVM tests
 > (`VBV/test/run-rpo-core-tests.sh`), and the glue between them and a resource pack was run once over an in-memory pack
 > on a plain JVM. **It has not been run in the game**: the hooks into the game's pack screen and loading, and the option
@@ -26,6 +26,14 @@ or off, replaced by alternatives, or have values written into them.
 
 Options are stored in the browser, in the same storage as the imported mods, as `vbv/rpo/<pack id>.json`. Only values
 that differ from the pack's defaults are written, and a pack back at its defaults has no file.
+
+### Imported mods
+
+An imported mod can ship `respackopts.json5` and `.rpo` files too. The mod's files are kept when its zip is read, and
+its in-memory resource pack serves `respackopts.json5` and the root `.rpo` file as root files and `assets/**/*.rpo`
+as resources, so the same `Pack.open()` hook applies the options. In the in-game **Mods** screen, select the imported
+mod and press the knob (its tooltip says **Pack options**) to edit them. The integrated server does not read these
+client options. Imported-mod options are still untested in a live game, like the rest of this feature.
 
 Names and hover texts come from the pack's own language files when it has them; otherwise the option's name is written
 out as words (`alternativePickaxe` becomes "Alternative pickaxe").

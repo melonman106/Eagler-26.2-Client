@@ -280,6 +280,22 @@ final class PackageAndStoreTests {
 
         ModPackage onlyAssets = read(Map.of("info.json", bytes("{\"id\":\"pretty_pack\",\"name\":\"P\",\"version\":\"1\"}")));
         check(ModAssets.build(onlyAssets).isEmpty(), "an empty mod builds an empty pack (no language file invented)");
+
+        // Respackopts: the root description and root rule are kept and served as root files through the assets map.
+        Map<String, byte[]> withRpo = goodMod("ruby_tools");
+        withRpo.put("respackopts.json5", bytes("{ id: 'rubyOptions', version: 14, conf: { shiny: true } }"));
+        withRpo.put(".rpo", bytes("{ condition: 'shiny' }"));
+        withRpo.put("assets/ruby_tools/items/ruby_sword.json.rpo", bytes("{ condition: 'shiny' }"));
+        ModPackage rpoPkg = read(withRpo);
+        check(rpoPkg.ok(), "a mod with respackopts.json5 and .rpo files is accepted: " + rpoPkg.problems);
+        check(rpoPkg.files.containsKey("respackopts.json5") && rpoPkg.files.containsKey(".rpo")
+            && rpoPkg.files.containsKey("assets/ruby_tools/items/ruby_sword.json.rpo"), "Respackopts files are kept");
+        check(rpoPkg.rootFiles().size() == 2 && rpoPkg.rootFiles().containsKey("respackopts.json5")
+            && rpoPkg.rootFiles().containsKey(".rpo"), "Respackopts root files are exposed separately for getRootResource");
+        Map<String, byte[]> rpoBuilt = ModAssets.build(rpoPkg);
+        check(!rpoBuilt.containsKey("respackopts.json5") && !rpoBuilt.containsKey(".rpo")
+            && rpoBuilt.containsKey("ruby_tools/items/ruby_sword.json.rpo"), "asset map holds resources and .rpo rules, not root files");
+        check(read(withRpo).rootFiles().containsKey("respackopts.json5") && read(withRpo).files.containsKey("respackopts.json5"), "root options file is kept by ModPackage");
     }
 
     private static TestKit.MemoryFiles memory() { return new TestKit.MemoryFiles(); }

@@ -2,6 +2,7 @@ package com.melonman106.vbvclient;
 
 import com.melonman106.vbvclient.rpo.RpoPackResources;
 import com.melonman106.vbvclient.rpo.RpoSession;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.AlertScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -109,8 +110,23 @@ public final class VBVRpoPackOptions {
         }
     }
 
-    /** The screen's resource-pack repository, or null on the Data Packs screen that shares the same class. */
+    /** The client resource-pack repository, or null before Minecraft is ready. */
+    public static PackRepository clientRepository() {
+        try {
+            Minecraft minecraft = Minecraft.getInstance();
+            return minecraft == null ? null : minecraft.getResourcePackRepository();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * The repository to look packs up in: the one the resource-pack screen was built for, or the
+     * client repository for other screens such as the Mods screen's imported-mod options.
+     */
     private static PackRepository repositoryOf(Screen screen) {
-        return screen instanceof PackSelectionScreen packScreen ? packScreen.vbvResourcePackRepository() : null;
+        if (screen instanceof PackSelectionScreen packScreen) return packScreen.vbvResourcePackRepository();
+        if (screen instanceof VBVModsScreen) return clientRepository();
+        return null;
     }
 }

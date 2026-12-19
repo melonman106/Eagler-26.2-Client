@@ -12,10 +12,10 @@ import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.advancements.AdvancementNode;
 import net.minecraft.advancements.AdvancementProgress;
 import net.minecraft.advancements.AdvancementRequirements;
-import net.minecraft.advancements.AdvancementType;
 import net.minecraft.advancements.CriterionProgress;
 import net.minecraft.advancements.DisplayInfo;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.advancements.AdvancementTab;
 import net.minecraft.client.gui.screens.advancements.AdvancementTabType;
@@ -27,6 +27,7 @@ import net.minecraft.client.multiplayer.ClientAdvancements;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.locale.Language;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -38,8 +39,8 @@ import net.minecraft.world.item.ItemStack;
 /**
  * Better Advancements, rebuilt natively on the game's own advancement tree.
  *
- * <p>The window fills the screen with a side tab column on each edge, and the tree can be
- * dragged, scrolled and zoomed (Ctrl + wheel). An advancement tooltip lists its requirements,
+ * <p>The screen draws the vanilla 252x140 advancement window with vanilla tab sprites on each side
+ * and the vanilla Done button; the tree can be dragged, scrolled and zoomed (Ctrl + wheel). An advancement tooltip lists its requirements,
  * with a green tick for each obtained criterion, when it has more than one requirement. Tabs
  * keep their own scroll position, can be sorted by name, and a mouse wheel moves through long
  * tab rows on small screens. The tree widgets, their layout, connector lines and progress
@@ -49,8 +50,14 @@ import net.minecraft.world.item.ItemStack;
  * <p>The Mods page switch opens the vanilla screen instead when this port is turned off.</p>
  */
 public final class VBVAdvancementsScreen extends Screen implements ClientAdvancements.Listener {
-    private static final int TAB_SIZE = 30;
-    private static final int TAB_STRIDE = 30;
+    private static final Identifier WINDOW_LOCATION = Identifier.withDefaultNamespace("textures/gui/advancements/window.png");
+    private static final int WINDOW_WIDTH = 252;
+    private static final int WINDOW_HEIGHT = 140;
+    private static final int INSIDE_X = 9;
+    private static final int INSIDE_Y = 18;
+    private static final int INSIDE_WIDTH = 234;
+    private static final int INSIDE_HEIGHT = 113;
+    private static final int TITLE_COLOR = 0xFF404040;
 
     private final ClientAdvancements advancements;
     private final Screen lastScreen;
@@ -73,17 +80,14 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
     /** False during init, while the client's saved tab is being restored. */
     private boolean opened;
 
-    private int left;
-    private int top;
-    private int right;
-    private int bottom;
+    private int windowLeft;
+    private int windowTop;
     private int contentLeft;
     private int contentTop;
     private int contentRight;
     private int contentBottom;
-    private boolean sideTabs;
-    private int tabRows;
-    private int pageSize;
+    private int tabRows = 5;
+    private int pageSize = 10;
 
     public VBVAdvancementsScreen(ClientAdvancements advancements, Screen lastScreen) {
         super(Component.translatable("gui.advancements"));
@@ -119,6 +123,9 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
         if (this.selected != null) {
             this.advancements.setSelectedTab(this.selected.root.holder(), true);
         }
+        layout();
+        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
+            .bounds((this.width - 200) / 2, doneY(), 200, 20).build());
         this.opened = true;
     }
 
@@ -301,11 +308,11 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
             layout();
             int pageCount = pageCount();
             if (pageCount > 1) {
-                if (inside(click.x(), click.y(), pageLeft(), footerY(), 12, 12)) {
+                if (inside(click.x(), click.y(), pageLeft(), pagerY(), 14, 14)) {
                     this.page = Math.max(0, this.page - 1);
                     return true;
                 }
-                if (inside(click.x(), click.y(), pageRight(), footerY(), 12, 12)) {
+                if (inside(click.x(), click.y(), pageRight(), pagerY(), 14, 14)) {
                     this.page = Math.min(pageCount - 1, this.page + 1);
                     return true;
                 }
@@ -413,15 +420,17 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
         this.hoveredTab = tabAt(mouseX, mouseY);
         this.hoveredNode = null;
 
-        drawWindow(graphics);
         if (this.selected == null) {
             drawEmpty(graphics);
         } else {
             drawTree(graphics, mouseX, mouseY);
         }
+        drawWindow(graphics);
         drawTabs(graphics);
         drawHeader(graphics);
-        drawFooter(graphics);
+        if (pageCount() > 1) {
+            drawPager(graphics);
+        }
 
         if (this.hoveredTab != null && this.tabs.size() > 1) {
             graphics.setTooltipForNextFrame(this.font, this.hoveredTab.display.getTitle(),
@@ -432,31 +441,20 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
     }
 
     private void layout() {
-        int edge = this.width < 360 || this.height < 240 ? 4 : 12;
-        this.left = edge;
-        this.top = edge;
-        this.right = this.width - edge;
-        this.bottom = this.height - edge;
-        int header = 20;
-        int footer = 14;
-        this.contentTop = this.top + header;
-        this.contentBottom = Math.max(this.contentTop + 24, this.bottom - footer);
-        this.sideTabs = this.width >= 420 && this.contentBottom - this.contentTop >= 190;
-        if (this.sideTabs) {
-            this.contentLeft = this.left + 36;
-            this.contentRight = this.right - 36;
-            this.tabRows = Math.max(1, (this.contentBottom - this.contentTop - 4) / TAB_STRIDE);
-            this.pageSize = this.tabRows * 2;
-        } else {
-            this.contentTop += 30;
-            this.contentLeft = this.left + 6;
-            this.contentRight = this.right - 6;
-            this.tabRows = 1;
-            this.pageSize = Math.max(1, (this.contentRight - this.contentLeft - 4) / 32);
-        }
+        this.windowLeft = Math.max(2, (this.width - WINDOW_WIDTH) / 2);
+        this.windowTop = Math.max(2, (this.height - WINDOW_HEIGHT) / 2);
+        this.contentLeft = this.windowLeft + INSIDE_X;
+        this.contentTop = this.windowTop + INSIDE_Y;
+        this.contentRight = this.contentLeft + INSIDE_WIDTH;
+        this.contentBottom = this.contentTop + INSIDE_HEIGHT;
+        this.tabRows = 5;
+        this.pageSize = this.tabRows * 2;
         int pages = pageCount();
         if (this.page >= pages) {
             this.page = pages - 1;
+        }
+        if (this.page < 0) {
+            this.page = 0;
         }
         if (this.selected != null) {
             int index = this.tabs.indexOf(this.selected);
@@ -474,8 +472,15 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
         return Math.max(1, (this.tabs.size() + this.pageSize - 1) / this.pageSize);
     }
 
-    private int footerY() {
-        return this.bottom - 12;
+    private int pagerY() {
+        return this.windowTop + WINDOW_HEIGHT + 2;
+    }
+
+    private int doneY() {
+        int y = this.height - 27;
+        int belowWindow = this.windowTop + WINDOW_HEIGHT + 4;
+        if (y < belowWindow) y = belowWindow;
+        return Math.min(y, Math.max(0, this.height - 20));
     }
 
     private int pageLeft() {
@@ -496,7 +501,7 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
     }
 
     private TabEntry tabAt(double mouseX, double mouseY) {
-        if (this.tabs.isEmpty()) {
+        if (this.tabs.size() <= 1) {
             return null;
         }
         int start = this.page * this.pageSize;
@@ -512,28 +517,21 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
 
     /** Screen bounds of one visible tab slot: x, y, width, height. */
     private int[] tabBounds(int slot) {
-        if (this.sideTabs) {
-            int row = slot % this.tabRows;
-            int x = slot < this.tabRows ? this.left + 3 : this.right - TAB_SIZE - 3;
-            return new int[] {x, this.contentTop + 2 + row * TAB_STRIDE, TAB_SIZE, TAB_SIZE};
-        }
-        return new int[] {this.contentLeft + 2 + slot * 32,
-            this.contentTop - 28, TAB_SIZE, TAB_SIZE};
+        boolean rightColumn = slot >= this.tabRows;
+        int row = rightColumn ? slot - this.tabRows : slot;
+        AdvancementTabType type = rightColumn ? AdvancementTabType.RIGHT : AdvancementTabType.LEFT;
+        return new int[] {this.windowLeft + type.getX(0), this.windowTop + type.getY(row),
+            type.getWidth(), type.getHeight()};
     }
 
     private void drawWindow(GuiGraphicsExtractor graphics) {
-        graphics.fill(this.left, this.top, this.right, this.bottom, 0xE8101017);
-        graphics.fill(this.left, this.top, this.right, this.top + 20, 0xF01A1A24);
-        graphics.fill(this.left, this.top + 19, this.right, this.top + 20, VBVTheme.accent());
-        graphics.outline(this.left, this.top, this.right - this.left,
-            this.bottom - this.top, 0xFF3D3D4A);
-        graphics.fill(this.left, this.bottom - 14, this.right, this.bottom - 13, 0xFF2B2B36);
+        graphics.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, this.windowLeft, this.windowTop,
+            0.0F, 0.0F, WINDOW_WIDTH, WINDOW_HEIGHT, 256, 256);
     }
 
     private void drawHeader(GuiGraphicsExtractor graphics) {
-        String name = this.selected == null ? "Advancements"
+        String name = this.selected == null ? Component.translatable("gui.advancements").getString()
             : this.selected.display.getTitle().getString();
-
         int done = 0;
         int total = 0;
         if (this.selected != null) {
@@ -544,77 +542,65 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
                 if (value != null && value.isDone()) done++;
             }
         }
-        String count = done + "/" + total + " complete";
-        int countX = this.right - 8 - this.font.width(count);
-        String title = VBVUi.fit(this.font, name, Math.max(20, countX - this.left - 16));
-        graphics.text(this.font, title, this.left + 8, this.top + 6, 0xFFFFFFFF, true);
-        if (total > 0) {
-            graphics.text(this.font, count, countX, this.top + 6, 0xFF9A9AA6, false);
+        int textX = this.windowLeft + 8;
+        int maxX = this.windowLeft + WINDOW_WIDTH - 8;
+        String count = total > 0 ? done + "/" + total : "";
+        int countX = maxX - (count.isEmpty() ? 0 : this.font.width(count));
+        String title = VBVUi.fit(this.font, name, Math.max(20, countX - textX - (count.isEmpty() ? 0 : 6)));
+        graphics.text(this.font, title, textX, this.windowTop + 6, TITLE_COLOR, false);
+        if (!count.isEmpty()) {
+            graphics.text(this.font, count, countX, this.windowTop + 6, 0xFF606060, false);
         }
     }
 
-    private void drawFooter(GuiGraphicsExtractor graphics) {
-        int y = footerY();
-        String hint = "Drag to pan - Ctrl+Wheel to zoom - R resets";
-        int zoomWidth = this.font.width((int) (this.zoom * 100) + "%");
-        int hintSpace = this.width / 2 - 56 - this.left - 8;
-        if (hintSpace > 40) {
-            graphics.text(this.font, VBVUi.fit(this.font, hint, hintSpace),
-                this.left + 8, y, 0xFF7E7E8A, false);
+    private void drawPager(GuiGraphicsExtractor graphics) {
+        if (pageCount() <= 1) {
+            return;
         }
-        int pageCount = pageCount();
-        if (pageCount > 1) {
-            String pageText = (this.page + 1) + "/" + pageCount;
-            graphics.text(this.font, "<", pageLeft() + 2, y, 0xFFD0D0D8, false);
-            graphics.text(this.font, ">", pageRight() + 2, y, 0xFFD0D0D8, false);
-            graphics.text(this.font, pageText,
-                this.width / 2 - this.font.width(pageText) / 2, y, 0xFFD0D0D8, false);
+        int y = pagerY();
+        String pageText = (this.page + 1) + "/" + pageCount();
+        boolean canPrev = this.page > 0;
+        boolean canNext = this.page < pageCount() - 1;
+        graphics.text(this.font, "<", pageLeft() + 2, y, canPrev ? 0xFFFFFFFF : 0xFF777777, false);
+        graphics.text(this.font, ">", pageRight() + 2, y, canNext ? 0xFFFFFFFF : 0xFF777777, false);
+        graphics.text(this.font, pageText, this.width / 2 - this.font.width(pageText) / 2, y,
+            0xFFFFFFFF, false);
+        if (this.zoom != 1.0F) {
+            String zoomText = (int) (this.zoom * 100) + "%";
+            graphics.text(this.font, zoomText, this.width - 8 - this.font.width(zoomText), y,
+                0xFFAAAAAA, false);
         }
-        graphics.text(this.font, (int) (this.zoom * 100) + "%",
-            this.right - 8 - zoomWidth, y, 0xFF7E7E8A, false);
     }
 
     private void drawTabs(GuiGraphicsExtractor graphics) {
-        if (this.tabs.isEmpty()) {
+        if (this.tabs.size() <= 1) {
             return;
         }
         int start = this.page * this.pageSize;
         int end = Math.min(this.tabs.size(), start + this.pageSize);
-        for (int slot = 0; slot < end - start; slot++) {
+        int visible = end - start;
+        int leftCount = Math.min(visible, this.tabRows);
+        int rightCount = Math.max(0, visible - this.tabRows);
+        for (int slot = 0; slot < visible; slot++) {
             TabEntry entry = this.tabs.get(start + slot);
-            int[] box = tabBounds(slot);
-            int x = box[0];
-            int y = box[1];
-            boolean active = entry == this.selected;
-            boolean hover = entry == this.hoveredTab;
-            graphics.fill(x, y, x + TAB_SIZE, y + TAB_SIZE,
-                active ? 0xFF2A2A3A : hover ? 0xFF222230 : 0xFF16161D);
-            int border = active ? VBVTheme.accent() : hover ? 0xFF77778A : 0xFF3A3A46;
-            graphics.outline(x, y, TAB_SIZE, TAB_SIZE, border);
-            if (active) {
-                graphics.fill(x + 2, y + 2, x + 4, y + TAB_SIZE - 2, VBVTheme.accent());
-            }
-            graphics.fakeItem(entry.icon, x + 7, y + 5);
-            int done = 0;
-            for (AdvancementNode node : entry.nodes) {
-                AdvancementProgress value = this.progress.get(node.holder());
-                if (value != null && value.isDone()) done++;
-            }
-            int total = Math.max(1, entry.nodes.size());
-            int bar = (TAB_SIZE - 8) * done / total;
-            graphics.fill(x + 4, y + TAB_SIZE - 4, x + TAB_SIZE - 4, y + TAB_SIZE - 3,
-                0xFF2A2A32);
-            if (bar > 0) {
-                graphics.fill(x + 4, y + TAB_SIZE - 4, x + 4 + bar, y + TAB_SIZE - 3,
-                    typeColor(entry.display.getType()));
-            }
+            boolean rightColumn = slot >= this.tabRows;
+            int row = rightColumn ? slot - this.tabRows : slot;
+            int columnCount = rightColumn ? rightCount : leftCount;
+            AdvancementTabType type = rightColumn ? AdvancementTabType.RIGHT : AdvancementTabType.LEFT;
+            int tabX = this.windowLeft + type.getX(0);
+            int tabY = this.windowTop + type.getY(row);
+            // The vanilla tab sprites have rounded top and bottom pieces: first tab = top,
+            // last tab in the column = bottom, the ones between use the middle sprite.
+            int spriteIndex = row == 0 ? 0 : row == columnCount - 1 ? 4 : 2;
+            type.extractRenderState(graphics, tabX, tabY, entry == this.selected, spriteIndex);
+            graphics.fakeItem(entry.icon, tabX + (rightColumn ? 6 : 10), tabY + 5);
         }
     }
 
     private void drawTree(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         this.page = Math.min(this.page, pageCount() - 1);
         graphics.fill(this.contentLeft, this.contentTop, this.contentRight,
-            this.contentBottom, 0xFF07070B);
+            this.contentBottom, 0xFF000000);
 
         AdvancementWidget root = this.selected.tab.getWidget(this.selected.root.holder());
         if (root == null) {
@@ -630,11 +616,11 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
 
         graphics.enableScissor(this.contentLeft, this.contentTop,
             this.contentRight, this.contentBottom);
-        drawTreeBackground(graphics);
         graphics.pose().pushMatrix();
         graphics.pose().translate(this.contentLeft, this.contentTop);
         graphics.pose().scale(this.zoom, this.zoom);
         graphics.pose().translate(this.scrollX, this.scrollY);
+        drawTreeBackground(graphics);
         root.extractConnectivity(graphics, 0, 0, true);
         root.extractConnectivity(graphics, 0, 0, false);
         root.extractRenderState(graphics, 0, 0);
@@ -663,13 +649,16 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
         try {
             Identifier texture = ((net.minecraft.core.ClientAsset.ResourceTexture) background.get())
                 .texturePath();
-            int tile = 48;
-            int offsetX = Math.floorMod((int) this.scrollX, tile);
-            int offsetY = Math.floorMod((int) this.scrollY, tile);
-            for (int x = this.contentLeft - tile; x < this.contentRight; x += tile) {
-                for (int y = this.contentTop - tile; y < this.contentBottom; y += tile) {
-                    graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x + offsetX,
-                        y + offsetY, 0.0F, 0.0F, tile, tile, 16, 16);
+            float viewLeft = -this.scrollX;
+            float viewTop = -this.scrollY;
+            float viewRight = viewLeft + (this.contentRight - this.contentLeft) / this.zoom;
+            float viewBottom = viewTop + (this.contentBottom - this.contentTop) / this.zoom;
+            int startX = (int) Math.floor(viewLeft / 16.0F) * 16;
+            int startY = (int) Math.floor(viewTop / 16.0F) * 16;
+            for (int x = startX; x < viewRight; x += 16) {
+                for (int y = startY; y < viewBottom; y += 16) {
+                    graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y,
+                        0.0F, 0.0F, 16, 16, 16, 16);
                 }
             }
         } catch (RuntimeException ignored) {
@@ -704,13 +693,16 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
     }
 
     private void drawEmpty(GuiGraphicsExtractor graphics) {
+        graphics.fill(this.contentLeft, this.contentTop, this.contentRight,
+            this.contentBottom, 0xFF000000);
         String empty = Component.translatable("advancements.empty").getString();
         String sad = Component.translatable("advancements.sad_label").getString();
+        int midX = this.contentLeft + INSIDE_WIDTH / 2;
         int middle = (this.contentTop + this.contentBottom) / 2;
-        graphics.text(this.font, empty, this.width / 2 - this.font.width(empty) / 2,
-            middle - 10, 0xFFFFFFFF, true);
-        graphics.text(this.font, sad, this.width / 2 - this.font.width(sad) / 2,
-            middle + 4, 0xFF9A9AA6, false);
+        graphics.text(this.font, empty, midX - this.font.width(empty) / 2,
+            middle - 10, 0xFFFFFFFF, false);
+        graphics.text(this.font, sad, midX - this.font.width(sad) / 2,
+            this.contentBottom - 12, 0xFFFFFFFF, false);
     }
 
     private List<FormattedCharSequence> tooltipLines(AdvancementNode node) {
@@ -809,12 +801,6 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
             text.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
         }
         return Component.literal(text.length() == 0 ? criterion : text.toString());
-    }
-
-    private static int typeColor(AdvancementType type) {
-        if (type == AdvancementType.GOAL) return 0xFF6FA8FF;
-        if (type == AdvancementType.CHALLENGE) return 0xFFD98AE8;
-        return 0xFFE8C46A;
     }
 
     private static final class TabEntry {

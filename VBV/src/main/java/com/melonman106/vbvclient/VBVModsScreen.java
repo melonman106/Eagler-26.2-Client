@@ -3,6 +3,7 @@ package com.melonman106.vbvclient;
 import com.melonman106.vbvclient.mods.ModAssets;
 import com.melonman106.vbvclient.mods.ModBootstrap;
 import com.melonman106.vbvclient.mods.ModPackage;
+import com.melonman106.vbvclient.mods.ModPackSource;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.textures.GpuTexture;
 import java.util.ArrayList;
@@ -56,6 +57,9 @@ public final class VBVModsScreen extends Screen {
     private Button favoriteButton;
     /** Whether the selected mod has a config page, so Config stays visible (greyed out) while it is off. */
     private boolean selectedConfigurable;
+    /** True when the selected imported mod ships Respackopts options, so the knob opens its pack options. */
+    private boolean selectedRpoOptions;
+    private String selectedPackId;
     private final Set<String> favorites = new HashSet<>();
     private String rememberedId = "";
     private int paneWidth;
@@ -128,6 +132,10 @@ public final class VBVModsScreen extends Screen {
         // button with a hidden label.
         configButton = Button.builder(Component.empty(), button -> {
             if (selected == null || !selectedConfigurable || !configButton.active) return;
+            if (selectedRpoOptions) {
+                if (selectedPackId != null) VBVRpoPackOptions.open(this, selectedPackId);
+                return;
+            }
             if ("simple-hud-enhanced".equals(selected.id())) VBVNav.open(new VBVSimpleHudConfigScreen(this));
             else if ("ukus-armor-hud".equals(selected.id())) VBVNav.open(new VBVArmorHudConfigScreen(this));
             else if ("punchy".equals(selected.id())) VBVNav.open(new VBVPunchyConfigScreen(this));
@@ -228,7 +236,10 @@ public final class VBVModsScreen extends Screen {
 
     private void select(VBVModInfo info) {
         selected = info; descScroll = 0;
-        selectedConfigurable = info != null && hasConfig(info.id());
+        selectedPackId = info != null && importedIds.contains(info.id()) ? ModPackSource.packIdFor(info.id()) : null;
+        selectedRpoOptions = selectedPackId != null
+            && VBVRpoPackOptions.hasOptions(VBVRpoPackOptions.clientRepository(), selectedPackId);
+        selectedConfigurable = info != null && (hasConfig(info.id()) || selectedRpoOptions);
         if (info != null) {
             rememberedId = info.id();
             VBVConfigStore.setModsSelected(info.id());
@@ -259,7 +270,8 @@ public final class VBVModsScreen extends Screen {
     private void updateConfigButton() {
         if (configButton == null) return;
         configButton.visible = selectedConfigurable;
-        configButton.active = selected != null && VBVModToggles.isEnabled(selected.id());
+        configButton.active = selected != null && (selectedRpoOptions || VBVModToggles.isEnabled(selected.id()));
+        configButton.setTooltip(Tooltip.create(Component.literal(selectedRpoOptions ? "Pack options" : "Config")));
     }
 
     private void toggleFavorite() {
@@ -302,6 +314,10 @@ public final class VBVModsScreen extends Screen {
                 ? "On. Turn it off in the pre-game launcher."
                 : "Off. Its feature is not running. Turn it on in the pre-game launcher.",
                 wrapWidth, on ? 0xFFAAAAAA : 0xFFFFB070);
+        }
+        if (selectedRpoOptions) {
+            addLine("", 0xFFAAAAAA); addLine("Options", 0xFFFFFFFF);
+            addWrapped("This imported mod ships Respackopts options. Press the knob to change them.", wrapWidth, 0xFFAAAAAA);
         }
         addLine("", 0xFFAAAAAA); addLine("Type", 0xFFFFFFFF);
         addWrapped(importedIds.contains(selected.id()) ? "Imported mod (managed under Imported Mods...)"

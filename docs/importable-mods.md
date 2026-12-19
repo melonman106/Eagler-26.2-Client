@@ -57,6 +57,8 @@ What the sync does and does not do:
 my_mod.zip
 ├── info.json            (or fabric.mod.json)   required
 ├── pack.png             icon, PNG, up to 512 KB  (any size; 64x64 is typical)
+├── respackopts.json5    optional: Respackopts options (see docs/respackopts.md)
+├── .rpo                 optional: root Respackopts rules for the mod's resources
 ├── items.json           items, food and potion items
 ├── content.json         optional: effects, potions, blocks, crops, HUD, buttons and recipes
 ├── models.json          optional: conditional item models (OptiFine-style item rules)
@@ -76,8 +78,13 @@ my_mod.zip
 │   ├── models/item/<item>.json      optional: your own model instead of the generated one
 │   ├── blockstates/, models/block/  block and crop models
 │   ├── sounds.json, sounds/<name>.ogg  optional: custom sounds
+│   ├── **/*.rpo                    optional: Respackopts rules next to resource files
 │   └── lang/en_us.json             optional: extra translations
 ```
+
+A mod that ships `respackopts.json5` gets a **Pack options** knob on its row in the in-game Mods screen; its options are
+applied to the mod's resources when the resource packs load. Root `.rpo` files and `assets/**/*.rpo` are kept and served
+for that, and `assets/respackopts/presets/*.json5` presets work as they do for ordinary packs.
 
 A folder wrapping everything inside the zip is unwrapped. `.class` and `.jar` files are ignored with a warning. A Fabric mod that has Java code and **no** data this client can use is refused, because it would install as an entry that does nothing; Sodium and Voxy are refused this way. Better Advancements and Enchantment Descriptions are already native parts of this client, so their zips do not need to be imported; the refusal message names the built-in feature.
 

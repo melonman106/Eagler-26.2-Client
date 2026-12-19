@@ -279,12 +279,21 @@
   .vbv-side-row small { flex: none; font-size: 13px; color: var(--text-dim); }
   .vbv-side-row .on-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(27, 217, 106, 0.14); }
   .vbv-tip { display: flex; flex-direction: column; gap: 16px; }
-  .vbv-tip-art { aspect-ratio: 16 / 9; border-radius: 12px; display: grid; place-items: center; border: 1px solid rgba(193, 190, 209, 0.12); background: radial-gradient(120% 120% at 20% 0%, rgba(27, 217, 106, 0.22), rgba(23, 39, 31, 0) 60%), linear-gradient(145deg, #1c3b2b, #142019); }
+  .vbv-tip-art { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 12px; display: grid; place-items: center; border: 1px solid rgba(193, 190, 209, 0.12); background: radial-gradient(120% 120% at 20% 0%, rgba(27, 217, 106, 0.22), rgba(23, 39, 31, 0) 60%), linear-gradient(145deg, #1c3b2b, #142019); }
   .vbv-tip-art .vbv-cube { width: 56px; height: 56px; border-radius: 12px; }
   .vbv-tip-copy { display: flex; flex-direction: column; gap: 8px; }
   .vbv-tip strong { display: block; font-size: 16px; line-height: 1.25; font-weight: 600; color: var(--text-bright); }
   .vbv-tip p { font-size: 14px; line-height: 1.25; color: var(--text); }
   .vbv-tip-date { margin-top: 4px; font-size: 14px; color: var(--text-dim); }
+  .vbv-tip strong a { color: inherit; text-decoration: none; }
+  .vbv-tip strong a:hover { color: var(--green); text-decoration: underline; }
+  .vbv-news-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .vbv-news-nav { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; }
+  .vbv-news-nav[hidden], .vbv-news-image[hidden], .vbv-tip-art .vbv-cube[hidden], .vbv-tip-copy p[hidden] { display: none !important; }
+  .vbv-news-btn { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--surface-5); background: var(--surface-4); color: var(--text-bright); font-size: 14px; line-height: 1; }
+  .vbv-news-btn:hover:not(:disabled) { border-color: var(--green); color: var(--green); }
+  .vbv-news-btn:disabled { opacity: 0.4; cursor: default; }
+  .vbv-news-count { font-size: 13px; color: var(--text-dim); min-width: 42px; text-align: center; }
   .vbv-side-foot { padding: 12px 16px 16px; font-size: 13px; color: var(--text-dim); }
 
   /* Server status in the right sidebar. */
@@ -792,15 +801,23 @@
           <div class="vbv-side-list" id="vbv-side-servers"></div>
           <button type="button" class="vbv-btn small vbv-server-manage" data-page="servers"><svg aria-hidden="true"><use href="#vbvi-server"></use></svg><span>Manage servers</span></button>
         </div>
-        <div class="vbv-side-section">
+        <div class="vbv-side-section" id="vbv-news-section">
           <div class="vbv-side-title">News</div>
           <div class="vbv-tip">
-            <div class="vbv-tip-art"><span class="vbv-cube is-default"><svg aria-hidden="true"><use href="#vbvi-cube"></use></svg></span></div>
-            <div class="vbv-tip-copy">
-              <strong>The game waits for Play</strong>
-              <p>Your instance and built-in switches are saved before the boot. The loading screen and assets start after Play.</p>
-              <div class="vbv-tip-date">Launcher tip</div>
+            <div class="vbv-tip-art" id="vbv-news-art">
+              <span class="vbv-cube is-default" id="vbv-news-cube"><svg aria-hidden="true"><use href="#vbvi-cube"></use></svg></span>
+              <img class="vbv-news-image" id="vbv-news-image" alt="" hidden decoding="async" referrerpolicy="no-referrer">
             </div>
+            <div class="vbv-tip-copy">
+              <strong id="vbv-news-title">The game waits for Play</strong>
+              <p id="vbv-news-body">Your instance and built-in switches are saved before the boot. The loading screen and assets start after Play.</p>
+              <div class="vbv-tip-date" id="vbv-news-date">Launcher tip</div>
+            </div>
+          </div>
+          <div class="vbv-news-nav" id="vbv-news-nav" hidden>
+            <button type="button" class="vbv-news-btn" id="vbv-news-prev" aria-label="Previous news" title="Previous news">&lt;</button>
+            <span class="vbv-news-count" id="vbv-news-count" aria-live="polite"></span>
+            <button type="button" class="vbv-news-btn" id="vbv-news-next" aria-label="Next news" title="Next news">&gt;</button>
           </div>
         </div>
         <div class="vbv-side-foot">VBV Launcher · Eaglercraft 26.2 · <span id="vbv-build">dev</span></div>
@@ -928,6 +945,10 @@
   var packSearchOffset = 0;
   var packSearchStatus = "";
   var packSearchBusy = false;
+  var DEFAULT_NEWS_URL = "https://raw.githubusercontent.com/melonman106/Eagler-26.2-Client/main/launcher-news.json";
+  var newsItems = [];
+  var newsIndex = 0;
+  var newsFallback = null;
   var packSearchSeq = 0;
   var packInstallBusy = "";
   var packInstallProgress = 0;
@@ -1397,6 +1418,188 @@
       if (timer) clearTimeout(timer);
       throw error;
     });
+  }
+  function newsHttpUrl(value) {
+    if (typeof value !== "string") return "";
+    var text = value.trim();
+    if (!text || text.length > 600) return "";
+    try {
+      var parsed = new URL(text);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.href;
+    } catch (e) {}
+    return "";
+  }
+  function newsParamUrl(raw, allowRelative) {
+    if (typeof raw !== "string") return "";
+    var text = raw.trim();
+    if (!text) return "";
+    if (/^https?:\/\//i.test(text)) return newsHttpUrl(text);
+    if (allowRelative && text.charAt(0) !== "/" && text.indexOf("//") < 0
+        && /^[A-Za-z0-9._~\/-]+$/.test(text) && text.indexOf("..") < 0) return text;
+    return "";
+  }
+  function launcherNewsQuery() {
+    var query = window.location.search || "";
+    var match = /[?&]news=([^&#]*)/.exec(query);
+    if (!match) return "";
+    try { return decodeURIComponent(match[1].replace(/\+/g, " ")); } catch (e) { return ""; }
+  }
+  function launcherNewsUrl() {
+    var query = launcherNewsQuery().trim();
+    if (/^(off|none|0|false)$/i.test(query)) return "";
+    var chosen = newsParamUrl(query, true);
+    if (chosen) return chosen;
+    var override = newsParamUrl(window.VBV_LAUNCHER_NEWS_URL, true);
+    return override || DEFAULT_NEWS_URL;
+  }
+  function newsText(value, max) {
+    if (typeof value === "number") value = String(value);
+    if (typeof value !== "string") return "";
+    var text = value.replace(/\s+/g, " ").trim();
+    return text.length > max ? text.slice(0, max) : text;
+  }
+  function normalizeNewsItems(raw) {
+    var list = [];
+    if (Array.isArray(raw)) list = raw;
+    else if (raw && typeof raw === "object") {
+      if (Array.isArray(raw.items)) list = raw.items;
+      else if (raw.title || raw.body) list = [raw];
+    }
+    var out = [];
+    for (var i = 0; i < list.length && i < 200 && out.length < 20; i++) {
+      var entry = list[i];
+      if (!entry || typeof entry !== "object") continue;
+      var title = newsText(entry.title, 120);
+      var body = newsText(entry.body !== undefined ? entry.body : entry.text, 600);
+      if (!title && !body) continue;
+      out.push({
+        id: newsText(entry.id, 80),
+        title: title || "Launcher news",
+        body: body,
+        date: newsText(entry.date, 40),
+        tag: newsText(entry.tag, 24),
+        url: newsHttpUrl(entry.url),
+        image: newsHttpUrl(entry.image)
+      });
+    }
+    return out;
+  }
+  function captureNewsFallback() {
+    if (newsFallback) return;
+    var title = document.getElementById("vbv-news-title");
+    var body = document.getElementById("vbv-news-body");
+    var date = document.getElementById("vbv-news-date");
+    newsFallback = {
+      title: title ? title.textContent : "The game waits for Play",
+      body: body ? body.textContent : "",
+      date: date ? date.textContent : "Launcher tip"
+    };
+  }
+  function showLauncherNewsItem() {
+    captureNewsFallback();
+    var title = document.getElementById("vbv-news-title");
+    if (!title) return;
+    var item = newsItems.length ? newsItems[Math.max(0, Math.min(newsIndex, newsItems.length - 1))] : null;
+    while (title.firstChild) title.removeChild(title.firstChild);
+    var body = document.getElementById("vbv-news-body");
+    var date = document.getElementById("vbv-news-date");
+    var image = document.getElementById("vbv-news-image");
+    var cube = document.getElementById("vbv-news-cube");
+    var nav = document.getElementById("vbv-news-nav");
+    if (!item) {
+      title.textContent = newsFallback.title;
+      if (body) { body.textContent = newsFallback.body; body.hidden = false; }
+      if (date) date.textContent = newsFallback.date;
+      if (image) { image.hidden = true; image.onerror = null; image.removeAttribute("src"); }
+      if (cube) cube.hidden = false;
+      if (nav) nav.hidden = true;
+      return;
+    }
+    if (item.url) {
+      var link = document.createElement("a");
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = item.title;
+      title.appendChild(link);
+    } else {
+      title.textContent = item.title;
+    }
+    if (body) { body.textContent = item.body; body.hidden = !item.body; }
+    if (date) {
+      var meta = [];
+      if (item.tag) meta.push(item.tag);
+      if (item.date) meta.push(item.date);
+      date.textContent = meta.join(" \u00b7 ") || "Launcher news";
+    }
+    if (image) {
+      if (item.image) {
+        image.onerror = function () { image.hidden = true; if (cube) cube.hidden = false; };
+        image.hidden = false;
+        if (image.getAttribute("src") !== item.image) image.src = item.image;
+        if (cube) cube.hidden = true;
+      } else {
+        image.hidden = true;
+        image.onerror = null;
+        image.removeAttribute("src");
+        if (cube) cube.hidden = false;
+      }
+    } else if (cube) {
+      cube.hidden = false;
+    }
+    if (nav) nav.hidden = newsItems.length <= 1;
+    var prev = document.getElementById("vbv-news-prev");
+    var next = document.getElementById("vbv-news-next");
+    if (prev) prev.disabled = newsIndex <= 0;
+    if (next) next.disabled = newsIndex >= newsItems.length - 1;
+    var count = document.getElementById("vbv-news-count");
+    if (count) count.textContent = (newsIndex + 1) + " / " + newsItems.length;
+  }
+  function setLauncherNews(raw) {
+    var items = normalizeNewsItems(raw);
+    newsItems = items;
+    newsIndex = 0;
+    showLauncherNewsItem();
+    return newsItems.slice();
+  }
+  function applyLauncherNewsFeed(data) {
+    var items = normalizeNewsItems(data);
+    if (!items.length) throw new Error("empty news feed");
+    setLauncherNews(items);
+    return newsItems.slice();
+  }
+  function loadLauncherNewsFrom(url, ms) {
+    var target = newsParamUrl(url, true);
+    if (!target) { setLauncherNews([]); return Promise.resolve([]); }
+    return fetchJson(target, ms || 9000).then(applyLauncherNewsFeed)["catch"](function () { return []; });
+  }
+  function loadLauncherNews() {
+    var url = launcherNewsUrl();
+    if (!url) { setLauncherNews([]); return Promise.resolve([]); }
+    return fetchJson(url, 9000).then(applyLauncherNewsFeed)["catch"](function () {
+      if (!newsItems.length) showLauncherNewsItem();
+      return [];
+    });
+  }
+  function initLauncherNews() {
+    captureNewsFallback();
+    var prev = document.getElementById("vbv-news-prev");
+    var next = document.getElementById("vbv-news-next");
+    if (prev) prev.addEventListener("click", function () {
+      if (newsIndex > 0) { newsIndex--; showLauncherNewsItem(); }
+    });
+    if (next) next.addEventListener("click", function () {
+      if (newsIndex < newsItems.length - 1) { newsIndex++; showLauncherNewsItem(); }
+    });
+    window.VBVLauncherNews = {
+      defaultUrl: DEFAULT_NEWS_URL,
+      url: launcherNewsUrl,
+      load: loadLauncherNews,
+      reload: function (url) { return loadLauncherNewsFrom(url || launcherNewsUrl(), 9000); },
+      setItems: setLauncherNews,
+      items: function () { return newsItems.slice(); }
+    };
+    loadLauncherNews();
   }
   function isSkinUrl(url) {
     var text = String(url || "");
@@ -3645,6 +3848,8 @@
       toast("The launcher could not read its saved instances. Defaults are shown.", false);
     } catch (ignored) {}
   }
+  // News runs even when another part of the launcher failed to start, so the feed and JS API stay available.
+  try { initLauncherNews(); } catch (ignored) {}
   // The smoke test waits for this instead of clicking a half-built page.
   window.__vbvLauncherReady = true;
 })();

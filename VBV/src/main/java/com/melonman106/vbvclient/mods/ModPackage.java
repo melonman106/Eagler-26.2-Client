@@ -110,6 +110,16 @@ public final class ModPackage {
 
     public boolean ok() { return manifest != null && problems.isEmpty(); }
 
+    /** Root files Respackopts reads without the assets/ prefix: respackopts.json5 and the root .rpo rule. */
+    public Map<String, byte[]> rootFiles() {
+        Map<String, byte[]> out = new TreeMap<>();
+        for (String name : new String[] {"respackopts.json5", ".rpo"}) {
+            byte[] bytes = files.get(name);
+            if (bytes != null) out.put(name, bytes);
+        }
+        return out;
+    }
+
     /** The files under {@code assets/}, keyed without that prefix ({@code ns/textures/...}), as a resource pack serves them. */
     public Map<String, byte[]> assets() {
         Map<String, byte[]> out = new TreeMap<>();
@@ -419,6 +429,7 @@ public final class ModPackage {
         if (render != null && !render.isEmpty()) kinds.add("render");
         if (!entities.isEmpty()) kinds.add("entity");
         if (worldgen != null && !worldgen.isEmpty()) kinds.add("worldgen");
+        boolean hasRpo = files.containsKey("respackopts.json5") || files.containsKey(".rpo");
         for (ModItems.ItemDef item : items) {
             if (item.tool() != null && !kinds.contains("tool")) kinds.add("tool");
             if (item.armor() != null && !kinds.contains("armor")) kinds.add("armor");
@@ -469,7 +480,7 @@ public final class ModPackage {
         if (manifest.hasJavaCode && items.isEmpty() && content == null && events.isEmpty()
                 && models.isEmpty() && projectiles.isEmpty() && tags == null && interop == null
                 && loot.isEmpty() && spawns.isEmpty() && render == null && entities.isEmpty()
-                && worldgen == null) {
+                && worldgen == null && !hasRpo) {
             // These two are already native VBV features, so name them instead of leaving the player
             // to wonder why the zip did nothing.
             String builtIn = "betteradvancements".equals(manifest.id)
@@ -630,7 +641,7 @@ public final class ModPackage {
             || path.equals("events.json") || path.equals("models.json") || path.equals("projectiles.json")
             || path.equals("tags.json") || path.equals("interop.json") || path.equals("loot.json")
             || path.equals("spawns.json") || path.equals("render.json") || path.equals("entities.json")
-            || path.equals("worldgen.json")
+            || path.equals("worldgen.json") || path.equals("respackopts.json5") || path.equals(".rpo")
             || FUTURE_LISTS.contains(path) || (!path.contains("/") && path.endsWith(".png"));
     }
 

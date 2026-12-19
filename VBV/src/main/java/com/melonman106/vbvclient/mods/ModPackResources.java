@@ -20,12 +20,15 @@ import net.minecraft.server.packs.resources.IoSupplier;
  */
 final class ModPackResources extends AbstractPackResources {
     private final Map<String, byte[]> files;
+    private final Map<String, byte[]> rootFiles;
     private final byte[] packMeta;
     private final byte[] packIcon;
 
-    ModPackResources(PackLocationInfo location, Map<String, byte[]> assets, byte[] packMeta, byte[] packIcon) {
+    ModPackResources(PackLocationInfo location, Map<String, byte[]> assets, Map<String, byte[]> rootFiles,
+                     byte[] packMeta, byte[] packIcon) {
         super(location);
         this.files = new TreeMap<>(assets);
+        this.rootFiles = new TreeMap<>(rootFiles);
         this.packMeta = packMeta;
         this.packIcon = packIcon;
     }
@@ -39,7 +42,9 @@ final class ModPackResources extends AbstractPackResources {
         String joined = String.join("/", path);
         if ("pack.mcmeta".equals(joined)) return supply(packMeta);
         if ("pack.png".equals(joined)) return supply(packIcon);
-        return null;
+        // Root files such as respackopts.json5 and .rpo are kept separately from assets/ so they
+        // are never listed as resources or namespaces; getRootResource is the only way to read them.
+        return supply(rootFiles.get(joined));
     }
 
     @Override

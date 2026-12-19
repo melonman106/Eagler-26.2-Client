@@ -36,9 +36,8 @@ public final class ModPackSource implements RepositorySource {
         packages.sort(Comparator.comparing(pkg -> pkg.manifest.id));
         for (int index = 0; index < packages.size(); index++) {
             ModPackage pkg = packages.get(index);
-            String rank = String.format(Locale.ROOT, "%04d", index);
             try {
-                Pack pack = create(pkg, ID_PREFIX + rank + "/" + pkg.manifest.id);
+                Pack pack = create(pkg, packId(index, pkg.manifest.id));
                 if (pack != null) result.accept(pack);
             } catch (Throwable t) {
                 System.err.println("[VBV mods] " + pkg.manifest.id + " could not be offered as a resource pack: " + t);
@@ -46,20 +45,39 @@ public final class ModPackSource implements RepositorySource {
         }
     }
 
+    /** The pack id the repository gives a loaded mod, or null when that mod is not loaded. */
+    public static String packIdFor(String modId) {
+        if (modId == null) return null;
+        List<ModPackage> packages = new ArrayList<>(ModBootstrap.loaded());
+        packages.sort(Comparator.comparing(pkg -> pkg.manifest.id));
+        for (int index = 0; index < packages.size(); index++) {
+            if (packages.get(index).manifest.id.equals(modId)) {
+                return packId(index, modId);
+            }
+        }
+        return null;
+    }
+
+    /** One place builds the repository id so the pack source and the Mods screen lookup always agree. */
+    private static String packId(int index, String modId) {
+        return ID_PREFIX + String.format(Locale.ROOT, "%04d", index) + "/" + modId;
+    }
+
     private static Pack create(ModPackage pkg, String locationId) {
         Map<String, byte[]> assets = ModAssets.build(pkg);
+        Map<String, byte[]> rootFiles = pkg.rootFiles();
         byte[] meta = ModAssets.packMeta(pkg, SharedConstants.RESOURCE_PACK_FORMAT_MAJOR);
         PackLocationInfo location = new PackLocationInfo(
             locationId, Component.literal(pkg.manifest.name), MOD_SOURCE, Optional.empty());
         Pack.ResourcesSupplier supplier = new Pack.ResourcesSupplier() {
             @Override
             public PackResources openPrimary(PackLocationInfo info) {
-                return new ModPackResources(info, assets, meta, pkg.icon);
+                return new ModPackResources(info, assets, rootFiles, meta, pkg.icon);
             }
 
             @Override
             public PackResources openFull(PackLocationInfo info, Pack.Metadata metadata) {
-                return new ModPackResources(info, assets, meta, pkg.icon);
+                return new ModPackResources(info, assets, rootFiles, meta, pkg.icon);
             }
         };
         // Required fixed bottom pack: VBVPackPriority keeps vanilla below bundled packs, bundled
