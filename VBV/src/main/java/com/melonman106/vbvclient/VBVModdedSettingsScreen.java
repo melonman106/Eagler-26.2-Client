@@ -262,7 +262,7 @@ public final class VBVModdedSettingsScreen extends Screen {
         });
         ghostButton.active = VBVLitematica.hasSchematic();
         addButton(tab, "Time & Weather...", button -> VBVNav.open(new VBVTimeWeatherScreen(this)))
-            .setTooltip(Tooltip.create(Component.literal("Set world time and weather with /time and /weather commands. Needs op permission; allow cheats in singleplayer.")));
+            .setTooltip(Tooltip.create(Component.literal("Change the time and weather on your client only. The server and other players do not change.")));
         addButton(tab, "Diagnostics...", button -> VBVNav.open(new VBVDiagnosticsScreen(this)));
         addLink(tab, "GitHub Repo", GITHUB_URL);
         addLink(tab, "Join Discord", DISCORD_URL);

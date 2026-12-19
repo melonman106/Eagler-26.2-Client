@@ -66,6 +66,7 @@ REQUIRED_PATCH_SCRIPTS = (
     "patch_rpo_hooks.py",
     "patch_shaderpack_hooks.py",
     "patch_visuality_hooks.py",
+    "patch_time_weather_hooks.py",
     "patch_cloud_rendering.py",
     "patch_advancement_enchdesc_hooks.py",
     "patch_social_hook.py",
@@ -132,6 +133,7 @@ required_order_tokens = (
     "subprocess.run([sys.executable, str(mods_hooks)",
     "subprocess.run([sys.executable, str(shaderpack_hooks)",
     "subprocess.run([sys.executable, str(visuality_hooks)",
+    "subprocess.run([sys.executable, str(time_weather_hooks)",
     "subprocess.run([sys.executable, str(advancement_enchdesc_hooks)",
     "subprocess.run([sys.executable, str(social_hook)",
     "subprocess.run([sys.executable, str(mod_worldgen)",
@@ -728,6 +730,12 @@ if shaderpack_hooks.is_file():
 visuality_hooks = PATCH_DIR / "patch_visuality_hooks.py"
 if visuality_hooks.is_file():
     subprocess.run([sys.executable, str(visuality_hooks), *sys.argv[1:]], check=True)
+
+# Time & Weather: client-only time offset and rain/thunder levels. The two client hooks feed the clock
+# timelines, sky, fog, weather particles and renderer; no server state or command is touched.
+time_weather_hooks = PATCH_DIR / "patch_time_weather_hooks.py"
+if time_weather_hooks.is_file():
+    subprocess.run([sys.executable, str(time_weather_hooks), *sys.argv[1:]], check=True)
 
 # Better Advancements and Enchantment Descriptions: the advancement screen opens through a factory
 # that can fall back to the vanilla screen, and the enchantment tooltip lines get one description

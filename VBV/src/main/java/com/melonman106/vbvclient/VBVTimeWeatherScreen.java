@@ -7,10 +7,11 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
- * Changes the world time and weather through the server commands {@code time set} and {@code weather}.
+ * Changes the visible world time and weather on this client only.
  *
- * <p>Works in singleplayer and on servers where the player has command permission. The buttons only send a
- * command; the server decides whether it applies. Opening the screen outside a world leaves the buttons off.</p>
+ * <p>The controls never send a command or packet. Time moves the local overworld clock, and
+ * weather replaces the local rain and thunder levels. The server and other players keep their own
+ * time and weather. Opening the screen outside a world leaves the controls off.</p>
  */
 public final class VBVTimeWeatherScreen extends Screen {
     private static final int WHITE = 0xFFFFFFFF;
@@ -24,36 +25,60 @@ public final class VBVTimeWeatherScreen extends Screen {
 
     private final Screen parent;
     private TimeSlider timeSlider;
+    private Button resetButton;
     private String status = "";
     private int statusColor = DIM;
     private int statusY;
     private int panelLeft;
     private int panelWidth;
+    private boolean showNotes = true;
 
     public VBVTimeWeatherScreen(Screen parent) {
         super(Component.literal("Time & Weather"));
         this.parent = parent;
     }
 
-    // ---- commands ----
+    // ---- client-side actions ----
 
-    private boolean canSend() {
-        return this.minecraft != null && this.minecraft.player != null && this.minecraft.player.connection != null;
+    private boolean canApply() {
+        return this.minecraft != null && this.minecraft.level != null;
     }
 
-    private void send(String command) {
-        if (!canSend()) {
-            status = "Join a world to change time and weather.";
-            statusColor = WARN;
-            return;
-        }
+    private boolean canWeather() {
         try {
-            this.minecraft.player.connection.sendCommand(command);
-            status = "Sent /" + command + " (the server needs to allow it).";
-            statusColor = GOOD;
-        } catch (Throwable t) {
-            status = "The command could not be sent.";
-            statusColor = WARN;
+            return canApply() && this.minecraft.level.canHaveWeather();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void finish(boolean ok, String success, String failure, int successColor) {
+        status = ok ? success : failure;
+        statusColor = ok ? successColor : WARN;
+        refreshResetButton();
+    }
+
+    private void applyTime(int ticks) {
+        boolean ok = canApply() && VBVClientTimeWeather.setTime(this.minecraft.level, ticks);
+        finish(ok, "Client time set to " + formatClock(ticks) + " (only you see it).",
+            "Join a world to change time and weather.", GOOD);
+    }
+
+    private void applyWeather(int mode, String label) {
+        boolean ok = canWeather() && VBVClientTimeWeather.setWeather(this.minecraft.level, mode);
+        finish(ok, "Client weather set to " + label + " (only you see it).",
+            canApply() ? "Weather needs an overworld-like dimension."
+                : "Join a world to change time and weather.", GOOD);
+    }
+
+    private void resetToServer() {
+        VBVClientTimeWeather.resetAll(canApply() ? this.minecraft.level : null);
+        finish(true, "Showing the server's real time and weather.", "", GOOD);
+    }
+
+    private void refreshResetButton() {
+        if (resetButton != null) {
+            resetButton.active = canApply() && VBVClientTimeWeather.hasOverride();
         }
     }
 
@@ -81,31 +106,44 @@ public final class VBVTimeWeatherScreen extends Screen {
             int px = panelLeft + col * (cell + gap);
             int py = y + row * (bh + gap);
             final int value = PRESET_TICKS[i];
-            addActionButton(PRESET_LABELS[i], px, py, cell, bh, () -> send("time set " + value));
+            addActionButton(PRESET_LABELS[i], px, py, cell, bh, () -> applyTime(value));
         }
         int rows = (PRESET_LABELS.length + cols - 1) / cols;
         y += rows * (bh + gap);
         timeSlider = new TimeSlider(panelLeft, y, panelWidth, bh, currentTicks());
-        timeSlider.active = canSend();
+        timeSlider.active = canApply();
         addRenderableWidget(timeSlider);
         y += bh + gap;
         addActionButton("Set Time", panelLeft, y, panelWidth, bh,
-            () -> send("time set " + timeSlider.ticks()));
+            () -> applyTime(timeSlider.ticks()));
         y += bh + gap;
 
         int weatherGap = gap;
         int weatherW = (panelWidth - weatherGap * 2) / 3;
-        addActionButton("Clear", panelLeft, y, weatherW, bh, () -> send("weather clear"));
-        addActionButton("Rain", panelLeft + weatherW + weatherGap, y, weatherW, bh, () -> send("weather rain"));
+        addActionButton("Clear", panelLeft, y, weatherW, bh,
+            () -> applyWeather(VBVClientTimeWeather.WEATHER_CLEAR, "Clear")).active = canWeather();
+        addActionButton("Rain", panelLeft + weatherW + weatherGap, y, weatherW, bh,
+            () -> applyWeather(VBVClientTimeWeather.WEATHER_RAIN, "Rain")).active = canWeather();
         addActionButton("Thunder", panelLeft + (weatherW + weatherGap) * 2, y,
-            panelWidth - (weatherW + weatherGap) * 2, bh, () -> send("weather thunder"));
+            panelWidth - (weatherW + weatherGap) * 2, bh,
+            () -> applyWeather(VBVClientTimeWeather.WEATHER_THUNDER, "Thunder")).active = canWeather();
+        y += bh + gap;
+
+        resetButton = addRenderableWidget(Button.builder(
+            Component.literal("Use Server Time & Weather"), button -> resetToServer())
+            .bounds(panelLeft, y, panelWidth, bh).build());
         y += bh + gap;
 
         statusY = y + 4;
-        if (!canSend()) {
+        refreshResetButton();
+        if (!canApply()) {
             status = "Join a world to change time and weather.";
             statusColor = WARN;
+        } else if (!canWeather()) {
+            status = "Weather needs an overworld-like dimension.";
+            statusColor = WARN;
         }
+        showNotes = statusY + (font.lineHeight + 1) * 3 + 1 <= footerY() - 1;
         addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
             .bounds(panelLeft, footerY(), panelWidth, tiny ? 16 : 20).build());
     }
@@ -113,14 +151,14 @@ public final class VBVTimeWeatherScreen extends Screen {
     private Button addActionButton(String label, int x, int y, int w, int h, Runnable action) {
         Button button = addRenderableWidget(Button.builder(Component.literal(label), clicked -> action.run())
             .bounds(x, y, w, h).build());
-        button.active = canSend();
+        button.active = canApply();
         return button;
     }
 
     private int currentTicks() {
         try {
             if (this.minecraft != null && this.minecraft.level != null) {
-                long time = this.minecraft.level.getDefaultClockTime();
+                long time = this.minecraft.level.getOverworldClockTime();
                 return (int) Math.floorMod(time, 24000L);
             }
         } catch (Throwable ignored) {
@@ -162,15 +200,23 @@ public final class VBVTimeWeatherScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        refreshResetButton();
         String title = fit(getTitle().getString(), panelWidth);
         graphics.text(font, title, width / 2 - font.width(title) / 2, 8, WHITE, true);
         int ticks = currentTicks();
         String now = "Now " + formatClock(ticks) + " (" + ticks + ")  -  Weather: " + currentWeather();
         graphics.text(font, fit(now, panelWidth), panelLeft, 20, DIM, false);
-        graphics.text(font, fit("Uses /time and /weather; needs op (allow cheats in singleplayer).", panelWidth),
-            panelLeft, statusY, TEXT, false);
+        int lineH = font.lineHeight + 1;
+        int statusLine = statusY;
+        if (showNotes) {
+            graphics.text(font, fit("Client-side only. Your game changes.", panelWidth),
+                panelLeft, statusY, TEXT, false);
+            graphics.text(font, fit("The server and other players do not change.", panelWidth),
+                panelLeft, statusY + lineH, TEXT, false);
+            statusLine = statusY + lineH * 2 + 1;
+        }
         if (!status.isEmpty()) {
-            graphics.text(font, fit(status, panelWidth), panelLeft, statusY + font.lineHeight + 1, statusColor, false);
+            graphics.text(font, fit(status, panelWidth), panelLeft, statusLine, statusColor, false);
         }
     }
 
