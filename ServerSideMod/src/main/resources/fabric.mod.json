@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "vbv_required_mods",
   "version": "${version}",
-  "name": "VBV Required Mods",
-  "description": "Lets a Fabric server require VBV client mods: it reads the client's mods list and asks the client to install what is missing.",
+  "name": "VBV Server Mod",
+  "description": "VBV server protocol: checks required client mods on join, and adds a difficulty-based dungeon dimension of rooms and hallways. Choose Coal Caverns (normal cave dungeon), the End Citadel (End City dungeon), the Hard Dungeon (HardDungeon layout in the Abyss theme, 10x stats, illagers and Abyss mobs) or Boss Rush (14 bosses including 4 variants). Every mob in a player's lane is killed before entry. Clear all mobs and the final boss, then use the exit pad; there is no shop floor inside the dungeon. Token shop via /dungeon shop anywhere, 10+ clears sell God Apples, protected dungeon blocks, keep-inventory deaths, dropped-item cleanup and optional LuckPerms titles unlocked by clears.",
   "authors": [
     "melonman106"
   ],
@@ -11,7 +11,8 @@
   "environment": "server",
   "entrypoints": {
     "server": [
-      "com.melonman106.vbv.serverside.VBVRequiredMods"
+      "com.melonman106.vbv.serverside.VBVRequiredMods",
+      "com.melonman106.vbv.serverside.VBVDungeons"
     ]
   },
   "depends": {
@@ -19,5 +20,8 @@
     "minecraft": "~26.2",
     "java": ">=25",
     "fabric-api": "*"
+  },
+  "suggests": {
+    "luckperms": "*"
   }
 }

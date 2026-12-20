@@ -22,8 +22,14 @@ public final class Json {
     private Json() {}
 
     public static Object parse(String text) {
+        return parse(text, MAX_TEXT);
+    }
+
+    /** Reads one JSON value with a caller-chosen length limit, used for saved data that can grow with the player count. */
+    public static Object parse(String text, int maxLength) {
         if (text == null) throw new IllegalArgumentException("no text");
-        if (text.length() > MAX_TEXT) throw new IllegalArgumentException("longer than " + MAX_TEXT + " characters");
+        if (maxLength < 1) throw new IllegalArgumentException("bad length limit " + maxLength);
+        if (text.length() > maxLength) throw new IllegalArgumentException("longer than " + maxLength + " characters");
         Parser parser = new Parser(text);
         parser.skipSpace();
         Object value = parser.readValue(0);
