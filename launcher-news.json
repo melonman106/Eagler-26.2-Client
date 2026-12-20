@@ -6,7 +6,7 @@
       "id": "2026-12-19-visuality-optifine-water",
       "title": "Visuality, OptiFine default CTM and shader water",
       "body": "Visuality particles are now native, OptiFine's default connected glass is bundled, and shader packs can draw water when the camera is in water.",
-      "date": "2026-12-19",
+      "date": "2026-12-20",
       "tag": "Update",
       "url": "https://github.com/melonman106/Eagler-26.2-Client"
     },
