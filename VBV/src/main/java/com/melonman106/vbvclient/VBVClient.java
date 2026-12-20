@@ -36,6 +36,9 @@ public final class VBVClient {
         // The instances class is shared with the server worker, which has no client classes, so
         // it reads the built-in switches through this supplier instead of calling this class.
         VBVInstances.setBuiltinSeed(VBVInstances::clientBuiltins);
+        // Visuality's particle code uses client classes, so the shared hook class calls it only after
+        // the client installs these hooks. The dedicated server never registers them.
+        VBVVisuality.setClientHooks(VBVVisualityClient.INSTANCE);
         // Publish early and retry on a later init: the first call may run before the mod store
         // is ready, and the early return below would otherwise skip the cache forever.
         VBVLauncherMods.publish();
@@ -145,7 +148,7 @@ public final class VBVClient {
         ScreenEvents.AFTER_INIT.register((screen, width, height) -> VBVExtraFeatures.onScreenOpened());
         ClientResourceEvents.RELOAD.register(client -> {
             VBVShieldStatus.onResourceReload();
-            VBVVisuality.onReload();
+            VBVVisualityClient.onReload();
         });
 
         // Shared post-vanilla HUD phase for the native HUD ports.
@@ -173,7 +176,7 @@ public final class VBVClient {
             VBVInventorySorter.tick(client);
             VBVShieldState.tick();
             VBVPolytone.tick();
-            VBVVisuality.tick(client);
+            VBVVisualityClient.tick(client);
             VBVWorldMap.tick();
             // The HUD hook does not run on the world-loading screen. Checking here too means a heap
             // spike while chunks are loading can still shed caches before the browser kills the tab.

@@ -363,6 +363,16 @@ jobs:
           grep -q 'Runnable apply = afterStorageRecovery;' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVConfigStore.java
           grep -q 'apply.run();' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVConfigStore.java
           grep -q 'setAfterStorageRecovery(VBVConfigStore::loadAll)' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVClient.java
+          # The server TeaVM target reaches VBVVisuality through common entity code. Its client particle
+          # code must stay in VBVVisualityClient, or the server link fails with ClientLevel not found.
+          grep -Fq 'VBVVisuality.setClientHooks(VBVVisualityClient.INSTANCE);' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVClient.java
+          grep -Fq 'VBVVisualityClient.onReload()' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVClient.java
+          grep -Fq 'VBVVisualityClient.tick(client)' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVClient.java
+          grep -Fq 'class VBVVisualityClient implements VBVVisuality.ClientHooks' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVVisualityClient.java
+          if grep -q 'net\.minecraft\.client\.' eaglercraft-u2/game/src/main/java/com/melonman106/vbvclient/VBVVisuality.java; then
+            echo "::error::VBVVisuality must not reference client classes; keep them in VBVVisualityClient"
+            exit 1
+          fi
           grep -q 'VBV_EPK_YIELD' eaglercraft-u2/platform-teavm/src/main/java/net/lax1dude/eaglercraft/v1_8/internal/teavm/EPKDownloadHelper.java
           grep -q 'VBV_BOOT_SPLASH' eaglercraft-u2/target_teavm/src/web/index.html
           # The player gets the Wasm-GC shell, not the JavaScript page: deploy_wasm_web.sh copies
