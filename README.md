@@ -181,15 +181,6 @@ An example pack that uses every kind of option is in `VBV/examples/packs/respack
 
 ---
 
-## Server-side mods
-
-The [`ServerSideMod/`](ServerSideMod/) folder holds **server-side Fabric 26.2 mods**. They run on a Fabric 26.2 server and need no client mod.
-
-- **Required mods (`vbv-required-mods-1.0.0.jar`)**: reads the mods list a VBV client sends on joining, checks it against `config/vbv-required-mods.json` and asks the client to install anything missing. It also provides `vbvclient:mod_data` for imported client mods. See [`ServerSideMod/README.md`](ServerSideMod/README.md).
-- **Dungeon dimension**: part of the same jar. `/dungeon` opens a difficulty menu for four connected room-and-hallway dungeons in the custom `vbv_required_mods:dungeon` dimension: **Coal Caverns** (normal CoalCave cave rooms), the **End Citadel** (End City rooms and bridges), the **Hard Dungeon** (the supplied HardDungeon layout rebuilt in the Abyss theme with illagers, Abyss mobs and 10x stats) and **Boss Rush** (all 10 bosses plus 4 Abyss variants in the Abyss arena, 10x stats). The dungeon is one run of rooms joined by 3-block hallways, not floors; before entry every mob in the player's lane is killed. Kill all ordinary mobs, then the final boss, and step on the gold exit pad to return to spawn. There is no shop floor inside the dungeon: `/dungeon shop` opens the token shop anywhere (for example at server spawn) once you clear a dungeon, with stock improving every clear and God Apples at 10+ clears. Dungeon blocks cannot be broken, players can place and break only their own blocks, keep inventory is active only inside the dungeon, a dungeon death ends the run and respawns you normally, dropped items and old mobs are cleaned up per lane, and optional LuckPerms chat titles unlock by clearing difficulties (True Demon for all four). See [`ServerSideMod/README.md`](ServerSideMod/README.md#dungeon-dimension).
-
----
-
 ## Eaglercraft Filesystem Storage
 
 The client includes an expanded browser storage manager.
@@ -823,7 +814,6 @@ Eagler-26.2-Client/
 │   ├── panorama/             menu panorama videos
 │   └── LoadingScreen/        loading-screen art
 │
-├── ServerSideMod/            server-side Fabric 26.2 mod (required mods + dungeon dimension)
 ├── cloudflare/vbv-friends/   Friends and voice-chat Worker (D1, Realtime) and its tests
 ├── docs/                     importable-mods.md, punchy.md, respackopts.md, shader-packs.md, sodium-voxy-reference.md
 ├── ModsPack/                 resource packs imported during compilation
@@ -839,7 +829,6 @@ Eagler-26.2-Client/
 - `VBV/patch/` — Build injection scripts and browser-side storage integration.
 - `VBV/test/` — Plain-JVM checks for the parts that use no game classes.
 - `VBV/panorama/` — Optional panorama assets.
-- `ServerSideMod/` — Server-side Fabric 26.2 mod: required-mods check and the `/dungeon` dimension with token rewards.
 - `cloudflare/vbv-friends/` — The Friends / voice Cloudflare Worker.
 - `docs/` — Longer write-ups for importable mods, Punchy packs, resource pack options, the (unfinished) shader pack work and how Sodium and Voxy are built.
 - `ModsPack/` — Resource-pack client modifications imported during compilation.

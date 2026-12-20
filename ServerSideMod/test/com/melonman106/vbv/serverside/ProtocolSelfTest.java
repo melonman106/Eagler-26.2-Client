@@ -1,11 +1,6 @@
 package com.melonman106.vbv.serverside;
 
 import com.melonman106.vbv.serverside.protocol.Config;
-import com.melonman106.vbv.serverside.protocol.DungeonBalance;
-import com.melonman106.vbv.serverside.protocol.DungeonLayout;
-import com.melonman106.vbv.serverside.protocol.DungeonLedger;
-import com.melonman106.vbv.serverside.protocol.DungeonShop;
-import com.melonman106.vbv.serverside.protocol.DungeonTitles;
 import com.melonman106.vbv.serverside.protocol.Json;
 import com.melonman106.vbv.serverside.protocol.ModDataMessage;
 import com.melonman106.vbv.serverside.protocol.ModsCheck;
@@ -13,12 +8,8 @@ import com.melonman106.vbv.serverside.protocol.ModsList;
 import com.melonman106.vbv.serverside.protocol.RequiredModsMessage;
 import com.melonman106.vbv.serverside.protocol.Requirement;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 
 /**
  * Checks for the parts of the server mod that use no game classes: the JSON reader, the client's mods list, the
@@ -39,12 +30,11 @@ final class ProtocolSelfTest {
         checks();
         config();
         modData();
-        DungeonProtocolTests.run();
         System.out.println(checks + " checks, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
 
-    static void check(boolean ok, String what) {
+    private static void check(boolean ok, String what) {
         checks++;
         if (!ok) {
             failed++;
@@ -335,5 +325,4 @@ final class ProtocolSelfTest {
         Config noList = Config.parse("{\"enforce\":true}");
         check(noList.mods.isEmpty() && !noList.problems.isEmpty(), "a config without a mods list is reported");
     }
-
 }
