@@ -5,7 +5,8 @@
 #   build-26.4-src.sh <26.4-SRC checkout> <output project directory>
 #
 # <26.4-SRC checkout> is a clone of https://github.com/melonman106/26.4-SRC at
-# the commit pinned in .github/workflows/02-compile-eagler-vbv.yml. The script
+# the commit pinned in .github/workflows/compile-26.4.1.yml; the input hashes
+# below match that commit. The script
 # refreshes the build folders inside that checkout, checks the pinned inputs,
 # ports the 26.2 source patches to 26.4.1, runs the patcher create-dev step,
 # seeds the 26.4.1 resources, applies the 26.4 web overlay, updates the Gradle

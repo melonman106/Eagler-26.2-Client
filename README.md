@@ -617,7 +617,7 @@ You do not need to install Java, Gradle, or Node.js locally to run the repositor
 
 ### Build Workflow
 
-The repository has three build workflows:
+The repository has three client build workflows:
 
 | Workflow | Purpose |
 |---|---|
@@ -666,28 +666,6 @@ inside it is:
 eaglercraft-26.2-vbv-herz.html
 ```
 
-### Eaglercraft 26.4.1 Build
-
-The separate `compile 26.4.1` workflow builds an Eaglercraft 26.4.1 client from
-source made by the 26.4.1 patcher ([melonman106/26.4-SRC](https://github.com/melonman106/26.4-SRC),
-pinned in the workflow). Start it from the **Actions** tab. It checks out the patcher,
-runs `VBV/tools/build-26.4-src.sh` to port the 26.2 source patches and create the
-26.4.1 source project, applies the 26.4 web overlay, compiles the game Java with Java
-25, checks the 26.4.1 items, blocks and mobs, and builds one standalone HTML client.
-Download the `Eaglercraft-26.4-Single-HTML-<run id>` artifact:
-
-```text
-eaglercraft-26.4.html
-eaglercraft-26.4-music-resource-pack.zip
-```
-
-The `Eaglercraft-26.4-Src-<run id>` artifact holds the generated 26.4.1 source
-project and its port report.
-
-The VBV sources and patch scripts are not ported to the 26.4.1 code yet, so this
-workflow builds the patched 26.4.1 client without VBV. The 26.2 VBV workflow stays
-until that port is done.
-
 ### Step 3: Compile the Signed Web Bundle
 
 Workflow `03 - Compile Signed Web Bundle (.swbn)` packages the browser build from a
@@ -723,6 +701,28 @@ Chrome applies its Isolated Web App content security policy to the bundle, which
 stricter than a normal page (inline scripts are blocked and `blob:` workers are not
 allowed). The `.swbn` is packaged for IWA testing; the website and standalone HTML
 remain the supported clients until the shell is adapted to that policy.
+
+### Eaglercraft 26.4.1 Build
+
+The separate `compile 26.4.1` workflow builds an Eaglercraft 26.4.1 client from
+source made by the 26.4.1 patcher ([melonman106/26.4-SRC](https://github.com/melonman106/26.4-SRC),
+pinned in the workflow). Start it from the **Actions** tab. It checks out the patcher,
+runs `VBV/tools/build-26.4-src.sh` to port the 26.2 source patches and create the
+26.4.1 source project, applies the 26.4 web overlay, compiles the game Java with Java
+25, checks the 26.4.1 items, blocks and mobs, and builds one standalone HTML client.
+Download the `Eaglercraft-26.4-Single-HTML-<run id>` artifact:
+
+```text
+eaglercraft-26.4.html
+eaglercraft-26.4-music-resource-pack.zip
+```
+
+The `Eaglercraft-26.4-Src-<run id>` artifact holds the generated 26.4.1 source
+project and its port report.
+
+The VBV sources and patch scripts are not ported to the 26.4.1 code yet, so this
+workflow builds the patched 26.4.1 client without VBV. The 26.2 VBV workflow stays
+until that port is done.
 
 ### Development branch (Dev-Beta)
 
