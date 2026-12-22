@@ -617,17 +617,18 @@ You do not need to install Java, Gradle, or Node.js locally to run the repositor
 
 ### Build Workflow
 
-The repository has two client build workflows:
+The repository has three build workflows:
 
 | Workflow | Purpose |
 |---|---|
 | `02 - Compile HTML (Eaglercraft 26.2 VBV + Herz)` | Builds the native VBV + Herz browser client, then boots it headlessly |
+| `compile 26.4.1` | Builds the Eaglercraft 26.4.1 client from 26.4-SRC patcher source |
 | `03 - Compile Signed Web Bundle (.swbn)` | Packages the browser build from workflow 02 as a signed Chrome Isolated Web App |
 
-Both can be started by hand. Workflow 02 builds the branch it is started from (select
-`Dev-Beta` instead of `main` for development builds). Workflow 03 starts automatically
-after a successful 02 run, or can be run manually against the latest successful 02 build
-on the selected branch (or a specific build run ID).
+The build workflows can be started by hand and use the branch they are started from
+(select `Dev-Beta` instead of `main` for development builds). Workflow 03 starts
+automatically after a successful 02 run, or can be run manually against the latest
+successful 02 build on the selected branch (or a specific build run ID).
 
 ### Step 1: Compile the Client
 
@@ -664,6 +665,28 @@ inside it is:
 ```text
 eaglercraft-26.2-vbv-herz.html
 ```
+
+### Eaglercraft 26.4.1 Build
+
+The separate `compile 26.4.1` workflow builds an Eaglercraft 26.4.1 client from
+source made by the 26.4.1 patcher ([melonman106/26.4-SRC](https://github.com/melonman106/26.4-SRC),
+pinned in the workflow). Start it from the **Actions** tab. It checks out the patcher,
+runs `VBV/tools/build-26.4-src.sh` to port the 26.2 source patches and create the
+26.4.1 source project, applies the 26.4 web overlay, compiles the game Java with Java
+25, checks the 26.4.1 items, blocks and mobs, and builds one standalone HTML client.
+Download the `Eaglercraft-26.4-Single-HTML-<run id>` artifact:
+
+```text
+eaglercraft-26.4.html
+eaglercraft-26.4-music-resource-pack.zip
+```
+
+The `Eaglercraft-26.4-Src-<run id>` artifact holds the generated 26.4.1 source
+project and its port report.
+
+The VBV sources and patch scripts are not ported to the 26.4.1 code yet, so this
+workflow builds the patched 26.4.1 client without VBV. The 26.2 VBV workflow stays
+until that port is done.
 
 ### Step 3: Compile the Signed Web Bundle
 
