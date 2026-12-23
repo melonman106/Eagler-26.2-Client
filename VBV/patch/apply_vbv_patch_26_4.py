@@ -371,7 +371,7 @@ if MODS_PACK.is_dir():
             json.dumps({
                 "id": mod_id,
                 "name": name,
-                "version": "1.0.0-26.2",
+                "version": "1.0.0-26.4.1",
                 "authors": "Resource pack",
                 "description": description,
                 "pack": True
@@ -398,7 +398,7 @@ for mod_id, name, description in pack_entries:
         "        VBVClient.registerMod(new VBVModInfo(",
         f"            {java_string(mod_id)},",
         f"            {java_string(name)},",
-        '            "1.0.0-26.2",',
+        '            "1.0.0-26.4.1",',
         '            "Resource pack",',
         f"            {java_string(description)},",
         f"            {java_string('vbvclient:mods/' + mod_id + '/pack')},",

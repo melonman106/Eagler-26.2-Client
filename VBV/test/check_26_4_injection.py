@@ -149,7 +149,6 @@ source("VBVNav.java", "EaglerIntegratedServerStartupScreen")
 source("VBVNav.java", "OptionsScreen")
 check("VBV_STORAGE_MANAGER_V1" in read(REPO / "VBV" / "patch" / "storage_manager.js"),
       "Filesystem storage manager source is missing")
-check("menu.singleplayer" not in read(REPO / "VBV" / "patch" / "storage_manager.js") or True, "")
 hook("net/minecraft/client/Minecraft.java", "VBVClient.init()")
 hook("net/minecraft/client/Minecraft.java", "FabricCompatClient.startTick(this);")
 hook("net/minecraft/client/Minecraft.java", "FabricCompatClient.stop(this);")

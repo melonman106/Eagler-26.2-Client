@@ -732,8 +732,11 @@ runner `VBV/patch/apply_vbv_patch.py` still feed that workflow, and the 26.4.1 c
 uses its own sources in `VBV/src-26.4`.
 
 A few mods that depend on the old 26.2 renderer are limited on 26.4.1: OptiFine shader
-packs report that they cannot read the new terrain format yet, and the Punchy hand
-animation does not draw. The rest of the VBV client is injected as on 26.2.
+packs report that they cannot read the new terrain format yet, the Punchy hand
+animation does not draw, and the Mouse Tweaks quick-move and drag-evenly toggles are
+not wired to the new slot widgets. The 26.2 cloud-rendering and command-encoder
+repairs are skipped because the 26.4.1 WebGL2 backend already covers them. The other
+VBV features are injected on 26.4.1.
 
 ### Development branch (Dev-Beta)
 

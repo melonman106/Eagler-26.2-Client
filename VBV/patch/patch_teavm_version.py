@@ -21,6 +21,9 @@ for path in files:
     text = path.read_text(encoding="utf-8")
     updated = re.sub(r"(?<![0-9])0\.13\.0(?![0-9])", "0.13.1", text)
     if updated == text:
+        # A second run on an already upgraded project (TeaVM 0.13.1) is a no-op.
+        if "0.13.1" in text:
+            continue
         raise SystemExit(f"::error::No TeaVM 0.13.0 declaration found in {path}")
     path.write_text(updated, encoding="utf-8")
     changed.append(str(path.relative_to(ROOT)))
