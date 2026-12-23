@@ -2,7 +2,7 @@
 """Post-process the pinned VBV patch with fixes that must not be overwritten by it."""
 from pathlib import Path
 import json, re, shutil, sys
-ROOT=Path(sys.argv[1]).resolve(); CLIENT=Path(__file__).resolve().parent.parent; SRC=CLIENT/"src/main/java/com/melonman106/vbvclient"; GAME=ROOT/"game/src/main/java"; RES=ROOT/"game/src/main/resources"
+ROOT=Path(sys.argv[1]).resolve(); CLIENT=Path(__file__).resolve().parent.parent; SRC=CLIENT/("src-26.4" if (ROOT/"game/src/main/java/com/mojang/renderpearl").is_dir() else "src")/"main/java/com/melonman106/vbvclient"; GAME=ROOT/"game/src/main/java"; RES=ROOT/"game/src/main/resources"
 def java_files_named(name):return list(GAME.rglob(name))
 def matching_brace(text,brace):
  depth=0;i=brace;state="code";escaped=False
@@ -170,7 +170,7 @@ if hud_candidates:
   t=t.replace(old_suppress,new_suppress,1)
  if marker not in t:
   t,n=re.subn(
-   r"(?m)^([ \t]*)private void extractEffects\(final GuiGraphicsExtractor \w+, final DeltaTracker \w+\) \{\n",
+   r"(?m)^([ \t]*)private void extractEffects\(final GuiGraphicsExtractor \w+(?:, final DeltaTracker \w+)?\) \{\n",
    lambda m: (
     m.group(0)
     + m.group(1) + "   // " + marker + ": the Potion HUD draws the active effects instead, unless Status Effect Timer takes over.\n"
@@ -190,6 +190,14 @@ if hud_candidates:
    if e<0: raise RuntimeError("Could not locate Hud.extractRenderState end for Fabric HUD callback")
    graphics_name,delta_name=method.group(1),method.group(2)
    t=t[:e]+f"\n        // {hud_marker}\n        net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.fire(this.minecraft, {graphics_name}, {delta_name});\n    "+t[e:]
+  else:
+   # 26.4.1: Hud.extractRenderState only takes the graphics; the tick DeltaTracker lives on Minecraft.
+   method=re.search(r"public\s+void\s+extractRenderState\s*\(\s*final\s+GuiGraphicsExtractor\s+(\w+)\s*\)\s*\{",t)
+   if method:
+    b=t.find("{",method.start());e=matching_brace(t,b)
+    if e<0: raise RuntimeError("Could not locate Hud.extractRenderState end for Fabric HUD callback")
+    graphics_name=method.group(1)
+    t=t[:e]+f"\n        // {hud_marker}\n        net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.fire(this.minecraft, {graphics_name}, this.minecraft.getDeltaTracker());\n    "+t[e:]
  hud.write_text(t,encoding="utf-8")
 
 # Connect Fabric-style screen events to the real 26.2 Screen lifecycle.
@@ -220,10 +228,17 @@ if screen_candidates:
   "VBV_FABRIC_SCREEN_INIT",
   before="\n      // VBV_FABRIC_SCREEN_INIT\n      net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.fireBeforeInit(this, width, height);",
   after="\n      net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.fireAfterInit(this, width, height);")
- st=inject_screen_event(r"public\s+void\s+extractRenderState\s*\(\s*final\s+GuiGraphicsExtractor\s+(\w+)\s*,\s*final\s+int\s+(\w+)\s*,\s*final\s+int\s+(\w+)\s*,\s*final\s+float\s+(\w+)\s*\)\s*\{",
-  "VBV_FABRIC_SCREEN_RENDER",
-  before="\n      // VBV_FABRIC_SCREEN_RENDER\n      net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.fireBeforeRender(this, graphics, mouseX, mouseY, a);",
-  after="\n      net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.fireAfterRender(this, graphics, mouseX, mouseY, a);")
+ if re.search(r"public\s+void\s+extractRenderState\s*\(\s*final\s+GuiGraphicsExtractor\s+(\w+)\s*,\s*final\s+int\s+(\w+)\s*,\s*final\s+int\s+(\w+)\s*,\s*final\s+float\s+(\w+)\s*\)\s*\{", st) or "VBV_FABRIC_SCREEN_RENDER" in st:
+  st=inject_screen_event(r"public\s+void\s+extractRenderState\s*\(\s*final\s+GuiGraphicsExtractor\s+(\w+)\s*,\s*final\s+int\s+(\w+)\s*,\s*final\s+int\s+(\w+)\s*,\s*final\s+float\s+(\w+)\s*\)\s*\{",
+   "VBV_FABRIC_SCREEN_RENDER",
+   before="\n      // VBV_FABRIC_SCREEN_RENDER\n      net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.fireBeforeRender(this, graphics, mouseX, mouseY, a);",
+   after="\n      net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.fireAfterRender(this, graphics, mouseX, mouseY, a);")
+ else:
+  # 26.4.1: Screen.extractRenderState takes only the graphics; mouse and partial tick come from it.
+  st=inject_screen_event(r"public\s+void\s+extractRenderState\s*\(\s*final\s+GuiGraphicsExtractor\s+(\w+)\s*\)\s*\{",
+   "VBV_FABRIC_SCREEN_RENDER",
+   before="\n      // VBV_FABRIC_SCREEN_RENDER\n      net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.fireBeforeRender(this, graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());",
+   after="\n      net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.fireAfterRender(this, graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());")
  st=inject_screen_event(r"public\s+void\s+tick\s*\(\s*\)\s*\{",
   "VBV_FABRIC_SCREEN_TICK", after="\n      net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.fireAfterTick(this);")
  st=inject_screen_event(r"public\s+void\s+removed\s*\(\s*\)\s*\{",

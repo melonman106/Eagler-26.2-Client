@@ -26,6 +26,150 @@ if len(sys.argv) < 2:
 root = Path(sys.argv[1]).resolve() / "game" / "src" / "main" / "java"
 client = "net/minecraft/client"
 
+# ------------------------------------------------------------------------------------------------
+# Eaglercraft 26.4.1 (renderpearl GPU API, renderer/pipeline/RenderPipelines.java). Same six hooks,
+# adapted to the 26.4.1 code: the LOD is drawn into the level renderer's open main render pass.
+
+if (root / "com" / "mojang" / "renderpearl").is_dir():
+    src_root = root
+    lod_files = [
+        f"{client}/gui/screens/options/OptionsScreen.java",
+        f"{client}/renderer/pipeline/RenderPipelines.java",
+        f"{client}/renderer/LevelRenderer.java",
+        f"{client}/Camera.java",
+        f"{client}/renderer/fog/FogRenderer.java",
+        f"{client}/multiplayer/ClientChunkCache.java",
+    ]
+    present = [rel for rel in lod_files if (root / rel).is_file() and MARKER in (root / rel).read_text(encoding="utf-8")]
+    if len(present) == len(lod_files):
+        print("[VBV LOD] hooks already present (26.4.1)")
+        raise SystemExit(0)
+    if present:
+        raise SystemExit(f"::error::LOD hooks are partly applied ({', '.join(present)}); refusing to continue")
+    files = {}
+    pending = {}
+
+    def hook_26_4(rel, anchor, replacement, label):
+        path = src_root / rel
+        if not path.is_file():
+            raise SystemExit(f"::error::{rel} is missing ({label})")
+        if rel not in files:
+            files[rel] = path.read_text(encoding="utf-8")
+            pending[rel] = files[rel]
+        count = pending[rel].count(anchor)
+        if count != 1:
+            raise SystemExit(f"::error::LOD hook '{label}' anchor matched {count} time(s) in {rel}; expected exactly 1")
+        pending[rel] = pending[rel].replace(anchor, replacement, 1)
+
+    credits = "      helper.addChild(this.openScreenButton(CREDITS_AND_ATTRIBUTION, () -> new CreditsAndAttributionScreen(this)));\n"
+    hook_26_4(
+        f"{client}/gui/screens/options/OptionsScreen.java",
+        credits,
+        "      // VBV_LOD_OPTIONS_BUTTON\n"
+        "      helper.addChild(this.openScreenButton(Component.literal(\"Modded Settings...\"), "
+        "() -> new com.melonman106.vbvclient.VBVModdedSettingsScreen(this)));\n" + credits,
+        "Options button",
+    )
+
+    globals_snippet = "   public static final RenderPipeline.Snippet GLOBALS_SNIPPET = RenderPipeline.builder().withBindGroupLayout(BindGroupLayouts.GLOBALS).buildSnippet();\n"
+    hook_26_4(
+        f"{client}/renderer/pipeline/RenderPipelines.java",
+        globals_snippet,
+        globals_snippet
+        + "   // VBV_LOD_PIPELINE: flat-coloured far terrain (core/position_color). Writes depth, no culling, no blending.\n"
+        "   public static final RenderPipeline VBV_LOD = RenderPipeline.builder(GLOBALS_SNIPPET)\n"
+        "      .withBindGroupLayout(BindGroupLayouts.PROJECTION)\n"
+        "      .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)\n"
+        "      .withLocation(\"pipeline/vbv_lod\")\n"
+        "      .withVertexShader(\"core/position_color\")\n"
+        "      .withFragmentShader(\"core/position_color\")\n"
+        "      .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)\n"
+        "      .withPrimitiveTopology(PrimitiveTopology.QUADS)\n"
+        "      .withCull(false)\n"
+        "      .withColorTargetState(ColorTargetState.DEFAULT)\n"
+        "      .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true))\n"
+        "      .build();\n",
+        "LOD pipeline",
+    )
+
+    solid = "      profiler.push(\"solidTerrain\");\n"
+    hook_26_4(
+        f"{client}/renderer/LevelRenderer.java",
+        solid,
+        solid
+        + "      // VBV_LOD_RENDER: far terrain first; real chunks then overwrite it where they exist.\n"
+        "      com.melonman106.vbvclient.VBVLodRenderer.render(\n"
+        "         this.levelRenderState.cameraRenderState.pos,\n"
+        "         renderPass,\n"
+        "         this.levelRenderState.cameraRenderState.fogType == FogType.ATMOSPHERIC\n"
+        "      );\n",
+        "LOD draw call",
+    )
+
+    far = "      this.depthFar = Math.max(renderDistance * 4.0F, this.minecraft.options.cloudRange().get() * 16);\n"
+    hook_26_4(
+        f"{client}/Camera.java",
+        far,
+        far
+        + "      // VBV_LOD_FAR_PLANE: do not clip the LOD terrain\n"
+        "      this.depthFar = Math.max(this.depthFar, com.melonman106.vbvclient.VBVLod.farPlaneBlocks());\n",
+        "far plane",
+    )
+
+    fog_end = "      fog.renderDistanceEnd = renderDistanceInBlocks;\n"
+    hook_26_4(
+        f"{client}/renderer/fog/FogRenderer.java",
+        fog_end,
+        fog_end
+        + "      // VBV_LOD_FOG: fade out at the LOD reach instead of the render distance, and tell the\n"
+        "      // LOD renderer what the real fog looks like so both match.\n"
+        "      if (com.melonman106.vbvclient.VBVLod.isActive() && fogType == FogType.ATMOSPHERIC) {\n"
+        "         float vbvLodEnd = com.melonman106.vbvclient.VBVLod.fogEndBlocks();\n"
+        "         if (vbvLodEnd > fog.renderDistanceEnd) {\n"
+        "            fog.renderDistanceEnd = vbvLodEnd;\n"
+        "            fog.renderDistanceStart = Math.max(fog.renderDistanceStart, com.melonman106.vbvclient.VBVLod.fogStartBlocks());\n"
+        "         }\n"
+        "         com.melonman106.vbvclient.VBVLodRenderer.setFog(\n"
+        "            fog.color.x(), fog.color.y(), fog.color.z(),\n"
+        "            fog.environmentalStart, fog.environmentalEnd, fog.renderDistanceStart, fog.renderDistanceEnd\n"
+        "         );\n"
+        "      }\n",
+        "fog",
+    )
+
+    chunk_rel = f"{client}/multiplayer/ClientChunkCache.java"
+    loaded = "      this.level.onChunkLoaded(pos);\n"
+    hook_26_4(
+        chunk_rel,
+        loaded,
+        "      // VBV_LOD_CAPTURE: remember a coarse picture of the chunk for the LOD renderer\n"
+        "      com.melonman106.vbvclient.VBVLodCache.capture(this.level, chunk);\n" + loaded,
+        "chunk load capture",
+    )
+    dropped = "            this.storage.drop(index, currentChunk);\n"
+    hook_26_4(
+        chunk_rel,
+        dropped,
+        "            // VBV_LOD_CAPTURE: last look at the chunk before it is unloaded\n"
+        "            com.melonman106.vbvclient.VBVLodCache.capture(this.level, currentChunk);\n" + dropped,
+        "chunk drop capture",
+    )
+
+    needs = {
+        f"{client}/gui/screens/options/OptionsScreen.java": "import net.minecraft.network.chat.Component;",
+        f"{client}/renderer/LevelRenderer.java": "import net.minecraft.world.level.material.FogType;",
+        f"{client}/renderer/fog/FogRenderer.java": "import net.minecraft.world.level.material.FogType;",
+        f"{client}/renderer/pipeline/RenderPipelines.java": "import com.mojang.blaze3d.pipeline.RenderPipeline;",
+    }
+    for rel, line in needs.items():
+        if line not in files[rel]:
+            raise SystemExit(f"::error::{rel} no longer has `{line}`; the LOD hook needs it")
+
+    for rel, text in pending.items():
+        (src_root / rel).write_text(text, encoding="utf-8")
+    print(f"[VBV LOD] installed 6 hooks in {len(pending)} files (26.4.1)")
+    raise SystemExit(0)
+
 # (file, anchor, replacement builder). The anchor is replaced by the returned text.
 HOOKS = []
 

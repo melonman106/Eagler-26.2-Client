@@ -622,7 +622,7 @@ The repository has three client build workflows:
 | Workflow | Purpose |
 |---|---|
 | `02 - Compile HTML (Eaglercraft 26.2 VBV + Herz)` | Builds the native VBV + Herz browser client, then boots it headlessly |
-| `compile 26.4.1` | Builds the Eaglercraft 26.4.1 client from 26.4-SRC patcher source |
+| `compile 26.4.1` | Builds the Eaglercraft 26.4.1 client from 26.4-SRC patcher source with the VBV mods, launcher and resource packs |
 | `03 - Compile Signed Web Bundle (.swbn)` | Packages the browser build from workflow 02 as a signed Chrome Isolated Web App |
 
 The build workflows can be started by hand and use the branch they are started from
@@ -708,8 +708,15 @@ The separate `compile 26.4.1` workflow builds an Eaglercraft 26.4.1 client from
 source made by the 26.4.1 patcher ([melonman106/26.4-SRC](https://github.com/melonman106/26.4-SRC),
 pinned in the workflow). Start it from the **Actions** tab. It checks out the patcher,
 runs `VBV/tools/build-26.4-src.sh` to port the 26.2 source patches and create the
-26.4.1 source project, applies the 26.4 web overlay, compiles the game Java with Java
-25, checks the 26.4.1 items, blocks and mobs, and builds one standalone HTML client.
+26.4.1 source project, applies the 26.4 web overlay, and then injects the VBV client
+with `VBV/patch/apply_vbv_patch_26_4.py`: the VBV sources from `VBV/src-26.4`, the
+VBV resources, mod icons and panorama, the embedded `ModsPack` resource packs, the
+boot splash, the pre-game launcher, and the 26.4.1 hooks for the HUD, menus, keyboard,
+world, rendering and container screens. `VBV/test/check_26_4_injection.py` then checks
+that every hook, source, icon, pack, font, atlas and web-shell marker is present. The
+workflow compiles the game Java with Java 25, checks the 26.4.1 items, blocks and mobs,
+builds one standalone HTML client, and injects the VBV runtime console. The optional
+`client_version` input sets the version shown in the client (default `2.0.0`).
 Download the `Eaglercraft-26.4-Single-HTML-<run id>` artifact:
 
 ```text
@@ -720,9 +727,13 @@ eaglercraft-26.4-music-resource-pack.zip
 The `Eaglercraft-26.4-Src-<run id>` artifact holds the generated 26.4.1 source
 project and its port report.
 
-The VBV sources and patch scripts are not ported to the 26.4.1 code yet, so this
-workflow builds the patched 26.4.1 client without VBV. The 26.2 VBV workflow stays
-until that port is done.
+The 26.2 VBV workflow (`02`) is unchanged: the 26.2 sources in `VBV/src` and the 26.2
+runner `VBV/patch/apply_vbv_patch.py` still feed that workflow, and the 26.4.1 client
+uses its own sources in `VBV/src-26.4`.
+
+A few mods that depend on the old 26.2 renderer are limited on 26.4.1: OptiFine shader
+packs report that they cannot read the new terrain format yet, and the Punchy hand
+animation does not draw. The rest of the VBV client is injected as on 26.2.
 
 ### Development branch (Dev-Beta)
 

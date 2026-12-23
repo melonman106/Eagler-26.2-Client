@@ -43,6 +43,14 @@ EDITS = [
     ),
 ]
 
+IS_26_4 = (JAVA / "com" / "mojang" / "renderpearl").is_dir()
+if IS_26_4:
+    # 26.4.1 replaced ItemInHandRenderer with FirstPersonHandsAndItemsRenderer. Punchy's hand
+    # animation is not ported to that renderer yet, so only the resource reload hook is installed
+    # and the hand is drawn by vanilla (plus the VBV first-person arm layer).
+    EDITS = [edit for edit in EDITS if edit[1] == "reload"]
+    print("[VBV Punchy] 26.4.1: hand animation rendering is not available; only the reload hook is installed")
+
 # Validate and stage every edit before writing any file.
 staged = {}
 for rel, label, marker, anchor, replacement in EDITS:

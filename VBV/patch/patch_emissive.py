@@ -135,6 +135,75 @@ EDITS = [
     (RELOAD, RELOAD_ANCHOR, RELOAD_HOOK, "resource reload scan"),
 ]
 
+# 26.4.1: RenderType lost pipeline() (its state now holds RenderSetup.TextureBinding values), and
+# SubmitNodeCollection.submitModel takes a UvMapping instead of a TextureAtlasSprite.
+if (JAVA / "com" / "mojang" / "renderpearl").is_dir():
+    RT_ANCHOR_264 = (
+        "   public boolean hasBlending() {\n"
+        "      return this.hasBlending;\n"
+        "   }\n"
+    )
+    RT_HOOK_264 = (
+        RT_ANCHOR_264
+        + "\n"
+        + "   // VBV_EMISSIVE: the base texture this render type binds, for the emissive companion lookup.\n"
+        + "   public net.minecraft.resources.Identifier vbvTexture() {\n"
+        + "      for (net.minecraft.client.renderer.rendertype.RenderSetup.TextureBinding binding : this.state.textures.values()) {\n"
+        + "         return binding.location();\n"
+        + "      }\n"
+        + "      return null;\n"
+        + "   }\n"
+    )
+    SM_ANCHOR_264 = (
+        "   public <S> void submitModel(\n"
+        "      final Model<? super S> model,\n"
+        "      final S state,\n"
+        "      final PoseStack poseStack,\n"
+        "      final RenderType renderType,\n"
+        "      final int lightCoords,\n"
+        "      final int overlayCoords,\n"
+        "      final int tintedColor,\n"
+        "      final @Nullable UvMapping uvMapping,\n"
+        "      final int outlineColor\n"
+        "   ) {\n"
+        "      PoseStack.Pose pose = poseStack.last().copy();\n"
+        "      if (!renderType.isOutline()) {\n"
+        "         ModelFeatureRenderer.Submit<S> submit = new ModelFeatureRenderer.Submit<>(\n"
+        "            renderType, pose, model, state, lightCoords, overlayCoords, tintedColor, uvMapping, null\n"
+        "         );\n"
+        "         if (renderType == RenderTypes.waterMask()) {\n"
+        "            this.waterMask.submit(submit);\n"
+        "         } else if (!renderType.forceSolidModelPhase() && renderType.hasBlending()) {\n"
+        "            this.translucentModels.submit(submit);\n"
+        "         } else {\n"
+        "            this.solid.submit(submit);\n"
+        "         }\n"
+        "      }\n"
+        "\n"
+        "      if (outlineColor != 0) {\n"
+    )
+    SM_HOOK_264 = SM_ANCHOR_264.replace(
+        "      if (outlineColor != 0) {\n",
+        "      // VBV_EMISSIVE: draw the model once more with the pack's fullbright companion texture.\n"
+        "      // The emissive pipeline ignores the lightmap, so the overlay stays visible at night and in caves.\n"
+        "      RenderType vbvEmissiveType = " + VBV + ".emissiveRenderType(renderType);\n"
+        "      if (vbvEmissiveType != null) {\n"
+        "         this.translucentModels.submit(\n"
+        "            new ModelFeatureRenderer.Submit<>(\n"
+        "               vbvEmissiveType, pose, model, state, 15728880, OverlayTexture.NO_OVERLAY, tintedColor, uvMapping, null\n"
+        "            )\n"
+        "         );\n"
+        "      }\n"
+        "\n"
+        "      if (outlineColor != 0) {\n",
+        1,
+    )
+    EDITS = [
+        (RENDER_TYPE, RT_ANCHOR_264, RT_HOOK_264, "render type texture getter"),
+        (SUBMITS, SM_ANCHOR_264, SM_HOOK_264, "fullbright second submit"),
+        (RELOAD, RELOAD_ANCHOR, RELOAD_HOOK, "resource reload scan"),
+    ]
+
 files = {}
 for rel, anchor, replacement, label in EDITS:
     path = JAVA / rel

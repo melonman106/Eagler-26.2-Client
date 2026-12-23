@@ -13,6 +13,11 @@ The meter already knows the frame time; these turn it into "1.2 ms building, 0.4
 Every anchor must match exactly once or the script aborts before writing anything, so a changed
 upstream tree fails the build instead of leaving a half-patched file. With the meter off the hooks
 still run, but they are two `System.nanoTime()` pairs per phase.
+
+26.4.1: the terrain draw goes through a RenderPass and ChunkSectionsToRender.renderGroup takes the
+pass, sampler and atlas arguments. Other patches (LOD, shader packs) may insert calls between the
+profiler push and the renderGroup call, so the draw hook is located by searching for the OPAQUE
+renderGroup call after the solidTerrain profiler push instead of one fixed block of text.
 """
 from pathlib import Path
 import sys
@@ -23,8 +28,9 @@ CLS = "com.melonman106.vbvclient.VBVPerf"
 if len(sys.argv) < 2:
     raise SystemExit("::error::Generated U2 workspace path was not supplied")
 
+ROOT = Path(sys.argv[1]).resolve()
 rel = "net/minecraft/client/renderer/LevelRenderer.java"
-path = Path(sys.argv[1]).resolve() / "game" / "src" / "main" / "java" / rel
+path = ROOT / "game" / "src" / "main" / "java" / rel
 if not path.is_file():
     raise SystemExit(f"::error::{rel} is missing")
 text = path.read_text(encoding="utf-8")
@@ -32,6 +38,8 @@ text = path.read_text(encoding="utf-8")
 if MARKER in text:
     print("[VBV Perf] phase hooks already present")
     raise SystemExit(0)
+
+IS_26_4 = (ROOT / "game" / "src" / "main" / "java" / "com" / "mojang" / "renderpearl").is_dir()
 
 HOOKS = [
     (
@@ -58,16 +66,20 @@ HOOKS = [
         "         }\n"
         f"         {CLS}.phaseEnd({CLS}.PHASE_UPLOAD);\n",
     ),
-    (
-        "opaque terrain draw",
-        '            profiler.push("solidTerrain");\n'
-        "            chunkSectionsToRender.renderGroup(ChunkSectionLayerGroup.OPAQUE, this.chunkLayerSampler);\n",
-        '            profiler.push("solidTerrain");\n'
-        f"            {CLS}.phaseStart({CLS}.PHASE_DRAW);\n"
-        "            chunkSectionsToRender.renderGroup(ChunkSectionLayerGroup.OPAQUE, this.chunkLayerSampler);\n"
-        f"            {CLS}.phaseEnd({CLS}.PHASE_DRAW);\n",
-    ),
 ]
+
+if not IS_26_4:
+    HOOKS.append(
+        (
+            "opaque terrain draw",
+            '            profiler.push("solidTerrain");\n'
+            "            chunkSectionsToRender.renderGroup(ChunkSectionLayerGroup.OPAQUE, this.chunkLayerSampler);\n",
+            '            profiler.push("solidTerrain");\n'
+            f"            {CLS}.phaseStart({CLS}.PHASE_DRAW);\n"
+            "            chunkSectionsToRender.renderGroup(ChunkSectionLayerGroup.OPAQUE, this.chunkLayerSampler);\n"
+            f"            {CLS}.phaseEnd({CLS}.PHASE_DRAW);\n",
+        )
+    )
 
 for label, anchor, replacement in HOOKS:
     count = text.count(anchor)
@@ -76,6 +88,41 @@ for label, anchor, replacement in HOOKS:
             f"::error::Perf hook '{label}' anchor matched {count} time(s) in {rel}; expected exactly 1"
         )
     text = text.replace(anchor, replacement, 1)
+
+if IS_26_4:
+    # Start the draw timer right after the solidTerrain profiler push, and stop it right after the
+    # OPAQUE chunkSectionsToRender.renderGroup(...) call that follows it.
+    push = '      profiler.push("solidTerrain");\n'
+    count = text.count(push)
+    if count != 1:
+        raise SystemExit(
+            f"::error::Perf hook 'opaque terrain draw' profiler push matched {count} time(s) in {rel}; expected exactly 1"
+        )
+    push_at = text.index(push) + len(push)
+    call = "chunkSectionsToRender.renderGroup("
+    search_from = push_at
+    call_at = -1
+    while True:
+        candidate = text.find(call, search_from)
+        if candidate < 0:
+            break
+        close = text.find(");", candidate)
+        if close > 0 and "ChunkSectionLayerGroup.OPAQUE" in text[candidate:close]:
+            call_at = candidate
+            call_end = close + 2
+            break
+        search_from = candidate + len(call)
+    if call_at < 0:
+        raise SystemExit(
+            f"::error::Perf hook 'opaque terrain draw' renderGroup(OPAQUE) call was not found after solidTerrain in {rel}"
+        )
+    line_start = text.rfind("\n", 0, call_at) + 1
+    indent = text[line_start:call_at]
+    if indent.strip():
+        indent = ""
+    start_call = f"{indent}{CLS}.phaseStart({CLS}.PHASE_DRAW);\n{indent}"
+    end_call = f"\n{indent}{CLS}.phaseEnd({CLS}.PHASE_DRAW);"
+    text = text[:call_at] + start_call + text[call_at:call_end] + end_call + text[call_end:]
 
 lines = text.splitlines(keepends=True)
 injected = 0
@@ -89,4 +136,4 @@ for index, source_line in enumerate(lines):
 text = "".join(lines)
 
 path.write_text(text, encoding="utf-8")
-print(f"[VBV Perf] installed {len(HOOKS)} frame-phase hooks in {rel}")
+print(f"[VBV Perf] installed {len(HOOKS) + (1 if IS_26_4 else 0)} frame-phase hooks in {rel}")

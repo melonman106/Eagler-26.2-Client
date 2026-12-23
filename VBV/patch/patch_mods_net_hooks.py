@@ -131,6 +131,37 @@ EDITS = [
     ),
 ]
 
+# Eaglercraft 26.4.1 builds the payload type lists with types.add(...) one per line.
+IS_26_4 = (JAVA / "com" / "mojang" / "renderpearl").is_dir()
+if IS_26_4:
+    _LAN_ADD = "            types.add(new CustomPacketPayload.TypeAndCodec<>(LANPlayerSkinPayload26.TYPE, LANPlayerSkinPayload26.STREAM_CODEC));\n"
+    _REQUIRED_ADD = (
+        "            // VBV_MODS_NET_HOOK: required-mods-codec\n"
+        f"            types.add(new CustomPacketPayload.TypeAndCodec<>({MODS}.RequiredModsPayload.TYPE, {MODS}.RequiredModsPayload.STREAM_CODEC));\n"
+    )
+    OVERRIDES_26_4 = {
+        "payload": (
+            _LAN_ADD,
+            _LAN_ADD
+            + "            // VBV_MODS_NET_HOOK: payload\n"
+            + f"            types.add(new CustomPacketPayload.TypeAndCodec<>({MODS}.ModsListPayload.TYPE, {MODS}.ModsListPayload.STREAM_CODEC));\n",
+        ),
+        "required-mods-codec": (
+            _LAN_ADD,
+            _LAN_ADD + _REQUIRED_ADD,
+        ),
+        "mod-data-codec": (
+            _REQUIRED_ADD,
+            _REQUIRED_ADD
+            + "            // VBV_MODS_NET_HOOK: mod-data-codec\n"
+            + f"            types.add(new CustomPacketPayload.TypeAndCodec<>({MODS}.ModServerPayload.TYPE, {MODS}.ModServerPayload.STREAM_CODEC));\n",
+        ),
+    }
+    EDITS = [
+        (rel, label, marker, *OVERRIDES_26_4.get(label, (anchor, replacement)))
+        for rel, label, marker, anchor, replacement in EDITS
+    ]
+
 # Validate and stage every edit before writing any file.
 staged = {}
 for rel, label, marker, anchor, replacement in EDITS:

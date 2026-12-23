@@ -13,7 +13,11 @@ if not HUD.is_file():
 text = HUD.read_text(encoding="utf-8")
 marker = "VBV_STATUS_EFFECT_TIMER"
 if marker not in text:
-    old = "               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, getMobEffectSprite(effect), x + 3, y + 3, 18, 18, ARGB.white(alpha));\n"
+    if (ROOT / "game" / "src" / "main" / "java" / "com" / "mojang" / "renderpearl").is_dir():
+        # 26.4.1: render pipelines were split into RenderPipelines (world) and GuiPipeline (GUI).
+        old = "               graphics.blitSprite(GuiPipeline.TEXTURED, getMobEffectSprite(effect), x + 3, y + 3, 18, 18, ARGB.white(alpha));\n"
+    else:
+        old = "               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, getMobEffectSprite(effect), x + 3, y + 3, 18, 18, ARGB.white(alpha));\n"
     new = old + (
         "               // " + marker + "\n"
         "               com.melonman106.vbvclient.VBVStatusEffectTimer.drawOverlay(this.minecraft, graphics, instance, x, y);\n"

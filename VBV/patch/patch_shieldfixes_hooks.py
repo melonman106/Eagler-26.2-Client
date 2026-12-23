@@ -7,6 +7,7 @@ if len(sys.argv) < 2:
     raise SystemExit("::error::Generated U2 workspace path was not supplied")
 ROOT = Path(sys.argv[1]).resolve()
 GAME = ROOT / "game" / "src" / "main" / "java"
+IS_26_4 = (GAME / "com" / "mojang" / "renderpearl").is_dir()
 
 
 def source(relative):
@@ -43,7 +44,9 @@ if "VBV_SHIELD_USE_SETTERS" not in text:
     )
     text = replace_once(text, old, new, "LivingEntity use fields")
 if "VBV_SHIELD_ENTITY_STATUS" not in text:
-    old = "   public void handleEntityEvent(final byte id) {\n"
+    # 26.4.1 annotates the event id parameter with @EntityEvent.Value.
+    old = ("   public void handleEntityEvent(final @EntityEvent.Value byte id) {\n" if IS_26_4
+           else "   public void handleEntityEvent(final byte id) {\n")
     new = old + (
         "      // VBV_SHIELD_ENTITY_STATUS\n"
         "      com.melonman106.vbvclient.VBVShieldFixes.onEntityStatus(this, id);\n"

@@ -82,6 +82,38 @@ EDITS = [
     ),
 ]
 
+# Eaglercraft 26.4.1 moved the registry bootstrap into BuiltinRegistryBuilder and builds the
+# RecipeManager from the recipe registry lookup. Same hooks, new anchors.
+IS_26_4 = (JAVA / "com" / "mojang" / "renderpearl").is_dir()
+OVERRIDES_26_4 = {
+    "register-items": (
+        "      this.createContents();\n"
+        "      this.freeze();\n",
+        "      this.createContents();\n"
+        "      // VBV_MODS_HOOK: register-items\n"
+        "      // Only the game's own root registry (BuiltInRegistries) gets the imported mod content.\n"
+        "      if (\"root\".equals(this.registry.key().identifier().getPath())) {\n"
+        "         com.melonman106.vbvclient.mods.ModBootstrap.registerAll();\n"
+        "      }\n"
+        "      this.freeze();\n",
+    ),
+    "imported-recipes": (
+        "      this.recipes = RecipeMap.create(recipeRegistries);\n",
+        "      // VBV_MODS_HOOK: imported-recipes\n"
+        "      this.recipes = com.melonman106.vbvclient.mods.ModRecipes.augment(RecipeMap.create(recipeRegistries), registries);\n",
+    ),
+}
+if IS_26_4:
+    EDITS = [
+        (rel, label, marker, *OVERRIDES_26_4.get(label, (anchor, replacement)))
+        for rel, label, marker, anchor, replacement in EDITS
+    ]
+    EDITS = [
+        ("net/minecraft/core/registries/BuiltinRegistryBuilder.java" if label == "register-items" else rel,
+         label, marker, anchor, replacement)
+        for rel, label, marker, anchor, replacement in EDITS
+    ]
+
 # Validate and stage every edit before writing any file.
 staged = {}
 for rel, label, marker, anchor, replacement in EDITS:

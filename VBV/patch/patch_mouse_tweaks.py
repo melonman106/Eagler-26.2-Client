@@ -29,6 +29,17 @@ for method in ("onMouseClicked(", "onMouseDragged(", "onMouseReleased(", "onMous
     if method not in helper_text:
         raise SystemExit(f"::error::VBVMouseTweaks.{method}) is missing")
 
+# Eaglercraft 26.4.1 rewrote the container screen around SlotWidget and SlotGroup components and
+# has no mouseScrolled override. The hooks for that screen live in container_hooks_26_4.py, which
+# this stage shares with the Inventory Sorter and ShulkerBoxTooltip hooks.
+if (generated_root / "game" / "src" / "main" / "java" / "com" / "mojang" / "renderpearl").is_dir():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import container_hooks_26_4
+
+    container_hooks_26_4.apply(generated_root)
+    print("[VBV mouse tweaks] 26.4.1 container screen hooks installed")
+    raise SystemExit(0)
+
 text = screen.read_text(encoding="utf-8")
 if MARKER in text:
     print("[VBV mouse tweaks] container screen hooks already present")

@@ -29,6 +29,7 @@ MARKER = "VBV_SHADERPACK_HOOK"
 SHADOW_MARKER = "VBV_SHADERPACK_SHADOW"
 FEED = "com.melonman106.vbvclient.VBVShaderPackFeed"
 PACK = "com.melonman106.vbvclient.VBVShaderPack"
+
 BRIDGE = "com.melonman106.vbvclient.VBVGlBridge"
 
 if len(sys.argv) < 2:
@@ -53,6 +54,45 @@ bridge_path = backend_root / BRIDGE_IMPL
 for label, p in (("LevelRenderer", level_path), ("GameRenderer", game_path), ("WebGL2Backend", backend_path)):
     if not p.is_file():
         raise SystemExit(f"::error::{label} is missing at {p}")
+
+# ------------------------------------------------------------------------------------------------
+# Eaglercraft 26.4.1: terrain vertices are packed per face (not the 28-byte layout the pack runtime
+# reads), so a chosen shader pack fails soft in VBVShaderPack.renderTerrain26_4 and the game draws
+# its terrain itself. The only hook needed is the one that offers the opaque terrain draw to it.
+
+if (game_root / "com" / "mojang" / "renderpearl").is_dir():
+    level = level_path.read_text(encoding="utf-8")
+    if MARKER in level:
+        print("[VBV Shader packs] game hooks already present")
+        raise SystemExit(0)
+    anchor = (
+        "      chunkSectionsToRender.renderGroup(\n"
+        "         ChunkSectionLayerGroup.OPAQUE,\n"
+        "         renderPass,\n"
+        "         this.chunkLayerSampler,\n"
+        "         blockAtlas,\n"
+        "         improvedFogTextures,\n"
+        "         this.levelRenderState.renderWireframeTerrain,\n"
+        "         hasWaterMask\n"
+        "      );\n"
+    )
+    count = level.count(anchor)
+    if count != 1:
+        raise SystemExit(
+            f"::error::Shader pack hook 'opaque terrain' anchor matched {count} time(s) in {LEVEL}; expected exactly 1"
+        )
+    replacement = (
+        "      // " + MARKER + ": a chosen shader pack fails soft here on 26.4.1 (terrain format); the game still draws its terrain.\n"
+        "      if (!" + PACK + ".renderTerrain26_4(this.levelRenderState)) {\n"
+        + anchor.replace("\n", "\n   ")
+        + "      }\n"
+    )
+    level = level.replace(anchor, replacement, 1)
+    if "renderTerrain26_4" not in level:
+        raise SystemExit("::error::Shader pack hook was not installed")
+    level_path.write_text(level, encoding="utf-8")
+    print("[VBV Shader packs] installed the opaque terrain hook (26.4.1); packs fail soft on this game version")
+    raise SystemExit(0)
 
 level = level_path.read_text(encoding="utf-8")
 game = game_path.read_text(encoding="utf-8")

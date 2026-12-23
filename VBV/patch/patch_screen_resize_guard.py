@@ -27,13 +27,17 @@ if MARKER in text:
     print("[VBV resize guard] already present")
     raise SystemExit(0)
 
-anchor = (
+# 26.2 passes mouse coordinates through the entry point; 26.4.1 passes only the graphics.
+anchors = (
     "   public final void extractRenderStateWithTooltipAndSubtitles("
-    "final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {\n"
+    "final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {\n",
+    "   public final void extractRenderStateWithTooltipAndSubtitles(final GuiGraphicsExtractor graphics) {\n",
 )
-if text.count(anchor) != 1:
+anchor = next((candidate for candidate in anchors if text.count(candidate) == 1), None)
+if anchor is None:
+    counts = ", ".join(str(text.count(candidate)) for candidate in anchors)
     raise SystemExit(
-        f"::error::Screen render entry anchor matched {text.count(anchor)} time(s); expected exactly 1"
+        f"::error::Screen render entry anchor matched 0 time(s) in either layout (counts {counts}); expected exactly 1"
     )
 if "public void resize(final int width, final int height)" not in text:
     raise SystemExit("::error::Screen.resize(int, int) was not found")

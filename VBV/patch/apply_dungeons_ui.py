@@ -2,7 +2,7 @@
 """Inject VBV's Dungeons II-style title and multiplayer loading screens."""
 from pathlib import Path
 import re, shutil, subprocess, sys
-ROOT=Path(sys.argv[1]).resolve(); CLIENT_SIDE=Path(__file__).resolve().parent.parent; GAME=ROOT/"game/src/main/java"; RES=ROOT/"game/src/main/resources"; ASSETS=CLIENT_SIDE/"LoadingScreen"; LOADING_CLASS=CLIENT_SIDE/"src/main/java/com/melonman106/vbvclient/VBVServerLoadingScreen.java"
+ROOT=Path(sys.argv[1]).resolve(); CLIENT_SIDE=Path(__file__).resolve().parent.parent; GAME=ROOT/"game/src/main/java"; RES=ROOT/"game/src/main/resources"; ASSETS=CLIENT_SIDE/"LoadingScreen"; LOADING_CLASS=CLIENT_SIDE/("src-26.4" if (ROOT/"game/src/main/java/com/mojang/renderpearl").is_dir() else "src")/"main/java/com/melonman106/vbvclient/VBVServerLoadingScreen.java"
 
 def find_minecraft():
     candidates=list(GAME.rglob("Minecraft.java"))
@@ -149,14 +149,18 @@ gui_text=gui.read_text(encoding="utf-8")
 gui_marker="VBV_DUNGEONS_GUI_TITLE_HOOK"
 if gui_marker not in gui_text:
     gui_anchor="      this.screen = screen;"
+    gui_var="screen"
+    if gui_text.count(gui_anchor)!=1:
+        # 26.4.1: Gui.setScreen assigns its newScreen parameter.
+        gui_anchor="      this.screen = newScreen;"
+        gui_var="newScreen"
     if gui_text.count(gui_anchor)!=1:raise RuntimeError("Could not uniquely locate Gui.setScreen assignment for Dungeons title hook")
-    gui_hook="""      // VBV_DUNGEONS_GUI_TITLE_HOOK
-      if (screen instanceof net.minecraft.client.gui.screens.TitleScreen
-            && !(screen instanceof com.melonman106.vbvclient.VBVDungeonsTitleScreen)
-            && !com.melonman106.vbvclient.VBVDungeonsTitleScreen.bypass) {
-         screen = new com.melonman106.vbvclient.VBVDungeonsTitleScreen();
-      }
-"""
+    gui_hook=(f"      // {gui_marker}\n"
+              f"      if ({gui_var} instanceof net.minecraft.client.gui.screens.TitleScreen\n"
+              f"            && !({gui_var} instanceof com.melonman106.vbvclient.VBVDungeonsTitleScreen)\n"
+              f"            && !com.melonman106.vbvclient.VBVDungeonsTitleScreen.bypass) {{\n"
+              f"         {gui_var} = new com.melonman106.vbvclient.VBVDungeonsTitleScreen();\n"
+              "      }\n")
     gui_text=gui_text.replace(gui_anchor,gui_hook+gui_anchor,1)
     gui.write_text(gui_text,encoding="utf-8")
     print("[VBV Dungeons UI] Hooked Gui.setScreen so the custom menu is active on the first boot.")

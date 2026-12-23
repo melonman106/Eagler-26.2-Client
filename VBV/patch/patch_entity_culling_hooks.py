@@ -28,23 +28,49 @@ if MARKER in text:
     print("[VBV Entity Culling] hooks already present")
     raise SystemExit(0)
 
-HOOKS = [
-    (
-        "begin frame",
-        "      this.level.forEachEntityForRendering(entityBounds, entity -> {\n",
-        "      // VBV_ENTITY_CULLING: start of frame\n"
-        "      com.melonman106.vbvclient.VBVEntityCulling.beginFrame(this.level);\n"
-        "      this.level.forEachEntityForRendering(entityBounds, entity -> {\n",
-    ),
-    (
-        "entity check",
-        "         if (this.isEntityVisible(entity, frustum, camX, camY, camZ)\n"
-        "            && (entity != camera.entity()",
-        "         if (this.isEntityVisible(entity, frustum, camX, camY, camZ)\n"
-        "            // VBV_ENTITY_CULLING: skip entities hidden behind solid blocks\n"
-        "            && com.melonman106.vbvclient.VBVEntityCulling.isVisible(entity, camX, camY, camZ)\n"
-        "            && (entity != camera.entity()",
-    ),
+IS_26_4 = (Path(sys.argv[1]).resolve() / "game" / "src" / "main" / "java" / "com" / "mojang" / "renderpearl").is_dir()
+
+if IS_26_4:
+    # 26.4.1: entitiesForRendering() is a plain for loop and isEntityVisible has extra parameters.
+    ENTITY_HOOKS = [
+        (
+            "begin frame",
+            "      for (Entity entity : this.level.entitiesForRendering()) {\n",
+            "      // VBV_ENTITY_CULLING: start of frame\n"
+            "      com.melonman106.vbvclient.VBVEntityCulling.beginFrame(this.level);\n"
+            "      for (Entity entity : this.level.entitiesForRendering()) {\n",
+        ),
+        (
+            "entity check",
+            "         if (this.isEntityVisible(entity, frustum, camX, camY, camZ, entityPartialTicks, chunkFadeDuration)\n"
+            "            && (entity != camera.entity()",
+            "         if (this.isEntityVisible(entity, frustum, camX, camY, camZ, entityPartialTicks, chunkFadeDuration)\n"
+            "            // VBV_ENTITY_CULLING: skip entities hidden behind solid blocks\n"
+            "            && com.melonman106.vbvclient.VBVEntityCulling.isVisible(entity, camX, camY, camZ)\n"
+            "            && (entity != camera.entity()",
+        ),
+    ]
+else:
+    ENTITY_HOOKS = [
+        (
+            "begin frame",
+            "      this.level.forEachEntityForRendering(entityBounds, entity -> {\n",
+            "      // VBV_ENTITY_CULLING: start of frame\n"
+            "      com.melonman106.vbvclient.VBVEntityCulling.beginFrame(this.level);\n"
+            "      this.level.forEachEntityForRendering(entityBounds, entity -> {\n",
+        ),
+        (
+            "entity check",
+            "         if (this.isEntityVisible(entity, frustum, camX, camY, camZ)\n"
+            "            && (entity != camera.entity()",
+            "         if (this.isEntityVisible(entity, frustum, camX, camY, camZ)\n"
+            "            // VBV_ENTITY_CULLING: skip entities hidden behind solid blocks\n"
+            "            && com.melonman106.vbvclient.VBVEntityCulling.isVisible(entity, camX, camY, camZ)\n"
+            "            && (entity != camera.entity()",
+        ),
+    ]
+
+HOOKS = ENTITY_HOOKS + [
     (
         "block entity check",
         "               if (!frustum.isVisible(renderBounds)) {\n"

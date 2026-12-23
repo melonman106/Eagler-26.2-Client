@@ -22,6 +22,14 @@ if len(sys.argv) < 2:
     raise SystemExit("::error::Generated U2 workspace path was not supplied")
 
 JAVA = Path(sys.argv[1]).resolve() / "game" / "src" / "main" / "java"
+
+if (JAVA / "com" / "mojang" / "renderpearl").is_dir():
+    # Eaglercraft 26.4.1 replaced com.mojang.blaze3d CommandEncoder with the renderpearl backend
+    # encoders. The WebGL2 encoder (WebGL2CommandEncoder.writeToBuffer) has no slice-size assertion
+    # that could throw, so the 26.2 guard has nothing to patch here.
+    print("[VBV Slice Guard] 26.4.1 WebGL2 command encoder has no slice-size assertion; guard skipped")
+    raise SystemExit(0)
+
 COMMAND_ENCODER = "com/mojang/blaze3d/systems/CommandEncoder.java"
 STAGING_BUFFER = "com/mojang/blaze3d/vertex/StagingBuffer.java"
 

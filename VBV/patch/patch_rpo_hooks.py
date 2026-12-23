@@ -157,6 +157,97 @@ EDITS = [
     ),
 ]
 
+# Eaglercraft 26.4.1: Pack.open() returns a Stream<PackResources>, Screen render code reads the mouse
+# from the graphics object, and the pack list entry is drawn in extractContent(...). Same hooks, new anchors.
+IS_26_4 = (JAVA / "com" / "mojang" / "renderpearl").is_dir()
+if IS_26_4:
+    _ONCLOSE_26_4 = (
+        "   @Override\n"
+        "   public void onClose() {\n"
+        "      this.closePackIcons();\n"
+        "      this.model.commit();\n"
+    )
+    OVERRIDES_26_4 = {
+        "field": (
+            "   private final PackSelectionModel model;\n",
+            "   private final PackSelectionModel model;\n"
+            "   // VBV_RPO_HOOK: field\n"
+            "   // The owner of the \"this pack has options\" answers. The list rows ask this screen.\n"
+            "   private final Map<String, Boolean> vbvPackOptions = new java.util.HashMap<>();\n"
+            "   private final PackRepository vbvRepository;\n",
+        ),
+        "open": (
+            "      return this.resources.openResources(this.location, this.metadata);\n",
+            "      // VBV_RPO_HOOK: open\n"
+            f"      return {RPO}.RpoPacks.wrap(this.resources.openResources(this.location, this.metadata));\n",
+        ),
+        "methods": (
+            _ONCLOSE_26_4,
+            "   // VBV_RPO_HOOK: methods\n"
+            "   /**\n"
+            "    * The repository when this is the client resource-pack screen, or null for the Data Packs screen of Create\n"
+            "    * World. Both screens use this class, but a data pack does not have client-resource options.\n"
+            "    */\n"
+            "   public PackRepository vbvResourcePackRepository() {\n"
+            "      Minecraft minecraft = Minecraft.getInstance();\n"
+            "      return minecraft != null && this.vbvRepository == minecraft.getResourcePackRepository()\n"
+            "         ? this.vbvRepository : null;\n"
+            "   }\n"
+            "\n"
+            "   /** Whether one selected pack has options; the answer is cached until the watcher reports a change. */\n"
+            "   boolean vbvHasPackOptions(String packId) {\n"
+            "      PackRepository repository = this.vbvResourcePackRepository();\n"
+            "      if (repository == null || packId == null) return false;\n"
+            f"      return this.vbvPackOptions.computeIfAbsent(packId, id -> {VBV}.VBVRpoPackOptions.hasOptions(repository, id));\n"
+            "   }\n"
+            "\n"
+            "   private void vbvClearPackOptions() {\n"
+            "      this.vbvPackOptions.clear();\n"
+            "   }\n"
+            "\n"
+            + _ONCLOSE_26_4,
+        ),
+        "draw": (
+            "         boolean canDelete = this.parent.screen.canDeleteBrowserPack(this.pack.getId()) && this.pack.canSelect();\n",
+            "         // VBV_RPO_HOOK: draw\n"
+            "         boolean canConfigure = this.pack.isSelected()\n"
+            "            && this.parent.screen.vbvHasPackOptions(this.pack.getId());\n"
+            "         if (canConfigure) {\n"
+            f"            int configX = {VBV}.VBVRpoPackOptions.x(this.getContentRight());\n"
+            f"            int configY = {VBV}.VBVRpoPackOptions.y(this.getContentY());\n"
+            f"            boolean overConfig = {VBV}.VBVRpoPackOptions.isOver(configX, configY, graphics.mouseX(), graphics.mouseY());\n"
+            f"            {VBV}.VBVRpoPackOptions.drawButton(graphics, configX, configY, overConfig);\n"
+            "            if (overConfig) {\n"
+            "               graphics.setTooltipForNextFrame(net.minecraft.network.chat.Component.literal(\"Pack options\"), graphics.mouseX(), graphics.mouseY());\n"
+            "               TransferableSelectionList.this.handleCursor(graphics);\n"
+            "            }\n"
+            "         }\n"
+            "         boolean canDelete = this.parent.screen.canDeleteBrowserPack(this.pack.getId()) && this.pack.canSelect();\n",
+        ),
+        "click": (
+            "      public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {\n"
+            "         if (event.isLeftMouse()) {\n"
+            "            if (this.parent.screen.canDeleteBrowserPack(this.pack.getId()) && this.pack.canSelect()) {\n",
+            "      public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {\n"
+            "         if (event.isLeftMouse()) {\n"
+            "            // VBV_RPO_HOOK: click\n"
+            "            if (this.pack.isSelected()\n"
+            "                  && this.parent.screen.vbvHasPackOptions(this.pack.getId())) {\n"
+            f"               int configX = {VBV}.VBVRpoPackOptions.x(this.getContentRight());\n"
+            f"               int configY = {VBV}.VBVRpoPackOptions.y(this.getContentY());\n"
+            f"               if ({VBV}.VBVRpoPackOptions.isOver(configX, configY, event.x(), event.y())) {{\n"
+            f"                  {VBV}.VBVRpoPackOptions.open(this.parent.screen, this.pack.getId());\n"
+            "                  return true;\n"
+            "               }\n"
+            "            }\n"
+            "            if (this.parent.screen.canDeleteBrowserPack(this.pack.getId()) && this.pack.canSelect()) {\n",
+        ),
+    }
+    EDITS = [
+        (rel, label, marker, *OVERRIDES_26_4.get(label, (anchor, replacement)))
+        for rel, label, marker, anchor, replacement in EDITS
+    ]
+
 # Stage every edit, including removing the old footer button, before writing anything.
 staged = {}
 legacy_removed = False

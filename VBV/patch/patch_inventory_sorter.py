@@ -27,6 +27,16 @@ helper_text = helper.read_text(encoding="utf-8")
 if "public static boolean handleKey(" not in helper_text:
     raise SystemExit("::error::VBVInventorySorter.handleKey(AbstractContainerScreen, KeyEvent) is missing")
 
+# Eaglercraft 26.4.1 uses SlotWidget/SlotGroup components; its container hooks are shared with the
+# Mouse Tweaks and ShulkerBoxTooltip stages in container_hooks_26_4.py.
+if (generated_root / "game" / "src" / "main" / "java" / "com" / "mojang" / "renderpearl").is_dir():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import container_hooks_26_4
+
+    container_hooks_26_4.apply(generated_root)
+    print("[VBV inventory sorter] 26.4.1 container screen hooks present")
+    raise SystemExit(0)
+
 text = screen.read_text(encoding="utf-8")
 if MARKER in text:
     print("[VBV inventory sorter] key hook already present")

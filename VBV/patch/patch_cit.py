@@ -77,11 +77,41 @@ STATE_HOOK = (
     "      this.displayContext = ItemDisplayContext.NONE;\n"
 )
 
+# 26.4.1: a layer keeps an ItemQuads record (all/solid/translucent BakedQuad lists) instead of a
+# mutable quad list, and BakedQuad lives in net.minecraft.client.resources.model.geometry.
+STATE_HOOK_26_4 = (
+    "   // VBV_CIT: replace the sprite of every quad in the active layers, keeping geometry and\n"
+    "   // tint. Used after an OptiFine CIT rule matched the stack that was just baked.\n"
+    "   public void vbvCitRemap(final java.util.function.UnaryOperator<net.minecraft.client.resources.model.geometry.BakedQuad> remap) {\n"
+    "      for (int i = 0; i < this.activeLayerCount; i++) {\n"
+    "         var quads = this.layers[i].quads;\n"
+    "         if (quads.isEmpty()) {\n"
+    "            continue;\n"
+    "         }\n"
+    "         java.util.ArrayList<net.minecraft.client.resources.model.geometry.BakedQuad> changed = new java.util.ArrayList<>(quads.all().size());\n"
+    "         for (var quad : quads.all()) {\n"
+    "            changed.add(remap.apply(quad));\n"
+    "         }\n"
+    "         this.layers[i].setQuads(net.minecraft.client.resources.model.geometry.ItemQuads.split(changed));\n"
+    "      }\n"
+    "   }\n"
+    "\n"
+    "   public void clear() {\n"
+    "      this.displayContext = ItemDisplayContext.NONE;\n"
+)
+
 EDITS = [
     (RESOLVER, RESOLVER_ANCHOR, RESOLVER_HOOK, "item model override"),
     (STATE, STATE_ANCHOR, STATE_HOOK, "quad sprite remap"),
     (MODELS, MODELS_ANCHOR, MODELS_HOOK, "reload invalidation"),
 ]
+
+if (JAVA / "com" / "mojang" / "renderpearl").is_dir():
+    EDITS = [
+        (RESOLVER, RESOLVER_ANCHOR, RESOLVER_HOOK, "item model override"),
+        (STATE, STATE_ANCHOR, STATE_HOOK_26_4, "quad sprite remap"),
+        (MODELS, MODELS_ANCHOR, MODELS_HOOK, "reload invalidation"),
+    ]
 
 files = {}
 for rel, anchor, replacement, label in EDITS:

@@ -245,6 +245,24 @@ EDITS = [
     ),
 ]
 
+# Eaglercraft 26.4.1 renamed the result variable in ServerPlayerGameMode.useItemOn.
+IS_26_4 = (JAVA / "com" / "mojang" / "renderpearl").is_dir()
+if IS_26_4:
+    OVERRIDES_26_4 = {
+        "item-use-on-block": (
+            "               CriteriaTriggers.ITEM_USED_ON_BLOCK.trigger(player, pos, usedItemStack);\n"
+            "               return itemUse;\n",
+            "               // VBV_MODS_EVENTS_HOOK: item-use-on-block\n"
+            f"               {HOOKS}.itemUseOnBlock(player, usedItemStack.getItem(), itemStack, hand, pos);\n"
+            "               CriteriaTriggers.ITEM_USED_ON_BLOCK.trigger(player, pos, usedItemStack);\n"
+            "               return itemUse;\n",
+        ),
+    }
+    EDITS = [
+        (rel, label, marker, *OVERRIDES_26_4.get(label, (anchor, replacement)))
+        for rel, label, marker, anchor, replacement in EDITS
+    ]
+
 # Validate and stage every edit before writing any file.
 staged = {}
 for rel, label, marker, anchor, replacement in EDITS:

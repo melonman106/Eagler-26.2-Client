@@ -312,6 +312,50 @@ QUAD_HOOK = (
 )
 EDITS.append((QUAD, QUAD_ANCHOR, QUAD_HOOK, "particle quad accessors"))
 
+# 26.4.1: FluidRenderer no longer wraps the tint in ARGB.opaque, and the weather layer is
+# added through the builder variable (addLayer helper) instead of a system field.
+if (JAVA / "com" / "mojang" / "renderpearl").is_dir():
+    FLUID_ANCHOR_264 = "         int tintColor = model.tintSource() != null ? model.tintSource().colorInWorld(blockState, level, pos) : -1;\n"
+    FLUID_HOOK_264 = (
+        FLUID_ANCHOR_264
+        + "         // VBV_POLYTONE: fluid_modifiers may tint this liquid's faces.\n"
+        + f"         tintColor = {VBV}.fluidColor(level, blockState, pos, tintColor);\n"
+    )
+    WEATHER_ANCHOR_264 = (
+        "      builder.addTimeBasedLayer(attribute, (result, cacheTickId) -> {\n"
+        "         float thunderLevel = weatherAccess.thunderLevel();\n"
+    )
+    WEATHER_HOOK_264 = (
+        "      builder.addTimeBasedLayer(attribute, (result, cacheTickId) -> {\n"
+        "         // VBV_POLYTONE: a dimension modifier's rain/thunder layer may REMOVE this attribute.\n"
+        f"         if ({VBV}.weatherRemoved(weatherAccess.level(), attribute)) return result;\n"
+        "         float thunderLevel = weatherAccess.thunderLevel();\n"
+    )
+    ENGINE_ANCHOR_264 = (
+        "      ParticleProvider<T> provider = this.resourceManager.getProvider(options);\n"
+        "      return provider == null ? null : provider.createParticle(options, this.level, x, y, z, xa, ya, za, this.random);\n"
+    )
+    ENGINE_HOOK_264 = (
+        "      // VBV_POLYTONE: custom particle ids replace a vanilla particle; the vanilla provider is\n"
+        "      // built first so the replacement can keep its sprite. particle_modifiers adjust ordinary\n"
+        "      // particles after their provider creates them.\n"
+        "      ParticleProvider<T> provider = this.resourceManager.getProvider(options);\n"
+        "      Particle particle = provider == null ? null : provider.createParticle(options, this.level, x, y, z, xa, ya, za, this.random);\n"
+        f"      Particle vbvCustom = {VBV}.createParticle(options, this.level, x, y, z, xa, ya, za, this.random, particle);\n"
+        "      if (vbvCustom != null) return vbvCustom;\n"
+        f"      return {VBV}.modifyParticle(particle, options);\n"
+    )
+    fixed = []
+    for rel, anchor, replacement, label in EDITS:
+        if rel == WEATHER and label == "dimension weather removals":
+            anchor, replacement = WEATHER_ANCHOR_264, WEATHER_HOOK_264
+        elif label == "fluid tint":
+            anchor, replacement = FLUID_ANCHOR_264, FLUID_HOOK_264
+        elif label == "custom particles":
+            anchor, replacement = ENGINE_ANCHOR_264, ENGINE_HOOK_264
+        fixed.append((rel, anchor, replacement, label))
+    EDITS = fixed
+
 files = {}
 for rel, anchor, replacement, label in EDITS:
     path = JAVA / rel

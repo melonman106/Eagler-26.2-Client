@@ -51,7 +51,7 @@ def suppress_vanilla_title_branding():
     source=source.replace("public class TitleScreen","public class TitleScreen /* "+marker+" */",1); path.write_text(source,encoding="utf-8")
 
 def patch_title_screen():
-    generated=list(GAME.rglob("VBVDungeonsTitleScreen.java")); template=CLIENT/"src/main/java/com/melonman106/vbvclient/VBVDungeonsTitleScreen.java"
+    generated=list(GAME.rglob("VBVDungeonsTitleScreen.java")); template=CLIENT/("src-26.4" if (ROOT/"game/src/main/java/com/mojang/renderpearl").is_dir() else "src")/"main/java/com/melonman106/vbvclient/VBVDungeonsTitleScreen.java"
     if not generated or not template.is_file(): raise RuntimeError("VBV home-screen template missing")
     generated[0].write_text(template.read_text(encoding="utf-8"),encoding="utf-8")
 
@@ -111,7 +111,14 @@ def configure_panorama_overlay():
             if not ffmpeg: raise RuntimeError(f"{src.name} is in VBV/panorama but FFmpeg is unavailable")
             vf=(f"fps={fps},scale=w='min({clip_w},iw)':h=-2:flags=lanczos,split[a][b];"
                 f"[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1:{dither_arg}")
-            subprocess.run([ffmpeg,"-y","-hide_banner","-loglevel","error","-i",str(src),"-an","-vf",vf,"-vsync","0","-compression_level","9",str(out/"frame_%04d.png")],check=True)
+            ffmpeg_cmd=[ffmpeg,"-y","-hide_banner","-loglevel","error","-i",str(src),"-an","-vf",vf,"-vsync","0","-compression_level","9",str(out/"frame_%04d.png")]
+            result=subprocess.run(ffmpeg_cmd)
+            if result.returncode!=0:
+                # FFmpeg 9 removed -vsync; -fps_mode passthrough is the replacement.
+                if "-vsync" in ffmpeg_cmd:
+                    pos=ffmpeg_cmd.index("-vsync")
+                    ffmpeg_cmd[pos:pos+2]=["-fps_mode","passthrough"]
+                subprocess.run(ffmpeg_cmd,check=True)
         count=len(list(out.glob("frame_*.png")))
         if count==0: raise RuntimeError(f"Panorama {src.name} produced no frames")
         entries.append((slug,_panorama_title(src.stem),count,round(1000/fps) if count>1 else 1000))
@@ -249,22 +256,39 @@ def patch_startup_console():
 
     # 2) Everything from the logo to the end of the progress block is replaced by one call.
     start_anchor = "      int contentX = (int)(graphics.guiWidth() * 0.5);\n"
-    end_anchor = "      if (fadeOutAnim >= 2.0F) {\n"
-    if source.count(start_anchor) != 1 or source.count(end_anchor) != 1:
-        raise RuntimeError("Loading overlay render anchors not found exactly once (start %d, end %d)"
-                           % (source.count(start_anchor), source.count(end_anchor)))
+    if source.count(start_anchor) != 1:
+        raise RuntimeError("Loading overlay render start anchor not found exactly once (start %d)"
+                           % source.count(start_anchor))
     start = source.index(start_anchor)
-    end = source.index(end_anchor)
-    if end < start:
-        raise RuntimeError("Loading overlay render anchors are out of order")
-    replacement = (
-        "      // " + marker + ": monochrome Mojang-style boot screen from VBVBootScreen.\n"
-        "      float actualProgress = this.reload.getActualProgress();\n"
-        "      this.currentProgress = Mth.clamp(this.currentProgress * 0.95F + actualProgress * 0.050000012F, 0.0F, 1.0F);\n"
-        "      com.melonman106.vbvclient.VBVBootScreen.render(graphics, width, height, this.currentProgress, logoAlpha,\n"
-        "         Mth.clamp(fadeOutAnim, 0.0F, 1.0F), this.reload.isDone());\n\n"
-    )
-    source = source[:start] + replacement + source[end:]
+    end_anchor = "      if (fadeOutAnim >= 2.0F) {\n"
+    if source.count(end_anchor) == 1 and source.index(end_anchor) > start:
+        # 26.2 layout: the render call replaces the block up to the overlay cleanup.
+        end = source.index(end_anchor)
+        replacement = (
+            "      // " + marker + ": monochrome Mojang-style boot screen from VBVBootScreen.\n"
+            "      float actualProgress = this.reload.getActualProgress();\n"
+            "      this.currentProgress = Mth.clamp(this.currentProgress * 0.95F + actualProgress * 0.050000012F, 0.0F, 1.0F);\n"
+            "      com.melonman106.vbvclient.VBVBootScreen.render(graphics, width, height, this.currentProgress, logoAlpha,\n"
+            "         Mth.clamp(fadeOutAnim, 0.0F, 1.0F), this.reload.isDone());\n\n"
+        )
+        source = source[:start] + replacement + source[end:]
+    else:
+        # 26.4.1 layout: extractRenderState holds the logo and progress block up to its closing brace.
+        method = re.search(r"public\s+void\s+extractRenderState\s*\(\s*(?:final\s+)?GuiGraphicsExtractor\s+\w+\s*\)\s*\{", source)
+        if not method or method.start() > start:
+            raise RuntimeError("Loading overlay 26.4 render method not found before the logo block")
+        method_open = source.find("{", method.start())
+        end = _matching_brace(source, method_open)
+        if end < 0 or end < start:
+            raise RuntimeError("Could not locate the end of LoadingOverlay.extractRenderState")
+        replacement = (
+            "      // " + marker + ": monochrome Mojang-style boot screen from VBVBootScreen.\n"
+            "      float actualProgress = this.reload.getActualProgress();\n"
+            "      this.currentProgress = Math.clamp(this.currentProgress * 0.95F + actualProgress * 0.050000012F, 0.0F, 1.0F);\n"
+            "      com.melonman106.vbvclient.VBVBootScreen.render(graphics, width, height, this.currentProgress, logoAlpha,\n"
+            "         Math.clamp(fadeOutAnim, 0.0F, 1.0F), this.reload.isDone());\n"
+        )
+        source = source[:start] + replacement + source[end:]
     path.write_text(source, encoding="utf-8")
     print("[VBV] Loading overlay now draws the monochrome Mojang boot screen.")
 

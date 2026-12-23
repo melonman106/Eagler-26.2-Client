@@ -106,7 +106,8 @@ if MARKER not in busy:
         "\t\t\telapsedWidget.setPosition(this.width / 2 - w / 2, com.melonman106.vbvclient.VBVLoadingTheme.elapsedY(this.width, this.height));\n",
         "busy elapsed position",
     )
-    anchor = (
+    # 26.2 passes mouse coordinates to extractBackground; 26.4.1 passes only the graphics.
+    old_anchor = (
         "\t@Override\n"
         "\tpublic void extractBackground(final net.minecraft.client.gui.GuiGraphicsExtractor graphics,\n"
         "\t\t\tfinal int mouseX, final int mouseY, final float a) {\n"
@@ -114,14 +115,32 @@ if MARKER not in busy:
         "\t\tthis.extractMenuBackground(graphics);\n"
         "\t}\n"
     )
-    replacement = (
+    new_anchor = (
         "\t@Override\n"
-        "\tpublic void extractBackground(final net.minecraft.client.gui.GuiGraphicsExtractor graphics,\n"
-        "\t\t\tfinal int mouseX, final int mouseY, final float a) {\n"
-        f"\t\t// {MARKER}: the monochrome Mojang loading screen instead of the tiled dirt background.\n"
-        "\t\tcom.melonman106.vbvclient.VBVLoadingTheme.shell(graphics, this.width, this.height,\n"
-        "\t\t\t\tSingleplayerServerController26.worldStatusProgress());\n"
+        "\tpublic void extractBackground(final net.minecraft.client.gui.GuiGraphicsExtractor graphics) {\n"
+        "\t\t// upstream busy screen uses the classic tiled menu background\n"
+        "\t\tthis.extractMenuBackground(graphics);\n"
         "\t}\n"
+    )
+    if busy.count(old_anchor) == 1:
+        anchor = old_anchor
+        signature = (
+            "\t@Override\n"
+            "\tpublic void extractBackground(final net.minecraft.client.gui.GuiGraphicsExtractor graphics,\n"
+            "\t\t\tfinal int mouseX, final int mouseY, final float a) {\n"
+        )
+    else:
+        anchor = new_anchor
+        signature = (
+            "\t@Override\n"
+            "\tpublic void extractBackground(final net.minecraft.client.gui.GuiGraphicsExtractor graphics) {\n"
+        )
+    replacement = (
+        signature
+        + f"\t\t// {MARKER}: the monochrome Mojang loading screen instead of the tiled dirt background.\n"
+        + "\t\tcom.melonman106.vbvclient.VBVLoadingTheme.shell(graphics, this.width, this.height,\n"
+        + "\t\t\t\tSingleplayerServerController26.worldStatusProgress());\n"
+        + "\t}\n"
     )
     busy = replace_once(busy, anchor, replacement, "busy screen background")
     busy_path.write_text(busy, encoding="utf-8")
@@ -156,7 +175,15 @@ if MARKER not in level:
         "      com.melonman106.vbvclient.VBVLoadingTheme.shell(graphics, this.width, this.height,\n"
         "         this.loadTracker.hasProgress() ? this.smoothedProgress : -1.0F);\n"
     )
-    level = replace_once(level, level_block, level_replacement, "level loading screen progress")
+    if level.count(level_block) == 1:
+        level = replace_once(level, level_block, level_replacement, "level loading screen progress")
+    else:
+        # 26.4.1 passes an extra "draw chunk grid" flag to extractChunksForRendering.
+        level_block_26_4 = level_block.replace(
+            "extractChunksForRendering(graphics, xCenter, yCenter, 2, 0, statusView);",
+            "extractChunksForRendering(graphics, xCenter, yCenter, 2, 0, statusView, false);",
+        )
+        level = replace_once(level, level_block_26_4, level_replacement, "level loading screen progress")
     level_path.write_text(level, encoding="utf-8")
     print("[VBV loading] level loading screen themed")
 else:

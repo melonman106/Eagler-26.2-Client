@@ -81,6 +81,22 @@ EDITS = [
     ),
 ]
 
+# 26.4.1: TextureManager.getTexture returns a TextureHandle and takes no AbstractTexture type.
+IS_26_4 = (JAVA / "com" / "mojang" / "renderpearl").is_dir()
+if IS_26_4:
+    EDITS = [
+        (rel, label, anchor, replacement)
+        if label != "getTexture" else (
+            rel,
+            label,
+            "   public TextureHandle getTexture(final Identifier location) {\n",
+            "   public TextureHandle getTexture(final Identifier requestedLocation) {\n"
+            "      // VBV_CEM: a .jem model can point a vanilla entity texture at the pack's own texture\n"
+            "      final Identifier location = com.melonman106.vbvclient.VBVCem.redirect(requestedLocation);\n",
+        )
+        for rel, label, anchor, replacement in EDITS
+    ]
+
 # Read and check everything first.
 pending = []
 for rel, label, anchor, replacement in EDITS:

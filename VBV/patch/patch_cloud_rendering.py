@@ -61,6 +61,14 @@ ENCODER = (
 CLIENT_MAIN = PLATFORM / "net" / "lax1dude" / "eaglercraft" / "v1_8" / "internal" / "teavm" / "ClientMain.java"
 CLOUD_SHADER = SHADERS / "rendertype_clouds.vsh"
 
+if (GAME / "com" / "mojang" / "renderpearl").is_dir():
+    # Eaglercraft 26.4.1 already draws clouds on the web target: the cloud shader uses the
+    # EAGLER_TEXEL_FETCH_BUFFER macro and the WebGL2 command encoder emulates uniform texel
+    # buffers as integer 2D textures (bindTexelBuffer). The 26.2 setup-kit stub shader this
+    # script repaired does not exist there, so nothing needs to be patched.
+    print("[VBV Cloud] 26.4.1 WebGL2 backend already renders clouds; cloud shader patch skipped")
+    raise SystemExit(0)
+
 
 def read(path):
     if not path.is_file():

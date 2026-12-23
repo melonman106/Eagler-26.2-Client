@@ -27,6 +27,154 @@ JAVA = Path(sys.argv[1]).resolve() / "game" / "src" / "main" / "java"
 CLIENT = "net/minecraft/client"
 
 # ------------------------------------------------------------------------------------------------
+# Eaglercraft 26.4.1 (renderpearl GPU API, renderer/pipeline/RenderPipelines.java, SkyRenderer now
+# draws into an open colour-only sky RenderPass). Same four hooks, adapted to the 26.4.1 code.
+
+if (JAVA / "com" / "mojang" / "renderpearl").is_dir():
+    files = {}
+    sky_files = [
+        f"{CLIENT}/renderer/pipeline/RenderPipelines.java",
+        f"{CLIENT}/renderer/SkyRenderer.java",
+        f"{CLIENT}/renderer/entity/EntityRenderDispatcher.java",
+    ]
+    present = [rel for rel in sky_files if (JAVA / rel).is_file() and MARKER in (JAVA / rel).read_text(encoding="utf-8")]
+    if len(present) == len(sky_files):
+        print("[VBV custom sky] hooks already present (26.4.1)")
+        raise SystemExit(0)
+    if present:
+        raise SystemExit("::error::VBV custom sky hooks are partly applied (" + ", ".join(sorted(present)) + "); refusing to continue")
+    pending = {}
+
+    def hook_26_4(rel, anchor, replacement, label):
+        path = JAVA / rel
+        if not path.is_file():
+            raise SystemExit(f"::error::{rel} is missing")
+        if rel not in files:
+            files[rel] = path.read_text(encoding="utf-8")
+            pending[rel] = files[rel]
+        count = pending[rel].count(anchor)
+        if count != 1:
+            raise SystemExit(
+                f"::error::VBV custom sky hook '{label}' anchor matched {count} time(s) in {rel}; expected exactly 1"
+            )
+        pending[rel] = pending[rel].replace(anchor, replacement, 1)
+
+    globals_snippet = "   public static final RenderPipeline.Snippet GLOBALS_SNIPPET = RenderPipeline.builder().withBindGroupLayout(BindGroupLayouts.GLOBALS).buildSnippet();\n"
+    hook_26_4(
+        f"{CLIENT}/renderer/pipeline/RenderPipelines.java",
+        globals_snippet,
+        globals_snippet
+        + "   // VBV_CUSTOM_SKY: OptiFine custom sky layers. The factors are the ones MCPatcher's Better\n"
+        "   // Skies uses for the shared modes; alpha and overlay follow the OptiFine documentation.\n"
+        "   // The skybox is seen from inside, so no face is culled. A null blend disables blending.\n"
+        "   private static RenderPipeline vbvSkyPipeline(final String name, final BlendFunction blend) {\n"
+        "      return RenderPipeline.builder(GLOBALS_SNIPPET)\n"
+        "         .withBindGroupLayout(BindGroupLayouts.PROJECTION)\n"
+        "         .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)\n"
+        "         .withLocation(\"pipeline/\" + name)\n"
+        "         .withVertexShader(\"core/position_tex\")\n"
+        "         .withFragmentShader(\"core/position_tex\")\n"
+        "         .withBindGroupLayout(BindGroupLayouts.SAMPLER0)\n"
+        "         .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX)\n"
+        "         .withPrimitiveTopology(PrimitiveTopology.QUADS)\n"
+        "         .withCull(false)\n"
+        "         .withColorTargetState(blend == null ? ColorTargetState.DEFAULT : new ColorTargetState(blend))\n"
+        "         .build();\n"
+        "   }\n"
+        "   public static final RenderPipeline VBV_SKY_ADD = vbvSkyPipeline(\n"
+        "      \"vbv_sky_add\", new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE)\n"
+        "   );\n"
+        "   public static final RenderPipeline VBV_SKY_ALPHA = vbvSkyPipeline(\"vbv_sky_alpha\", BlendFunction.TRANSLUCENT);\n"
+        "   public static final RenderPipeline VBV_SKY_SUBTRACT = vbvSkyPipeline(\n"
+        "      \"vbv_sky_subtract\", new BlendFunction(BlendFactor.ONE_MINUS_DST_COLOR, BlendFactor.ZERO)\n"
+        "   );\n"
+        "   public static final RenderPipeline VBV_SKY_MULTIPLY = vbvSkyPipeline(\n"
+        "      \"vbv_sky_multiply\", new BlendFunction(BlendFactor.DST_COLOR, BlendFactor.ONE_MINUS_SRC_ALPHA)\n"
+        "   );\n"
+        "   public static final RenderPipeline VBV_SKY_DODGE = vbvSkyPipeline(\n"
+        "      \"vbv_sky_dodge\", new BlendFunction(BlendFactor.ONE, BlendFactor.ONE)\n"
+        "   );\n"
+        "   public static final RenderPipeline VBV_SKY_BURN = vbvSkyPipeline(\n"
+        "      \"vbv_sky_burn\", new BlendFunction(BlendFactor.ZERO, BlendFactor.ONE_MINUS_SRC_COLOR)\n"
+        "   );\n"
+        "   public static final RenderPipeline VBV_SKY_SCREEN = vbvSkyPipeline(\n"
+        "      \"vbv_sky_screen\", new BlendFunction(BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_COLOR)\n"
+        "   );\n"
+        "   public static final RenderPipeline VBV_SKY_OVERLAY = vbvSkyPipeline(\n"
+        "      \"vbv_sky_overlay\", new BlendFunction(BlendFactor.DST_COLOR, BlendFactor.SRC_COLOR)\n"
+        "   );\n"
+        "   public static final RenderPipeline VBV_SKY_REPLACE = vbvSkyPipeline(\"vbv_sky_replace\", null);\n",
+        "custom sky pipelines",
+    )
+
+    sunrise = "         this.renderSunriseAndSunset(renderPass, poseStack, state.sunAngle, state.sunriseAndSunsetColor);\n"
+    hook_26_4(
+        f"{CLIENT}/renderer/SkyRenderer.java",
+        sunrise,
+        sunrise
+        + "         // VBV_CUSTOM_SKY: pack layers sit over the vanilla disc and sunrise, under the sun, moon and stars\n"
+        "         com.melonman106.vbvclient.VBVCustomSky.render(renderPass, 0, state.sunAngle);\n",
+        "overworld sky layers",
+    )
+
+    end_sky = (
+        "      renderPass.drawIndexed(36, 1, 0, 0, 0);\n"
+        "      renderPass.popDebugGroup();\n"
+        "   }\n"
+        "\n"
+        "   private boolean isBelowMinY"
+    )
+    hook_26_4(
+        f"{CLIENT}/renderer/SkyRenderer.java",
+        end_sky,
+        "      renderPass.drawIndexed(36, 1, 0, 0, 0);\n"
+        "      renderPass.popDebugGroup();\n"
+        "\n"
+        "      // VBV_CUSTOM_SKY: the End's own layers go over the vanilla End sky\n"
+        "      com.melonman106.vbvclient.VBVCustomSky.render(renderPass, 1);\n"
+        "   }\n"
+        "\n"
+        "   private boolean isBelowMinY",
+        "End sky layers",
+    )
+
+    reload = "   public void onResourceManagerReload(final ResourceManager resourceManager) {\n"
+    hook_26_4(
+        f"{CLIENT}/renderer/entity/EntityRenderDispatcher.java",
+        reload,
+        reload
+        + "      // VBV_CUSTOM_SKY: rescan the selected packs for optifine/sky layer properties\n"
+        "      com.melonman106.vbvclient.VBVCustomSky.reload(resourceManager);\n",
+        "resource reload",
+    )
+
+    needs = {
+        f"{CLIENT}/renderer/pipeline/RenderPipelines.java": [
+            "import com.mojang.blaze3d.pipeline.RenderPipeline;",
+            "import com.mojang.renderpearl.api.pipeline.BlendFactor;",
+            "import com.mojang.renderpearl.api.pipeline.BlendFunction;",
+            "import com.mojang.renderpearl.api.pipeline.ColorTargetState;",
+            "import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;",
+            "import com.mojang.blaze3d.vertex.DefaultVertexFormat;",
+            "public static final RenderPipeline.Snippet GLOBALS_SNIPPET",
+            "BindGroupLayouts.PROJECTION",
+            "BindGroupLayouts.SAMPLER0",
+        ],
+        f"{CLIENT}/renderer/SkyRenderer.java": [
+            "private void renderEndSky(final RenderPass renderPass)",
+        ],
+    }
+    for rel, lines in needs.items():
+        for line in lines:
+            if line not in files[rel]:
+                raise SystemExit(f"::error::{rel} no longer has `{line}`; the custom sky hook needs it")
+
+    for rel, text in pending.items():
+        (JAVA / rel).write_text(text, encoding="utf-8")
+    print(f"[VBV custom sky] installed 4 hooks in {len(pending)} files (26.4.1)")
+    raise SystemExit(0)
+
+# ------------------------------------------------------------------------------------------------
 # 1. Pipelines. CELESTIAL is a POSITION_TEX / position_tex pipeline with blending, so it is the
 #    template for every custom sky blend; only the BlendFunction differs.
 
