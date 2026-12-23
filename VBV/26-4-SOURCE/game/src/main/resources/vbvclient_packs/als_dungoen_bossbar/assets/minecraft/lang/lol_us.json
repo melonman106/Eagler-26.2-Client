@@ -1,0 +1,11 @@
+{
+  "language.name": "LOLCAT",
+  "language.region": "Kingdom of Cats",
+  "language.code": "qll",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Dwagon Bos",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Rade",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - gg :(",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raidz - I Won 1ST Place Wooooo"
+}

@@ -1,0 +1,11 @@
+{
+  "language.name": "Boarisch",
+  "language.region": "Bayern",
+  "language.code": "bar_DE",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdrachn",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Überfoi",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Überfall - Niederloch",
+  "event.minecraft.raid.victory.full": "\uEBB3 Überfall - Gwunna"
+}

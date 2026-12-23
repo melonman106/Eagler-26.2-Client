@@ -1,0 +1,11 @@
+{
+  "language.name": "فارسی",
+  "language.region": "ايران",
+  "language.code": "fas_IR",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 اژدهای فرجام",
+  "entity.minecraft.wither": "\uEBB2 ويدر",
+  "event.minecraft.raid": "\uEBB3 يورش",
+  "event.minecraft.raid.defeat.full": "\uEBB3 يورش - شکست خورديد",
+  "event.minecraft.raid.victory.full": "\uEBB3 يورش - موفق شديد"
+}

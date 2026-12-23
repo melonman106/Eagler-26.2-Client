@@ -103,7 +103,7 @@ public final class VBVModsScreen extends Screen {
         // A key that is still held when this screen opens only arms the close on its release, so
         // the browser's key repeats cannot shut the menu again at once. Opening with the mouse
         // leaves the key up, which arms the close straight away.
-        closeArmed = !InputConstants.isKeyDown(VBVKeybinds.code(VBVKeybinds.MODS));
+        closeArmed = !InputConstants.isKeyDown(VBVKeybinds.actionScancode(VBVKeybinds.MODS));
         favorites.clear();
         for (String id : VBVConfigStore.modsFavorites().split(",")) {
             String trimmed = id.trim();

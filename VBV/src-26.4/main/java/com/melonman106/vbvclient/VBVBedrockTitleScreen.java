@@ -466,27 +466,28 @@ public final class VBVBedrockTitleScreen extends VBVDungeonsTitleScreen {
             VBVNotifications.closePanel();
             return true;
         }
-        int key = event.key();
+        // 26.4.1 key events use SDL HID scancodes; these helpers check the right codes.
+        boolean confirm = event.isConfirmation() || event.key() == VBVKeybinds.sdlScancode(32); // enter, keypad enter, space
         if (chooserOpen) {
-            if (key == 256) { // escape
+            if (event.isEscape()) {
                 closeChooser();
                 return true;
             }
-            if (key == 264 || key == 265) { // down, up
-                moveSelection(key == 265 ? -1 : 1);
+            if (event.isDown() || event.isUp()) {
+                moveSelection(event.isUp() ? -1 : 1);
                 return true;
             }
-            if (key == 257 || key == 335 || key == 32) { // enter, keypad enter, space
+            if (confirm) {
                 pressSelected();
                 return true;
             }
             return titleKeyPressed(event);
         }
-        if (key == 264 || key == 265) {
-            moveSelection(key == 265 ? -1 : 1);
+        if (event.isDown() || event.isUp()) {
+            moveSelection(event.isUp() ? -1 : 1);
             return true;
         }
-        if (key == 257 || key == 335 || key == 32) {
+        if (confirm) {
             pressSelected();
             return true;
         }

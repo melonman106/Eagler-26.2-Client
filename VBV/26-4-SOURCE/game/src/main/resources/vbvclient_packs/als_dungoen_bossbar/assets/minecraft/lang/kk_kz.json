@@ -1,0 +1,11 @@
+{
+  "language.name": "Қазақша",
+  "language.region": "Қазақстан",
+  "language.code": "kaz_KZ",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ендер айдаһар",
+  "entity.minecraft.wither": "\uEBB2 Уизер",
+  "event.minecraft.raid": "\uEBB3 Рейд",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Рейд — Жеңіліс",
+  "event.minecraft.raid.victory.full": "\uEBB3 Рейд — Жеңіс"
+}

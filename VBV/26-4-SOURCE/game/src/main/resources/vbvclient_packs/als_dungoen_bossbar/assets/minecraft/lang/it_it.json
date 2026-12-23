@@ -1,0 +1,11 @@
+{
+  "language.name": "Italiano",
+  "language.region": "Italia",
+  "language.code": "ita_IT",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdrago",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Incursione",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Incursione - Sconfitta",
+  "event.minecraft.raid.victory.full": "\uEBB3 Incursione - Vittoria"
+}

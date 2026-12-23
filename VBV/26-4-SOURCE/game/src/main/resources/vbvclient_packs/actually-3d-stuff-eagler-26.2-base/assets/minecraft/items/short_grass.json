@@ -1,0 +1,31 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "cases": [
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "minecraft:item/short_grass",
+		  "tints": [
+			{
+				"type": "minecraft:grass",
+				"downfall": 1,
+				"temperature": 0.5
+			}
+		  ]
+        },
+        "when": [
+          "gui",
+          "ground",
+          "fixed",
+          "on_shelf"
+        ]
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "minecraft:item/grass_a3ds"
+    },
+    "property": "minecraft:display_context"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "language.name": "ייִדיש",
+  "language.region": "אשכנזיש יידן",
+  "language.code": "yid_IL",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 ענדערדראַקאָן",
+  "entity.minecraft.wither": "\uEBB2 צעלאָזן",
+  "event.minecraft.raid": "\uEBB3 איבערפֿאל",
+  "event.minecraft.raid.defeat.full": "\uEBB3 אָנפאַל - אָנווער",
+  "event.minecraft.raid.victory.full": "\uEBB3 אָנפאַל - נצחון"
+}

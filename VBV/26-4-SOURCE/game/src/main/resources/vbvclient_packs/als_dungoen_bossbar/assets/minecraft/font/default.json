@@ -1,0 +1,31 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "minecraft:font/boss_bar/boss.png",
+      "ascent": 8,
+      "height": 8,
+      "chars": [
+        "\uebb1"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "minecraft:font/boss_bar/boss.png",
+      "ascent": 8,
+      "height": 8,
+      "chars": [
+        "\uebb2"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "minecraft:font/boss_bar/raid.png",
+      "ascent": 8,
+      "height": 8,
+      "chars": [
+        "\uebb3"
+      ]
+    }
+  ]
+}

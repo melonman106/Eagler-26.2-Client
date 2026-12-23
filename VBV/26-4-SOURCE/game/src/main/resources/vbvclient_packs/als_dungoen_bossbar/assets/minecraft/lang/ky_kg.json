@@ -1,0 +1,11 @@
+{
+  "language.name": "Кыргызча",
+  "language.region": "Кыргызстан",
+  "language.code": "kir_KG",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Эндер ажыдаар",
+  "entity.minecraft.wither": "\uEBB2 Визер",
+  "event.minecraft.raid": "\uEBB3 Жортуул",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Жортуул - Жеңилүү",
+  "event.minecraft.raid.victory.full": "\uEBB3 Жортуул - Жеңиш"
+}

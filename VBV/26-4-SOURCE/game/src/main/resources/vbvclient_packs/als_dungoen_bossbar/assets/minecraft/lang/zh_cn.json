@@ -1,0 +1,11 @@
+{
+  "language.name": "简体中文",
+  "language.region": "中国大陆",
+  "language.code": "zho-Hans_CN",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 末影龙",
+  "entity.minecraft.wither": "\uEBB2 凋灵",
+  "event.minecraft.raid": "\uEBB3 袭击",
+  "event.minecraft.raid.defeat.full": "\uEBB3 袭击 - 失败",
+  "event.minecraft.raid.victory.full": "\uEBB3 袭击 - 胜利"
+}

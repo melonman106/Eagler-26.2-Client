@@ -1,0 +1,11 @@
+{
+  "language.name": "ɥsᴉꞁᵷuƎ",
+  "language.region": "uʍoᗡ ǝpᴉsd∩",
+  "language.code": "eng-Qabs_GB",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 uoᵷɐɹᗡ ɹǝpuƎ",
+  "entity.minecraft.wither": "\uEBB2 ɹǝɥʇᴉM",
+  "event.minecraft.raid": "\uEBB3 pᴉɐᴚ",
+  "event.minecraft.raid.defeat.full": "\uEBB3 ʇɐǝɟǝᗡ - pᴉɐᴚ",
+  "event.minecraft.raid.victory.full": "\uEBB3 ʎɹoʇɔᴉɅ - pᴉɐᴚ"
+}

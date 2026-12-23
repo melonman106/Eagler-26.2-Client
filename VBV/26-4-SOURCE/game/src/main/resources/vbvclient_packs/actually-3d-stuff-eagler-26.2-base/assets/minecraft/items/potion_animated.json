@@ -1,0 +1,124 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "cases": [
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "minecraft:item/potion",
+          "tints": [
+            {
+              "type": "minecraft:potion",
+              "default": -13083194
+            }
+          ]
+        },
+        "when": [
+          "gui",
+          "on_shelf"
+        ]
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:condition",
+      "property": "minecraft:using_item",
+      "on_true": {
+        "type": "minecraft:range_dispatch",
+        "property": "minecraft:use_duration",
+        "remaining": true,
+        "scale": 1,
+        "entries": [
+          {
+            "threshold": 25,
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/potionanimated/potion_1",
+              "tints": [
+                {
+                  "type": "minecraft:potion",
+                  "default": -13083194
+                }
+              ]
+            }
+          },
+          {
+            "threshold": 20,
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/potionanimated/potion_2",
+              "tints": [
+                {
+                  "type": "minecraft:potion",
+                  "default": -13083194
+                }
+              ]
+            }
+          },
+          {
+            "threshold": 15,
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/potionanimated/potion_3",
+              "tints": [
+                {
+                  "type": "minecraft:potion",
+                  "default": -13083194
+                }
+              ]
+            }
+          },
+          {
+            "threshold": 10,
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/potionanimated/potion_4",
+              "tints": [
+                {
+                  "type": "minecraft:potion",
+                  "default": -13083194
+                }
+              ]
+            }
+          },
+          {
+            "threshold": 5,
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/potionanimated/potion_5",
+              "tints": [
+                {
+                  "type": "minecraft:potion",
+                  "default": -13083194
+                }
+              ]
+            }
+          },
+          {
+            "threshold": 0,
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/potionanimated/potion_6",
+              "tints": [
+                {
+                  "type": "minecraft:potion",
+                  "default": -13083194
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "on_false": {
+        "type": "minecraft:model",
+        "model": "minecraft:item/potion_a3ds",
+        "tints": [
+          {
+            "type": "minecraft:potion",
+            "default": -13083194
+          }
+        ]
+      }
+    },
+    "property": "minecraft:display_context"
+  }
+}

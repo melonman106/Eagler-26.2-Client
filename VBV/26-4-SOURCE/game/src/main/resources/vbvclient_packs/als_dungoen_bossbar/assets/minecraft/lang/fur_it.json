@@ -1,0 +1,11 @@
+{
+  "language.name": "Furlan",
+  "language.region": "Friûl",
+  "language.code": "fur_IT",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender-drâc",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Incursion",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Incursion - Sconfite",
+  "event.minecraft.raid.victory.full": "\uEBB3 Incursion - Vitorie"
+}

@@ -1,0 +1,229 @@
+{
+	"credit": "Made with Blockbench",
+	"textureSize": [128, 128],
+	"texture": "textures/entity/armorstand/chess_pieces.png",
+	"models": [
+		{
+			"part": "base",
+			"id": "base",
+			"invertAxis": "xy",
+			"translate": [0, -12, 0],
+			"boxes": [
+				{
+					"coordinates": [-8, 0, -8, 16, 6, 16],
+					"uvNorth": [112, 48, 128, 54],
+					"uvEast": [112, 48, 128, 54],
+					"uvSouth": [112, 48, 128, 54],
+					"uvWest": [112, 48, 128, 54],
+					"uvUp": [128, 48, 112, 32],
+					"uvDown": [128, 32, 112, 48]
+				}
+			]
+		},
+		{
+			"part": "body",
+			"id": "body",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0],
+			"submodels": [
+				{
+					"id": "necromancer",
+					"invertAxis": "xy",
+					"translate": [0, 6, 0],
+					"submodels": [
+						{
+							"id": "head_necromancer",
+							"invertAxis": "xy",
+							"translate": [0, 24, 0],
+							"boxes": [
+								{"coordinates": [-4, 0, -4, 8, 8, 8], "textureOffset": [0, 0]},
+								{"coordinates": [-4, 0, -4, 8, 8, 8], "textureOffset": [32, 0], "sizeAdd": 0.5},
+								{
+									"coordinates": [-4, 6, -4, 8, 5, 8],
+									"uvNorth": [0, 2, 8, 8],
+									"uvEast": [40, 2, 32, 8],
+									"uvSouth": [0, 2, 8, 8],
+									"uvWest": [32, 2, 40, 8],
+									"uvUp": [32, 8, 24, 0],
+									"sizeAdd": 1
+								}
+							]
+						},
+						{
+							"id": "body_necromancer",
+							"invertAxis": "xy",
+							"translate": [0, 24, 0],
+							"boxes": [
+								{"coordinates": [-4, -12, -2, 8, 12, 4], "textureOffset": [16, 16]},
+								{"coordinates": [-4, -12, -2, 8, 12, 4], "textureOffset": [16, 32], "sizeAdd": 0.25},
+								{"coordinates": [4, -3, -3, 5, 5, 6], "textureOffset": [16, 48]}
+							],
+							"submodels": [
+								{
+									"id": "base_sub_3",
+									"invertAxis": "xy",
+									"mirrorTexture": "u",
+									"translate": [0, 0, 0],
+									"boxes": [
+										{"coordinates": [-9, -3, -3, 5, 5, 6], "textureOffset": [16, 48]}
+									]
+								},
+								{
+									"id": "cape",
+									"invertAxis": "xy",
+									"translate": [0, 0, 1],
+									"boxes": [
+										{
+											"coordinates": [-8, -23, 1.9, 16, 23, 0],
+											"uvSouth": [48, 16, 64, 39]
+										},
+										{
+											"coordinates": [-8, -23, -2.1, 1, 23, 4],
+											"uvNorth": [59, 39, 60, 62],
+											"uvWest": [60, 39, 64, 62]
+										},
+										{
+											"coordinates": [7, -23, -2.1, 1, 23, 4],
+											"uvNorth": [58, 39, 59, 62],
+											"uvEast": [54, 39, 58, 62]
+										}
+									]
+								}
+							]
+						},
+						{
+							"id": "left_arm_necromancer",
+							"invertAxis": "xy",
+							"mirrorTexture": "u",
+							"translate": [-5, 22, 0],
+							"boxes": [
+								{"coordinates": [-1, -10, -1, 2, 12, 2], "textureOffset": [40, 16]}
+							]
+						},
+						{
+							"id": "right_arm_necromancer",
+							"invertAxis": "xy",
+							"translate": [5, 22, 0],
+							"rotate": [90, 0, 0],
+							"boxes": [
+								{"coordinates": [-1, -10, -1, 2, 12, 2], "textureOffset": [40, 16]}
+							]
+						},
+						{
+							"id": "left_leg_necromancer",
+							"invertAxis": "xy",
+							"translate": [-2, 12, 0.1],
+							"boxes": [
+								{"coordinates": [-2, -10, -2, 4, 10, 4], "textureOffset": [0, 48], "sizeAdd": 0.25}
+							],
+							"submodels": [
+								{
+									"id": "base_sub_8",
+									"invertAxis": "xy",
+									"mirrorTexture": "u",
+									"translate": [0, 0, 0],
+									"boxes": [
+										{"coordinates": [-1, -12, -1.1, 2, 12, 2], "textureOffset": [0, 16]}
+									]
+								}
+							]
+						},
+						{
+							"id": "right_leg_necromancer",
+							"invertAxis": "xy",
+							"translate": [2, 12, 0.1],
+							"boxes": [
+								{"coordinates": [-1, -12, -1.1, 2, 12, 2], "textureOffset": [0, 16]},
+								{"coordinates": [-2, -10, -2, 4, 10, 4], "textureOffset": [0, 32], "sizeAdd": 0.25}
+							]
+						},
+						{
+							"id": "staff",
+							"invertAxis": "xy",
+							"translate": [5, 23.5, -9],
+							"boxes": [
+								{"coordinates": [-1.5, 1.5, -1.5, 3, 1, 3], "textureOffset": [42, 40]},
+								{
+									"coordinates": [-0.5, -19.5, -0.5, 1, 21, 1],
+									"uvNorth": [51, 45, 52, 62],
+									"uvEast": [50, 45, 51, 62],
+									"uvSouth": [53, 45, 54, 62],
+									"uvWest": [52, 45, 53, 62],
+									"uvUp": [52, 45, 51, 44],
+									"uvDown": [53, 44, 52, 45]
+								}
+							],
+							"submodels": [
+								{
+									"id": "orb",
+									"invertAxis": "xy",
+									"translate": [0, 5, 0],
+									"rotate": [15, 35, -45],
+									"boxes": [
+										{"coordinates": [-1.5, -1.5, -1.5, 3, 3, 3], "textureOffset": [38, 56]}
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		{
+			"part": "head",
+			"id": "head",
+			"invertAxis": "xy",
+			"translate": [0, -23, 0]
+		},
+		{
+			"part": "headwear",
+			"id": "head",
+			"invertAxis": "xy",
+			"translate": [0, -23, 0]
+		},
+		{
+			"part": "left_arm",
+			"id": "left_arm",
+			"invertAxis": "xy",
+			"mirrorTexture": "u",
+			"translate": [5, -22, 0]
+		},
+		{
+			"part": "right_arm",
+			"id": "right_arm",
+			"invertAxis": "xy",
+			"translate": [-5, -22, 0]
+		},
+		{
+			"part": "left_leg",
+			"id": "left_leg",
+			"invertAxis": "xy",
+			"mirrorTexture": "u",
+			"translate": [1.85, -12, 0]
+		},
+		{
+			"part": "right_leg",
+			"id": "right_leg",
+			"invertAxis": "xy",
+			"translate": [-1.85, -12, 0]
+		},
+		{
+			"part": "right",
+			"id": "right",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		},
+		{
+			"part": "left",
+			"id": "left",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		},
+		{
+			"part": "waist",
+			"id": "waist",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		}
+	]
+}

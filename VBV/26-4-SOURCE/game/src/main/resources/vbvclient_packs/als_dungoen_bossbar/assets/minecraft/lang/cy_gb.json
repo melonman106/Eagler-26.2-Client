@@ -1,0 +1,11 @@
+{
+  "language.name": "Cymraeg",
+  "language.region": "Cymru",
+  "language.code": "cym_GB",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Draig Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Cyrch",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Cyrch - Gorchfygiad",
+  "event.minecraft.raid.victory.full": "\uEBB3 Cyrch - Buddugoliaeth"
+}

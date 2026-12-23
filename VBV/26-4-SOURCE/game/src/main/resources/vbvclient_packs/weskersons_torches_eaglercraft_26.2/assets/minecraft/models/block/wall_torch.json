@@ -1,0 +1,148 @@
+{
+  "credit": "Made with Blockbench",
+  "parent": "minecraft:block/template_torch_wall",
+  "textures": {
+    "0": "block/torch_hand",
+    "particle": "block/torch_hand"
+  },
+  "elements": [
+    {
+      "from": [
+        1.89795,
+        2.92359,
+        7
+      ],
+      "to": [
+        3.89795,
+        12.92359,
+        9
+      ],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [
+          2.89789,
+          10.49629,
+          8.00772
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            4,
+            0,
+            6,
+            10
+          ],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            2,
+            10
+          ],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [
+            4,
+            0,
+            6,
+            10
+          ],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            2,
+            10
+          ],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [
+            4,
+            2,
+            2,
+            0
+          ],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [
+            4,
+            2,
+            2,
+            4
+          ],
+          "texture": "#0",
+          "cullface": "down"
+        }
+      }
+    }
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "translation": [
+        -0.25,
+        3,
+        1.25
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "thirdperson_lefthand": {
+      "translation": [
+        -0.25,
+        3,
+        1.25
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        -1.1,
+        0.52,
+        -0.29
+      ],
+      "translation": [
+        -1,
+        5.25,
+        3
+      ],
+      "scale": [
+        0.56,
+        0.56,
+        0.56
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        -1.1,
+        0.52,
+        -0.29
+      ],
+      "translation": [
+        -1,
+        5.25,
+        3
+      ],
+      "scale": [
+        0.56,
+        0.56,
+        0.56
+      ]
+    }
+  }
+}

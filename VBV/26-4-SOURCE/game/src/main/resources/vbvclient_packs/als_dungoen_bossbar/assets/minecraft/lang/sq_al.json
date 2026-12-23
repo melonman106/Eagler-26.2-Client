@@ -1,0 +1,11 @@
+{
+  "language.name": "Shqip",
+  "language.region": "Shqipëri",
+  "language.code": "sqi_AL",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Dragoi i Ender-it",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Bastisje",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Humbje",
+  "event.minecraft.raid.victory.full": "\uEBB3 Bastisje - Fitore"
+}

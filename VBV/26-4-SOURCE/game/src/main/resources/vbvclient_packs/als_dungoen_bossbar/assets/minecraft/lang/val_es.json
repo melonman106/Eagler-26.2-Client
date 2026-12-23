@@ -1,0 +1,11 @@
+{
+  "language.name": "Català (Valencià)",
+  "language.region": "País Valencià",
+  "language.code": "cat_ES-VC",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Drac d'Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Assalt",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Assalt - Derrota",
+  "event.minecraft.raid.victory.full": "\uEBB3 Assalt - Victòria"
+}

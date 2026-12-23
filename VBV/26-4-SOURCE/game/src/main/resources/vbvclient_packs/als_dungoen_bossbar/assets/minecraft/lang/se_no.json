@@ -1,0 +1,11 @@
+{
+  "language.name": "Davvisámegiella",
+  "language.region": "Sápmi",
+  "language.code": "sme_NO",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Endordrága",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Rievideapmi",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Rievideapmi - Vuoittahallan",
+  "event.minecraft.raid.victory.full": "\uEBB3 Rievideapmi - Vuoitu"
+}

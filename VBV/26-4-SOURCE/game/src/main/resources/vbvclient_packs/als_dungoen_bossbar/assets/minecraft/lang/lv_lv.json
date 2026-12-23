@@ -1,0 +1,11 @@
+{
+  "language.name": "Latviešu",
+  "language.region": "Latvija",
+  "language.code": "lav_LV",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender pūķis",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Iebrukums",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Reids - Sakāve",
+  "event.minecraft.raid.victory.full": "\uEBB3 Reids - Uzvara"
+}

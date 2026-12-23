@@ -1,0 +1,11 @@
+{
+  "language.name": "Polski",
+  "language.region": "Polska",
+  "language.code": "pol_PL",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Smok Endu",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Najazd",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Najazd — Porażka",
+  "event.minecraft.raid.victory.full": "\uEBB3 Najazd — Zwycięstwo"
+}

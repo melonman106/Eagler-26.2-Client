@@ -1,0 +1,11 @@
+{
+  "language.name": "English",
+  "language.region": "Canada",
+  "language.code": "en_ca",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender Dragon",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Raid",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

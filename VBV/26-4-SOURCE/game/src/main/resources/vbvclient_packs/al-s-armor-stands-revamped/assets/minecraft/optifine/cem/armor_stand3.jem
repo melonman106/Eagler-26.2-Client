@@ -1,0 +1,198 @@
+{
+	"credit": "Made with Blockbench",
+	"textureSize": [64, 32],
+	"texture": "textures/entity/armorstand/creeper_anatomy.png",
+	"models": [
+		{
+			"part": "body",
+			"id": "body",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0],
+			"submodels": [
+				{
+					"id": "rotate",
+					"invertAxis": "xy",
+					"translate": [0, 24, 0],
+					"boxes": [
+						{
+							"coordinates": [-8, -24, -8, 16, 4, 16],
+							"uvNorth": [48, 16, 64, 20],
+							"uvEast": [48, 20, 64, 24],
+							"uvSouth": [48, 20, 64, 24],
+							"uvWest": [48, 20, 64, 24],
+							"uvUp": [64, 16, 48, 0],
+							"uvDown": [64, 0, 48, 16]
+						}
+					],
+					"submodels": [
+						{
+							"id": "skeleton_half",
+							"invertAxis": "xy",
+							"translate": [0, 2, 0],
+							"boxes": [
+								{
+									"coordinates": [-4, -4, -3, 4, 7, 6],
+									"uvNorth": [10, 6, 14, 13],
+									"uvSouth": [20, 6, 24, 13],
+									"uvWest": [14, 6, 20, 13],
+									"uvUp": [14, 6, 10, 0],
+									"uvDown": [22, 0, 18, 6]
+								},
+								{
+									"coordinates": [-4, -16, -2, 4, 12, 4],
+									"uvNorth": [24, 20, 28, 32],
+									"uvSouth": [32, 20, 36, 32],
+									"uvWest": [28, 20, 32, 32],
+									"uvDown": [36, 16, 32, 20]
+								},
+								{"coordinates": [-2, -16, -2, 4, 4, 4], "textureOffset": [40, 24], "sizeAdd": -0.1},
+								{"coordinates": [-3, -20, -4, 2, 4, 2], "textureOffset": [0, 13]},
+								{"coordinates": [-4, -22, -6, 4, 2, 4], "textureOffset": [0, 19]},
+								{"coordinates": [-3, -20, 2, 2, 4, 2], "textureOffset": [0, 13]},
+								{"coordinates": [-4, -22, 2, 4, 2, 4], "textureOffset": [0, 25]}
+							]
+						},
+						{
+							"id": "creeper_half",
+							"invertAxis": "xy",
+							"translate": [0, -2, 0],
+							"texture": "textures/entity/creeper/creeper.png",
+							"boxes": [
+								{
+									"coordinates": [0, 0, -4, 4, 8, 8],
+									"uvNorth": [8, 8, 12, 16],
+									"uvEast": [0, 8, 8, 16],
+									"uvSouth": [28, 8, 32, 16],
+									"uvWest": [12, 8, 20, 16],
+									"uvUp": [12, 8, 8, 0],
+									"uvDown": [20, 0, 16, 8]
+								},
+								{
+									"coordinates": [0, -12, -2, 4, 12, 4],
+									"uvNorth": [20, 20, 24, 32],
+									"uvEast": [16, 20, 20, 32],
+									"uvSouth": [36, 20, 40, 32],
+									"uvWest": [28, 20, 32, 32],
+									"uvUp": [24, 20, 20, 16],
+									"uvDown": [36, 16, 32, 20]
+								},
+								{
+									"coordinates": [0, -18, 2, 4, 6, 4],
+									"uvNorth": [4, 20, 8, 26],
+									"uvEast": [0, 20, 4, 26],
+									"uvSouth": [12, 20, 16, 26],
+									"uvWest": [8, 20, 12, 26],
+									"uvUp": [8, 20, 4, 16],
+									"uvDown": [12, 16, 8, 20]
+								},
+								{
+									"coordinates": [0, -18, -6, 4, 6, 4],
+									"uvNorth": [4, 20, 8, 26],
+									"uvEast": [0, 20, 4, 26],
+									"uvSouth": [12, 20, 16, 26],
+									"uvWest": [8, 20, 12, 26],
+									"uvUp": [8, 20, 4, 16],
+									"uvDown": [12, 16, 8, 20]
+								}
+							],
+							"submodels": [
+								{
+									"id": "right_eye",
+									"invertAxis": "xy",
+									"translate": [2, 5, -4],
+									"submodels": [
+										{
+											"id": "r_pupil",
+											"invertAxis": "xy",
+											"translate": [-1, -1, 0],
+											"boxes": [
+												{
+													"coordinates": [0, 0, 0, 1, 1, 0],
+													"uvNorth": [14, 17, 15, 18],
+													"sizeAdd": 0.005
+												}
+											]
+										},
+										{
+											"id": "r_eye_white",
+											"invertAxis": "xy",
+											"translate": [-1, -1, 0],
+											"boxes": [
+												{
+													"coordinates": [0, 0, -0.002, 2, 2, 0],
+													"uvNorth": [13, 18, 15, 20]
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		{
+			"part": "base",
+			"id": "base",
+			"invertAxis": "xy",
+			"translate": [0, -12, 0]
+		},
+		{
+			"part": "head",
+			"id": "head",
+			"invertAxis": "xy",
+			"translate": [0, -23, 0]
+		},
+		{
+			"part": "headwear",
+			"id": "headwear",
+			"invertAxis": "xy",
+			"translate": [0, -23, 0]
+		},
+		{
+			"part": "left_arm",
+			"id": "left_arm",
+			"invertAxis": "xy",
+			"mirrorTexture": "u",
+			"translate": [5, -22, 0]
+		},
+		{
+			"part": "right_arm",
+			"id": "right_arm",
+			"invertAxis": "xy",
+			"translate": [-5, -22, 0]
+		},
+		{
+			"part": "left_leg",
+			"id": "left_leg",
+			"invertAxis": "xy",
+			"mirrorTexture": "u",
+			"translate": [1.85, -12, 0]
+		},
+		{
+			"part": "right_leg",
+			"id": "right_leg",
+			"invertAxis": "xy",
+			"translate": [-1.85, -12, 0]
+		},
+		{
+			"part": "right",
+			"id": "right",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		},
+		{
+			"part": "left",
+			"id": "left",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		},
+		{
+			"part": "waist",
+			"id": "waist",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		}
+	]
+}

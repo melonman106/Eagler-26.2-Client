@@ -1,0 +1,11 @@
+{
+  "language.name": "Български",
+  "language.region": "България",
+  "language.code": "bul_BG",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Дракон от Края",
+  "entity.minecraft.wither": "\uEBB2 Уидър",
+  "event.minecraft.raid": "\uEBB3 Нападение",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Нападение - Загуба",
+  "event.minecraft.raid.victory.full": "\uEBB3 Нападение - Победа"
+}

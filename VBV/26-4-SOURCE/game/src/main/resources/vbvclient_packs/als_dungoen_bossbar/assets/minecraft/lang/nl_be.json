@@ -1,0 +1,11 @@
+{
+  "language.name": "Vlaams",
+  "language.region": "België",
+  "language.code": "nld_BE",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdraak",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Overval",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Aanval - Verloren",
+  "event.minecraft.raid.victory.full": "\uEBB3 Aanval - Overwinning"
+}

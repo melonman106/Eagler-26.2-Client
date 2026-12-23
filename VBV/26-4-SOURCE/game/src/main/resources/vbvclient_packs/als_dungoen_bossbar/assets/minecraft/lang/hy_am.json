@@ -1,0 +1,11 @@
+{
+  "language.name": "Հայերեն",
+  "language.region": "Հայաստան",
+  "language.code": "hye_AM",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Էնդեր-Վիշապ",
+  "entity.minecraft.wither": "\uEBB2 Վիզեր",
+  "event.minecraft.raid": "\uEBB3 Արշավ",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Արշավ — Պարտություն",
+  "event.minecraft.raid.victory.full": "\uEBB3 Ռեյդ — Հաղթանակ"
+}

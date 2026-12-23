@@ -1,0 +1,11 @@
+{
+  "language.name": "Norsk nynorsk",
+  "language.region": "Noreg",
+  "language.code": "nno_NO",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Endedrake",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Herjing",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Herjing - usiger",
+  "event.minecraft.raid.victory.full": "\uEBB3 Herjing - siger"
+}

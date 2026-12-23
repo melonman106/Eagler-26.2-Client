@@ -1,0 +1,87 @@
+{
+	"format_version": "1.21.6",
+	"credit": "Made with Blockbench",
+	"textures": {
+		"0": "item/items/stick",
+		"particle": "item/items/stick"
+	},
+	"elements": [
+		{
+			"from": [1.8, 8.5, 8.15],
+			"to": [7.8, 13.5, 8.15],
+			"rotation": {"angle": -22.5, "axis": "y", "origin": [7.85, 9.5, 6.1]},
+			"faces": {
+				"north": {"uv": [6, 0, 0, 5], "texture": "#0"},
+				"south": {"uv": [0, 0, 6, 5], "texture": "#0"}
+			}
+		},
+		{
+			"from": [7, 0, 6.95],
+			"to": [9, 16, 8.95],
+			"rotation": {"angle": 0, "axis": "y", "origin": [7, 0, 6.95]},
+			"faces": {
+				"north": {"uv": [6, 0, 8, 16], "texture": "#0"},
+				"east": {"uv": [6, 0, 8, 16], "texture": "#0"},
+				"south": {"uv": [6, 0, 8, 16], "texture": "#0"},
+				"west": {"uv": [6, 0, 8, 16], "texture": "#0"},
+				"up": {"uv": [10, 6, 8, 4], "texture": "#0"},
+				"down": {"uv": [10, 6, 8, 8], "texture": "#0"}
+			}
+		},
+		{
+			"from": [8.25, 14, 8],
+			"to": [10.25, 15, 8],
+			"rotation": {"angle": 22.5, "axis": "z", "origin": [10.25, 15, 8]},
+			"faces": {
+				"north": {"uv": [10, 8, 8, 9], "rotation": 180, "texture": "#0"},
+				"east": {"uv": [0, 0, 0, 1], "rotation": 180, "texture": "#missing"},
+				"south": {"uv": [8, 8, 10, 9], "rotation": 180, "texture": "#0"},
+				"west": {"uv": [0, 0, 0, 1], "rotation": 180, "texture": "#missing"},
+				"up": {"uv": [0, 0, 2, 0], "rotation": 180, "texture": "#missing"},
+				"down": {"uv": [0, 0, 2, 0], "rotation": 180, "texture": "#missing"}
+			}
+		}
+	],
+	"display": {
+		"thirdperson_righthand": {
+			"translation": [0, 1.75, 1],
+			"scale": [0.79, 0.79, 0.79]
+		},
+		"thirdperson_lefthand": {
+			"translation": [0, 1.75, 1],
+			"scale": [0.79, 0.79, 0.79]
+		},
+		"firstperson_righthand": {
+			"rotation": [0, -180, 0],
+			"translation": [-1, 4.5, 2.25],
+			"scale": [0.6, 0.6, 0.6]
+		},
+		"firstperson_lefthand": {
+			"rotation": [0, -180, 0],
+			"translation": [-1, 4.5, 2.25],
+			"scale": [0.6, 0.6, 0.6]
+		},
+		"gui": {
+			"rotation": [30, 45, 0]
+		}
+	},
+	"groups": [
+		{
+			"name": "handle",
+			"origin": [7.5, 0, 7.5],
+			"scope": 0,
+			"color": 0,
+			"children": [
+				{
+					"name": "group",
+					"origin": [7.85, 9.5, 6.1],
+					"scope": 0,
+					"color": 0,
+					"children": [0]
+				},
+				1,
+				2
+			]
+		}
+	]
+}

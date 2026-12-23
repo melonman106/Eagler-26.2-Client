@@ -1,0 +1,11 @@
+{
+  "language.name": "Čeština",
+  "language.region": "Česko",
+  "language.code": "ces_CZ",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 drak z Endu",
+  "entity.minecraft.wither": "\uEBB2 wither",
+  "event.minecraft.raid": "\uEBB3 Nájezd",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Nájezd - Porážka",
+  "event.minecraft.raid.victory.full": "\uEBB3 Nájezd - Vítězství"
+}

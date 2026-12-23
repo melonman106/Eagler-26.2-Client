@@ -1,0 +1,11 @@
+{
+  "language.name": "Magyar",
+  "language.region": "Magyarország",
+  "language.code": "hun_HU",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Endersárkány",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Roham",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Roham - Vereség",
+  "event.minecraft.raid.victory.full": "\uEBB3 Roham - Győzelem"
+}

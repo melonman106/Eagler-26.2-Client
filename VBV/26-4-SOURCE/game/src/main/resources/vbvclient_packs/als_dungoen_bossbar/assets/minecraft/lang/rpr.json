@@ -1,0 +1,11 @@
+{
+  "language.name": "Русскій дореформенный",
+  "language.region": "Россійская имперія",
+  "language.code": "qpr",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Эндеръ-змѣй",
+  "entity.minecraft.wither": "\uEBB2 Визеръ",
+  "event.minecraft.raid": "\uEBB3 Набѣгъ",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Набѣгъ — Пораженіе",
+  "event.minecraft.raid.victory.full": "\uEBB3 Набѣгъ — Побѣда"
+}

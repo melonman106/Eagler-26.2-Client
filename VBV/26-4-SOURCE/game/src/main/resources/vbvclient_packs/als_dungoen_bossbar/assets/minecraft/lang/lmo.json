@@ -1,0 +1,11 @@
+{
+  "language.name": "Lombard",
+  "language.region": "Lombardia",
+  "language.code": "lmo_IT",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Dragon de l'End",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Incursion",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Incursione - Sconfitta",
+  "event.minecraft.raid.victory.full": "\uEBB3 Incursione - Vittoria"
+}

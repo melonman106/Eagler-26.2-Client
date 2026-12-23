@@ -1,0 +1,11 @@
+{
+  "language.name": "Occitan",
+  "language.region": "Occitània",
+  "language.code": "oci_FR",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Dragon d'Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Invasion",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

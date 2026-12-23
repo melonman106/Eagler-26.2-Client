@@ -1,0 +1,11 @@
+{
+  "language.name": "Mēxikatlahtōlli",
+  "language.region": "Mēxiko",
+  "language.code": "nhe_MX",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 End ketsalkwetspalin",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Tētlālkwihkwilistli",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Tētlālkwihkwilistli - Nepololistli",
+  "event.minecraft.raid.victory.full": "\uEBB3 Tētlālkwihkwilistli - Tēpanawilistli"
+}

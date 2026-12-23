@@ -1,0 +1,11 @@
+{
+  "language.name": "Башҡортса",
+  "language.region": "Башҡортостан, Рәсәй",
+  "language.code": "bak_RU-BA",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Эндер-аждаһа",
+  "entity.minecraft.wither": "\uEBB2 Виҙер",
+  "event.minecraft.raid": "\uEBB3 Баҫҡын",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Баҫҡын — Еңелеү",
+  "event.minecraft.raid.victory.full": "\uEBB3 Баҫҡын — Еңеү"
+}

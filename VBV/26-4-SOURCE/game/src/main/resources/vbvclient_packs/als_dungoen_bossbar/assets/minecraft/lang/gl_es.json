@@ -1,0 +1,11 @@
+{
+  "language.name": "Galego",
+  "language.region": "Galicia / Galiza",
+  "language.code": "glg_ES",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Dragón do Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Invasión",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Invasión - Derrota",
+  "event.minecraft.raid.victory.full": "\uEBB3 Invasión - Vitoria"
+}

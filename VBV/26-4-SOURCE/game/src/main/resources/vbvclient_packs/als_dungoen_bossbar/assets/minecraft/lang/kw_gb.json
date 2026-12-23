@@ -1,0 +1,11 @@
+{
+  "language.name": "Kernewek",
+  "language.region": "Kernow",
+  "language.code": "cor_GB",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Dragon an Diwedh",
+  "entity.minecraft.wither": "\uEBB2 Gwedhrer",
+  "event.minecraft.raid": "\uEBB3 Omsettyans",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Omsettyans - Fethans",
+  "event.minecraft.raid.victory.full": "\uEBB3 Omsettyans - Trygh"
+}

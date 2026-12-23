@@ -1,0 +1,11 @@
+{
+  "language.name": "العربية",
+  "language.region": "العالم العربي",
+  "language.code": "ara_SA",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 تنين الاندر",
+  "entity.minecraft.wither": "\uEBB2 ويذر",
+  "event.minecraft.raid": "\uEBB3 غزو",
+  "event.minecraft.raid.defeat.full": "\uEBB3 غارة - هزيمة",
+  "event.minecraft.raid.victory.full": "\uEBB3 الغارة - النصر"
+}

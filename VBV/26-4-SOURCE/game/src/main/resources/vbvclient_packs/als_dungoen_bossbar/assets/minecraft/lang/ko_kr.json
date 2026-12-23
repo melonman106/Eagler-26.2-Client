@@ -1,0 +1,11 @@
+{
+  "language.name": "한국어",
+  "language.region": "Korean",
+  "language.code": "ko_kr",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 엔더 드래곤",
+  "entity.minecraft.wither": "\uEBB2 위더",
+  "event.minecraft.raid": "\uEBB3 습격",
+  "event.minecraft.raid.defeat.full": "\uEBB3 습격 - 패배",
+  "event.minecraft.raid.victory.full": "\uEBB3 습격 - 승리"
+}

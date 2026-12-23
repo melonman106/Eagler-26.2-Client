@@ -1,0 +1,11 @@
+{
+  "language.name": "Igbo",
+  "language.region": "Naigeria",
+  "language.code": "ibo_NG",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender Dragọn",
+  "entity.minecraft.wither": "\uEBB2 Akpọrọ",
+  "event.minecraft.raid": "\uEBB3 Wakporo",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

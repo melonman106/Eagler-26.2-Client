@@ -1,0 +1,11 @@
+{
+  "language.name": "Säggs’sch",
+  "language.region": "Saggsn",
+  "language.code": "sxu_DE",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdrache",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Üborrfall",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Überfall – Niederlage",
+  "event.minecraft.raid.victory.full": "\uEBB3 Überfall – Sieg"
+}

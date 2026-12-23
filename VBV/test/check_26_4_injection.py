@@ -183,6 +183,24 @@ check("VBVWorldMapScreen(screen)" in keys, "The M (World Map) hotkey was not ins
 check("event.key() == 86" not in keys and "event.key() == 77" not in keys,
       "The V/M hotkeys are still hardcoded, so they could not be rebound")
 
+# --- 26.4.1 key codes ---
+# 26.4.1 passes SDL HID scancodes in KeyEvent.key(), so every hotkey must convert the saved GLFW
+# key code before it is compared with an event key or given to a KeyMapping.
+keybinds_src = read(V / "VBVKeybinds.java")
+check("sdlScancode(" in keybinds_src and "glfwFromScancode(" in keybinds_src,
+      "VBVKeybinds must convert GLFW key codes to 26.4.1 SDL scancodes")
+check("event.key() == scancode" in keybinds_src,
+      "VBVKeybinds.matches must compare the event SDL scancode")
+extra_src = read(V / "VBVExtraFeatures.java")
+check("VBVKeybinds.sdlScancode(71)" in extra_src
+      and "VBVKeybinds.actionScancode(VBVKeybinds.GAMMA)" in extra_src
+      and "VBVKeybinds.actionScancode(VBVKeybinds.ZOOM)" in extra_src,
+      "The Gamma, Zoom and Voice key mappings must use 26.4.1 SDL scancodes")
+check("VBVKeybinds.sdlScancode(77)" in read(V / "VBVClient.java"),
+      "The Mod buttons key mapping must use the 26.4.1 SDL scancode for M")
+check("glfwFromScancode(event.key())" in read(V / "VBVKeybindConfigScreen.java"),
+      "The keybind capture screen must convert event SDL scancodes to GLFW key codes")
+
 # --- 26.4.1 native hooks ---
 for rel in (
     "net/minecraft/client/gui/Gui.java", "net/minecraft/client/gui/screens/Screen.java",

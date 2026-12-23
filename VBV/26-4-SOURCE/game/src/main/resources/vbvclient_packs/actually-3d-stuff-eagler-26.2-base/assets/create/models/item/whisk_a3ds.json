@@ -1,0 +1,118 @@
+{
+	"format_version": "1.21.11",
+	"credit": "Made with Blockbench",
+	"parent": "create:block/large_wheels",
+	"ambientocclusion": false,
+	"texture_size": [32, 32],
+	"textures": {
+		"0": "create:item/create/whisk",
+		"particle": "create:item/create/whisk"
+	},
+	"elements": [
+		{
+			"name": "Mixer wire 1",
+			"from": [2.5, -4, 8],
+			"to": [13.5, 6, 8],
+			"rotation": {"x": 0, "y": 22.5, "z": -180, "origin": [8, 4.5, 8]},
+			"faces": {
+				"north": {"uv": [5.5, 0, 11, 5], "texture": "#0"},
+				"south": {"uv": [5.5, 0, 11, 5], "texture": "#0"}
+			}
+		},
+		{
+			"name": "MixerCenter",
+			"from": [7, -4, 7],
+			"to": [9, 8, 9],
+			"rotation": {"x": 0, "y": 22.5, "z": -180, "origin": [8, 4.5, 8]},
+			"faces": {
+				"north": {"uv": [6, 10, 7, 16], "texture": "#0"},
+				"east": {"uv": [7, 10, 8, 16], "texture": "#0"},
+				"south": {"uv": [8, 10, 9, 16], "texture": "#0"},
+				"west": {"uv": [9, 10, 10, 16], "texture": "#0"},
+				"down": {"uv": [12, 3, 11, 4], "texture": "#0"}
+			}
+		},
+		{
+			"name": "Mixer wire 2",
+			"from": [8, -4, 2.5],
+			"to": [8, 6, 13.5],
+			"rotation": {"x": 0, "y": 22.5, "z": -180, "origin": [8, 4.5, 8]},
+			"faces": {
+				"east": {"uv": [5.5, 0, 11, 5], "texture": "#0"},
+				"west": {"uv": [11, 0, 5.5, 5], "texture": "#0"}
+			}
+		},
+		{
+			"name": "polebase",
+			"from": [5, 7, 5],
+			"to": [11, 9, 11],
+			"shade": false,
+			"rotation": {"x": 0, "y": 0, "z": 180, "origin": [8, 4.5, 8]},
+			"faces": {
+				"north": {"uv": [11, 1, 14, 2], "texture": "#0"},
+				"east": {"uv": [11, 1, 14, 2], "texture": "#0"},
+				"south": {"uv": [11, 1, 14, 2], "texture": "#0"},
+				"west": {"uv": [11, 1, 14, 2], "texture": "#0"},
+				"up": {"uv": [3, 13, 0, 10], "texture": "#0"},
+				"down": {"uv": [6, 10, 3, 13], "texture": "#0"}
+			}
+		}
+	],
+	"display": {
+		"thirdperson_righthand": {
+			"translation": [0, 4.75, 1.75],
+			"scale": [0.6, 0.6, 0.6]
+		},
+		"thirdperson_lefthand": {
+			"translation": [0, 4.75, 1.75],
+			"scale": [0.6, 0.6, 0.6]
+		},
+		"firstperson_righthand": {
+			"rotation": [0, -180, 0],
+			"translation": [1.25, 5.75, -3],
+			"scale": [0.8, 0.8, 0.8]
+		},
+		"firstperson_lefthand": {
+			"rotation": [0, -180, 0],
+			"translation": [1.25, 5.75, -3],
+			"scale": [0.8, 0.8, 0.8]
+		},
+		"ground": {
+			"translation": [0, 3, 0],
+			"scale": [0.25, 0.25, 0.25]
+		},
+		"gui": {
+			"rotation": [30, -135, 0],
+			"translation": [0, -2.25, 0],
+			"scale": [0.45, 0.45, 0.45]
+		},
+		"fixed": {
+			"translation": [0, -3, 0],
+			"scale": [0.5, 0.5, 0.5]
+		}
+	},
+	"groups": [
+		{
+			"name": "item",
+			"origin": [8, 8, 8],
+			"scope": 0,
+			"color": 0,
+			"children": [
+				{
+					"name": "mixerhead",
+					"origin": [8, 8, 8],
+					"scope": 0,
+					"color": 0,
+					"children": [0, 1, 2]
+				},
+				{
+					"name": "mechanical_press_head",
+					"origin": [8, 8, 8],
+					"scope": 0,
+					"color": 0,
+					"children": [3]
+				}
+			]
+		}
+	]
+}

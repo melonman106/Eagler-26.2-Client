@@ -1,0 +1,11 @@
+{
+  "language.name": "Українська",
+  "language.region": "Україна",
+  "language.code": "ukr_UA",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Дракон Енду",
+  "entity.minecraft.wither": "\uEBB2 Візер",
+  "event.minecraft.raid": "\uEBB3 Набіг",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Набіг — Поразка",
+  "event.minecraft.raid.victory.full": "\uEBB3 Набіг — Перемога"
+}

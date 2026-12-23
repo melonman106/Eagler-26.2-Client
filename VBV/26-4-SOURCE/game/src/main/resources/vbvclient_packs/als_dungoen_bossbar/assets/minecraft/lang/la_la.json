@@ -1,0 +1,11 @@
+{
+  "language.name": "Latina",
+  "language.region": "Latium",
+  "language.code": "lat_VA",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Draco Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Incursio",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Incursio - Strages",
+  "event.minecraft.raid.victory.full": "\uEBB3 Incursio - Victoria"
+}

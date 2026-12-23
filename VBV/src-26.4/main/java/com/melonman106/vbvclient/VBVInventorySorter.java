@@ -59,7 +59,7 @@ public final class VBVInventorySorter {
 
     /** Called by the container screen before its own key handling. */
     public static boolean handleKey(AbstractContainerScreen<?> screen, KeyEvent event) {
-        if (event == null || event.key() != VBVKeybinds.code(VBVKeybinds.SORT)) return false;
+        if (!VBVKeybinds.matches(VBVKeybinds.SORT, event)) return false;
         if (!enabled || screen == null) return false;
         // The creative menu's slots are not backed by the survival inventory layout.
         if (screen instanceof CreativeModeInventoryScreen) return false;

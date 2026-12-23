@@ -1,0 +1,136 @@
+package net.minecraft.world.level.levelgen;
+
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
+import java.util.stream.Stream;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderSet;
+import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.util.Util;
+import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.StructureManager;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.FixedBiomeSource;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
+import net.minecraft.world.level.levelgen.blending.Blender;
+import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
+import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings;
+import net.minecraft.world.level.levelgen.structure.StructureSet;
+
+public class FlatLevelSource extends ChunkGenerator {
+   public static final MapCodec<FlatLevelSource> CODEC = RecordCodecBuilder.mapCodec(
+      i -> i.group(FlatLevelGeneratorSettings.CODEC.fieldOf("settings").forGetter(FlatLevelSource::settings)).apply(i, i.stable(FlatLevelSource::new))
+   );
+   private final FlatLevelGeneratorSettings settings;
+
+   public FlatLevelSource(final FlatLevelGeneratorSettings generatorSettings) {
+      super(new FixedBiomeSource(generatorSettings.getBiome()), Util.memoize(generatorSettings::adjustGenerationSettings));
+      this.settings = generatorSettings;
+   }
+
+   @Override
+   public ChunkGeneratorStructureState createState(final HolderLookup<StructureSet> structureSets, final RandomState randomState, final long levelSeed) {
+      Stream<Holder<StructureSet>> structures = this.settings
+         .structureOverrides()
+         .map(HolderSet::stream)
+         .orElseGet(() -> structureSets.listElements().map(e -> (Holder<StructureSet>)e));
+      return ChunkGeneratorStructureState.createForFlat(randomState, levelSeed, this.getOrigin(randomState), this.biomeSource, structures);
+   }
+
+   @Override
+   protected MapCodec<? extends ChunkGenerator> codec() {
+      return CODEC;
+   }
+
+   public FlatLevelGeneratorSettings settings() {
+      return this.settings;
+   }
+
+   @Override
+   public int getSpawnHeight(final LevelHeightAccessor heightAccessor) {
+      return heightAccessor.getMinY() + Math.min(heightAccessor.getHeight(), this.settings.getLayers().size());
+   }
+
+   @Override
+   public CompletableFuture<ChunkAccess> buildTerrain(
+      final ChunkAccess chunk,
+      final Blender blender,
+      final RandomState randomState,
+      final StructureManager structureManager,
+      final WorldGenRegion carverBiomeRegion,
+      final Set<Holder<Biome>> possibleBiomes
+   ) {
+      List<BlockState> layers = this.settings.getLayers();
+      BlockPos.MutableBlockPos blockPos = new BlockPos.MutableBlockPos();
+
+      for (int layerIndex = 0; layerIndex < Math.min(chunk.getHeight(), layers.size()); layerIndex++) {
+         BlockState blockState = layers.get(layerIndex);
+         if (blockState != null) {
+            int y = chunk.getMinY() + layerIndex;
+
+            for (int x = 0; x < 16; x++) {
+               for (int z = 0; z < 16; z++) {
+                  chunk.setBlockState(blockPos.set(x, y, z), blockState);
+               }
+            }
+         }
+      }
+
+      return CompletableFuture.completedFuture(chunk);
+   }
+
+   @Override
+   public NoiseColumn getBaseColumn(final int x, final int z, final LevelHeightAccessor heightAccessor, final RandomState randomState) {
+      List<BlockState> layers = this.settings.getLayers();
+      int minY = heightAccessor.getMinY();
+      NoiseColumn noiseColumn = new NoiseColumn(minY, layers.size());
+
+      for (int y = 0; y < layers.size(); y++) {
+         BlockState block = layers.get(y);
+         if (block != null && !block.isAir()) {
+            if (block.getBlock() instanceof LiquidBlock) {
+               noiseColumn.setFluid(y + minY, block);
+            } else {
+               noiseColumn.setSolid(y + minY);
+            }
+         }
+      }
+
+      return noiseColumn;
+   }
+
+   @Override
+   public void addDebugScreenInfo(
+      final BiConsumer<String, String> addFact, final RandomState randomState, final BlockPos feetPos, final SamplerContext samplerContext
+   ) {
+   }
+
+   @Override
+   public void spawnOriginalMobs(final WorldGenRegion worldGenRegion) {
+   }
+
+   @Override
+   public int getMinY() {
+      return 0;
+   }
+
+   @Override
+   public int getGenDepth() {
+      return 384;
+   }
+
+   @Override
+   public int getSeaLevel() {
+      return -63;
+   }
+}

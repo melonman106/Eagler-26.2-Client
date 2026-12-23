@@ -1,0 +1,31 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "cases": [
+      {
+        "when": [
+          "gui"
+        ],
+        "model": {
+          "type": "minecraft:model",
+          "model": "minecraft:item/pink_petals_gui"
+        }
+      },
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "minecraft:item/pink_petals"
+        },
+        "when": [
+          "ground",
+          "on_shelf"
+        ]
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "minecraft:item/pink_petals_a3ds"
+    },
+    "property": "minecraft:display_context"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "language.name": "Euskara",
+  "language.region": "Euskal Herria",
+  "language.code": "eus_ES",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender dragoia",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Erasoaldia",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Erasoaldia - Porrota",
+  "event.minecraft.raid.victory.full": "\uEBB3 Erasoaldia - Garaipena"
+}

@@ -1,0 +1,11 @@
+{
+  "language.name": "Монгол",
+  "language.region": "Монгол Улс",
+  "language.code": "mon_MN",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ээндийн луу",
+  "entity.minecraft.wither": "\uEBB2 Витер",
+  "event.minecraft.raid": "\uEBB3 Довтолгоо",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Довтолгоо - Ялагдал",
+  "event.minecraft.raid.victory.full": "\uEBB3 Довтолгоо - Ялалт"
+}

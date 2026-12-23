@@ -1,0 +1,191 @@
+{
+	"credit": "Made with Blockbench",
+	"textureSize": [128, 128],
+	"texture": "textures/entity/armorstand/chess_pieces.png",
+	"models": [
+		{
+			"part": "base",
+			"id": "base",
+			"invertAxis": "xy",
+			"translate": [0, -12, 0],
+			"boxes": [
+				{
+					"coordinates": [-8, 0, -8, 16, 6, 16],
+					"uvNorth": [112, 48, 128, 54],
+					"uvEast": [112, 48, 128, 54],
+					"uvSouth": [112, 48, 128, 54],
+					"uvWest": [112, 48, 128, 54],
+					"uvUp": [128, 48, 112, 32],
+					"uvDown": [128, 32, 112, 48]
+				}
+			],
+			"animations": [
+				{
+					"zombie_body.sx": 0.5,
+					"zombie_body.sy": 0.5,
+					"zombie_body.sz": 0.5,
+					"zombie_head.sx": 0.75,
+					"zombie_head.sy": 0.75,
+					"zombie_head.sz": 0.75
+				}
+			]
+		},
+		{
+			"part": "body",
+			"id": "body",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0],
+			"submodels": [
+				{
+					"id": "chicken_jockey",
+					"invertAxis": "xy",
+					"translate": [0, 6, 0],
+					"submodels": [
+						{
+							"id": "zombie",
+							"invertAxis": "xy",
+							"translate": [0, -6, 1.5],
+							"submodels": [
+								{
+									"id": "zombie_head",
+									"invertAxis": "xy",
+									"translate": [0, 24, 0],
+									"boxes": [
+										{"coordinates": [-4, 0, -4, 8, 8, 8], "textureOffset": [64, 62]}
+									]
+								},
+								{
+									"id": "zombie_body",
+									"invertAxis": "xy",
+									"translate": [0, 24, 0],
+									"boxes": [
+										{"coordinates": [-4, -12, -2, 8, 12, 4], "textureOffset": [80, 78]}
+									],
+									"submodels": [
+										{
+											"id": "left_arm2",
+											"invertAxis": "xy",
+											"translate": [-5, -2, 0],
+											"rotate": [80, -5, 0],
+											"boxes": [
+												{"coordinates": [-3, -10, -2, 4, 12, 4], "textureOffset": [104, 78]}
+											]
+										},
+										{
+											"id": "right_arm2",
+											"invertAxis": "xy",
+											"translate": [5, -2, 0],
+											"rotate": [80, 5, 0],
+											"boxes": [
+												{"coordinates": [-1, -10, -2, 4, 12, 4], "textureOffset": [104, 78]}
+											]
+										},
+										{
+											"id": "left_leg2",
+											"invertAxis": "xy",
+											"translate": [-1.85, -12, 0],
+											"rotate": [75, 20, 0],
+											"boxes": [
+												{"coordinates": [-2.15, -12, -2, 4, 12, 4], "textureOffset": [64, 78]}
+											]
+										},
+										{
+											"id": "right_leg2",
+											"invertAxis": "xy",
+											"translate": [1.85, -12, 0],
+											"rotate": [75, -20, 0],
+											"boxes": [
+												{"coordinates": [-1.85, -12, -2, 4, 12, 4], "textureOffset": [64, 78]}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"id": "chicken",
+							"invertAxis": "xy",
+							"translate": [0, 0, 0],
+							"boxes": [
+								{"coordinates": [-2, 9, -6, 4, 6, 3], "textureOffset": [64, 94]},
+								{"coordinates": [-2, 11, -8, 4, 2, 2], "textureOffset": [78, 94]},
+								{"coordinates": [-1, 9, -7, 2, 2, 2], "textureOffset": [78, 98]},
+								{"coordinates": [-4, 7, -3, 1, 4, 6], "textureOffset": [88, 107]},
+								{"coordinates": [3, 7, -3, 1, 4, 6], "textureOffset": [88, 107]},
+								{"coordinates": [-3, 0.25, -2, 3, 5, 3], "textureOffset": [90, 94]},
+								{"coordinates": [0, 0.25, -2, 3, 5, 3], "textureOffset": [90, 94]}
+							],
+							"submodels": [
+								{
+									"id": "chicken_body",
+									"invertAxis": "xy",
+									"translate": [0, 8, 0],
+									"rotate": [-90, 0, 0],
+									"boxes": [
+										{"coordinates": [-3, -4, -3, 6, 8, 6], "textureOffset": [64, 103]}
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		{
+			"part": "head",
+			"id": "head",
+			"invertAxis": "xy",
+			"translate": [0, -23, 0]
+		},
+		{
+			"part": "headwear",
+			"id": "head",
+			"invertAxis": "xy",
+			"translate": [0, -23, 0]
+		},
+		{
+			"part": "left_arm",
+			"id": "left_arm",
+			"invertAxis": "xy",
+			"mirrorTexture": "u",
+			"translate": [5, -22, 0]
+		},
+		{
+			"part": "right_arm",
+			"id": "right_arm",
+			"invertAxis": "xy",
+			"translate": [-5, -22, 0]
+		},
+		{
+			"part": "left_leg",
+			"id": "left_leg",
+			"invertAxis": "xy",
+			"mirrorTexture": "u",
+			"translate": [1.85, -12, 0]
+		},
+		{
+			"part": "right_leg",
+			"id": "right_leg",
+			"invertAxis": "xy",
+			"translate": [-1.85, -12, 0]
+		},
+		{
+			"part": "right",
+			"id": "right",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		},
+		{
+			"part": "left",
+			"id": "left",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		},
+		{
+			"part": "waist",
+			"id": "waist",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		}
+	]
+}

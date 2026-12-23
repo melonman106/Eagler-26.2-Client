@@ -1,0 +1,11 @@
+{
+  "language.name": "Íslenska",
+  "language.region": "Ísland",
+  "language.code": "isl_IS",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Endadreki",
+  "entity.minecraft.wither": "\uEBB2 Viðrini",
+  "event.minecraft.raid": "\uEBB3 Árás",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Árás - Ósigur",
+  "event.minecraft.raid.victory.full": "\uEBB3 Árás - Sigur"
+}

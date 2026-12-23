@@ -1,0 +1,11 @@
+{
+  "language.name": "Ido",
+  "language.region": "Idia",
+  "language.code": "ido",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender drako",
+  "entity.minecraft.wither": "\uEBB2 Withero",
+  "event.minecraft.raid": "\uEBB3 Invado",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Invalo - Venki",
+  "event.minecraft.raid.victory.full": "\uEBB3 Invalo - Venko"
+}

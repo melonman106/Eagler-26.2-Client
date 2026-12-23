@@ -1,0 +1,11 @@
+{
+  "language.name": "Afrikaans",
+  "language.region": "Suid-Afrika",
+  "language.code": "afr_ZA",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdraak",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Strooptog",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Strooptog - Nederlaag",
+  "event.minecraft.raid.victory.full": "\uEBB3 Strooptog - Oorwinning"
+}

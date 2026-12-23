@@ -1,0 +1,436 @@
+package net.minecraft.core.registries;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
+import java.util.function.Consumer;
+import net.minecraft.advancements.predicates.entity.EntitySubPredicate;
+import net.minecraft.advancements.predicates.entity.EntitySubPredicates;
+import net.minecraft.advancements.triggers.CriteriaTriggers;
+import net.minecraft.advancements.triggers.CriterionTrigger;
+import net.minecraft.commands.arguments.SerializableArgument;
+import net.minecraft.commands.arguments.SerializableArgumentTypes;
+import net.minecraft.commands.suggestions.SerializableCustomSuggestion;
+import net.minecraft.commands.suggestions.SerializableSuggestionTypes;
+import net.minecraft.core.DefaultedRegistry;
+import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponentInitializers;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.component.predicates.DataComponentPredicate;
+import net.minecraft.core.component.predicates.DataComponentPredicates;
+import net.minecraft.core.dispenser.DispenseBehavior;
+import net.minecraft.core.dispenser.DispenseBehaviorTypes;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.gametest.framework.BuiltinTestFunctions;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestInstance;
+import net.minecraft.gametest.framework.TestEnvironmentDefinition;
+import net.minecraft.network.chat.numbers.NumberFormatType;
+import net.minecraft.network.chat.numbers.NumberFormatTypes;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.dialog.Dialog;
+import net.minecraft.server.dialog.DialogTypes;
+import net.minecraft.server.dialog.action.Action;
+import net.minecraft.server.dialog.action.ActionTypes;
+import net.minecraft.server.dialog.body.DialogBody;
+import net.minecraft.server.dialog.body.DialogBodyTypes;
+import net.minecraft.server.dialog.input.InputControl;
+import net.minecraft.server.dialog.input.InputControlTypes;
+import net.minecraft.server.jsonrpc.IncomingRpcMethod;
+import net.minecraft.server.jsonrpc.IncomingRpcMethods;
+import net.minecraft.server.jsonrpc.OutgoingRpcMethod;
+import net.minecraft.server.jsonrpc.OutgoingRpcMethods;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.PermissionCheckTypes;
+import net.minecraft.server.permissions.PermissionTypes;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.stats.StatType;
+import net.minecraft.stats.Stats;
+import net.minecraft.util.context.ContextKeySet;
+import net.minecraft.util.debug.DebugSubscription;
+import net.minecraft.util.debug.DebugSubscriptions;
+import net.minecraft.util.valueproviders.FloatProvider;
+import net.minecraft.util.valueproviders.FloatProviders;
+import net.minecraft.util.valueproviders.IntProvider;
+import net.minecraft.util.valueproviders.IntProviders;
+import net.minecraft.world.attribute.AttributeType;
+import net.minecraft.world.attribute.AttributeTypes;
+import net.minecraft.world.attribute.EnvironmentAttribute;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.sensing.SensorType;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.entity.npc.villager.VillagerType;
+import net.minecraft.world.entity.schedule.Activity;
+import net.minecraft.world.entity.variant.SpawnCondition;
+import net.minecraft.world.entity.variant.SpawnConditions;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.Potion;
+import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.consume_effects.ConsumeEffect;
+import net.minecraft.world.item.crafting.RecipeBookCategories;
+import net.minecraft.world.item.crafting.RecipeBookCategory;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.RecipeSerializers;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
+import net.minecraft.world.item.crafting.display.RecipeDisplays;
+import net.minecraft.world.item.crafting.display.SlotDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplays;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
+import net.minecraft.world.item.enchantment.LevelBasedValue;
+import net.minecraft.world.item.enchantment.effects.EnchantmentEntityEffect;
+import net.minecraft.world.item.enchantment.effects.EnchantmentLocationBasedEffect;
+import net.minecraft.world.item.enchantment.effects.EnchantmentValueEffect;
+import net.minecraft.world.item.enchantment.providers.EnchantmentProvider;
+import net.minecraft.world.item.enchantment.providers.EnchantmentProviderTypes;
+import net.minecraft.world.item.slot.SlotSource;
+import net.minecraft.world.item.slot.SlotSources;
+import net.minecraft.world.level.biome.BiomeSource;
+import net.minecraft.world.level.biome.BiomeSources;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.entity.BlockEntityTypes;
+import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.chunk.ChunkGenerators;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.gameevent.PositionSourceType;
+import net.minecraft.world.level.gamerules.GameRule;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicateType;
+import net.minecraft.world.level.levelgen.carver.WorldCarver;
+import net.minecraft.world.level.levelgen.carver.WorldCarverTypes;
+import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
+import net.minecraft.world.level.levelgen.densityfunction.DensityFunctions;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.FeatureTypes;
+import net.minecraft.world.level.levelgen.feature.featuresize.FeatureSizeType;
+import net.minecraft.world.level.levelgen.feature.foliageplacers.FoliagePlacerType;
+import net.minecraft.world.level.levelgen.feature.rootplacers.RootPlacerType;
+import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProviderTypes;
+import net.minecraft.world.level.levelgen.feature.treedecorators.TreeDecoratorType;
+import net.minecraft.world.level.levelgen.feature.trunkplacers.TrunkPlacerType;
+import net.minecraft.world.level.levelgen.heightproviders.HeightProviderType;
+import net.minecraft.world.level.levelgen.material.MaterialRules;
+import net.minecraft.world.level.levelgen.material.condition.MaterialCondition;
+import net.minecraft.world.level.levelgen.material.rule.MaterialRule;
+import net.minecraft.world.level.levelgen.placement.PlacementModifier;
+import net.minecraft.world.level.levelgen.placement.PlacementModifierTypes;
+import net.minecraft.world.level.levelgen.structure.StructureType;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
+import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
+import net.minecraft.world.level.levelgen.structure.placement.StructurePlacements;
+import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElementType;
+import net.minecraft.world.level.levelgen.structure.pools.alias.PoolAliasBinding;
+import net.minecraft.world.level.levelgen.structure.pools.alias.PoolAliasBindings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.PosRuleTestType;
+import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTest;
+import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTestTypes;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorTypes;
+import net.minecraft.world.level.levelgen.structure.templatesystem.rule.blockentity.RuleBlockEntityModifierType;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.saveddata.maps.MapDecorationType;
+import net.minecraft.world.level.saveddata.maps.MapDecorationTypes;
+import net.minecraft.world.level.storage.loot.entries.LootPoolEntries;
+import net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer;
+import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
+import net.minecraft.world.level.storage.loot.functions.LootItemFunctions;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+import net.minecraft.world.level.storage.loot.predicates.LootItemConditionTypes;
+import net.minecraft.world.level.storage.loot.providers.nbt.NbtProvider;
+import net.minecraft.world.level.storage.loot.providers.nbt.NbtProviders;
+import net.minecraft.world.level.storage.loot.providers.number.floats.ContextFloatProvider;
+import net.minecraft.world.level.storage.loot.providers.number.floats.ContextFloatProviderTypes;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProvider;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviderTypes;
+import net.minecraft.world.level.storage.loot.providers.score.ScoreboardNameProvider;
+import net.minecraft.world.level.storage.loot.providers.score.ScoreboardNameProviders;
+
+public class BuiltInRegistries {
+   private static final BuiltinRegistryBuilder BUILDER = new BuiltinRegistryBuilder(Registries.ROOT_REGISTRY_NAME);
+   public static final DataComponentInitializers DATA_COMPONENT_INITIALIZERS = new DataComponentInitializers();
+   public static final DefaultedRegistry<GameEvent> GAME_EVENT = BUILDER.registerDefaulted(
+      Registries.GAME_EVENT, "step", BuiltinRegistryBuilder.staticFieldBootstrap(() -> GameEvent.BLOCK_ACTIVATE)
+   );
+   public static final Registry<SoundEvent> SOUND_EVENT = BUILDER.registerSimple(
+      Registries.SOUND_EVENT, BuiltinRegistryBuilder.staticFieldBootstrap(() -> SoundEvents.ITEM_PICKUP)
+   );
+   public static final DefaultedRegistry<Fluid> FLUID = BUILDER.registerDefaultedWithIntrusiveHolders(
+      Registries.FLUID, "empty", BuiltinRegistryBuilder.staticFieldBootstrap(() -> Fluids.EMPTY)
+   );
+   public static final Registry<MobEffect> MOB_EFFECT = BUILDER.registerSimple(
+      Registries.MOB_EFFECT, BuiltinRegistryBuilder.staticFieldBootstrap(() -> MobEffects.SPEED)
+   );
+   public static final Registry<MapCodec<? extends DispenseBehavior>> DISPENSE_BEHAVIOR_TYPE = BUILDER.registerSimple(
+      Registries.DISPENSE_BEHAVIOR_TYPE, DispenseBehaviorTypes::bootstrap
+   );
+   public static final DefaultedRegistry<Block> BLOCK = BUILDER.registerDefaultedWithIntrusiveHolders(
+      Registries.BLOCK, "air", BuiltinRegistryBuilder.staticFieldBootstrap(() -> Blocks.AIR)
+   );
+   public static final Registry<DebugSubscription<?>> DEBUG_SUBSCRIPTION = BUILDER.registerSimple(
+      Registries.DEBUG_SUBSCRIPTION, BuiltinRegistryBuilder.staticFieldBootstrap(() -> DebugSubscriptions.DEDICATED_SERVER_TICK_TIME)
+   );
+   public static final DefaultedRegistry<EntityType<?>> ENTITY_TYPE = BUILDER.registerDefaultedWithIntrusiveHolders(
+      Registries.ENTITY_TYPE, "pig", BuiltinRegistryBuilder.staticFieldBootstrap(() -> EntityTypes.PIG)
+   );
+   public static final DefaultedRegistry<Item> ITEM = BUILDER.registerDefaultedWithIntrusiveHolders(
+      Registries.ITEM, "air", BuiltinRegistryBuilder.staticFieldBootstrap(() -> Items.AIR)
+   );
+   public static final Registry<Potion> POTION = BUILDER.registerSimple(Registries.POTION, BuiltinRegistryBuilder.staticFieldBootstrap(() -> Potions.WATER));
+   public static final Registry<ParticleType<?>> PARTICLE_TYPE = BUILDER.registerSimple(
+      Registries.PARTICLE_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> ParticleTypes.BLOCK)
+   );
+   public static final Registry<BlockEntityType<?>> BLOCK_ENTITY_TYPE = BUILDER.registerSimpleWithIntrusiveHolders(
+      Registries.BLOCK_ENTITY_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> BlockEntityTypes.FURNACE)
+   );
+   public static final Registry<Identifier> CUSTOM_STAT = BUILDER.registerSimple(
+      Registries.CUSTOM_STAT, BuiltinRegistryBuilder.staticFieldBootstrap(() -> Stats.JUMP)
+   );
+   public static final DefaultedRegistry<ChunkStatus> CHUNK_STATUS = BUILDER.registerDefaulted(
+      Registries.CHUNK_STATUS, "empty", BuiltinRegistryBuilder.staticFieldBootstrap(() -> ChunkStatus.EMPTY)
+   );
+   public static final Registry<MapCodec<? extends RuleTest>> RULE_TEST_TYPE = BUILDER.registerSimple(Registries.RULE_TEST_TYPE, RuleTestTypes::bootstrap);
+   public static final Registry<RuleBlockEntityModifierType<?>> RULE_BLOCK_ENTITY_MODIFIER = BUILDER.registerSimple(
+      Registries.RULE_BLOCK_ENTITY_MODIFIER, BuiltinRegistryBuilder.staticFieldBootstrap(() -> RuleBlockEntityModifierType.PASSTHROUGH)
+   );
+   public static final Registry<PosRuleTestType<?>> POS_RULE_TEST = BUILDER.registerSimple(
+      Registries.POS_RULE_TEST, BuiltinRegistryBuilder.staticFieldBootstrap(() -> PosRuleTestType.ALWAYS_TRUE_TEST)
+   );
+   public static final Registry<MenuType<?>> MENU = BUILDER.registerSimple(Registries.MENU, BuiltinRegistryBuilder.staticFieldBootstrap(() -> MenuType.ANVIL));
+   public static final Registry<RecipeType<?>> RECIPE_TYPE = BUILDER.registerSimple(
+      Registries.RECIPE_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> RecipeType.CRAFTING)
+   );
+   public static final Registry<RecipeSerializer<?>> RECIPE_SERIALIZER = BUILDER.registerSimple(Registries.RECIPE_SERIALIZER, RecipeSerializers::bootstrap);
+   public static final Registry<Attribute> ATTRIBUTE = BUILDER.registerSimple(
+      Registries.ATTRIBUTE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> Attributes.MAX_HEALTH)
+   );
+   public static final Registry<PositionSourceType<?>> POSITION_SOURCE_TYPE = BUILDER.registerSimple(
+      Registries.POSITION_SOURCE_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> PositionSourceType.BLOCK)
+   );
+   public static final Registry<SerializableArgument.Type<?>> COMMAND_ARGUMENT_TYPE = BUILDER.registerSimple(
+      Registries.COMMAND_ARGUMENT_TYPE, SerializableArgumentTypes::bootstrap
+   );
+   public static final Registry<SerializableCustomSuggestion.Type<?>> COMMAND_SUGGESTION_TYPE = BUILDER.registerSimple(
+      Registries.COMMAND_SUGGESTION_TYPE, SerializableSuggestionTypes::bootstrap
+   );
+   public static final Registry<StatType<?>> STAT_TYPE = BUILDER.registerSimple(
+      Registries.STAT_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> Stats.ITEM_USED)
+   );
+   public static final DefaultedRegistry<VillagerType> VILLAGER_TYPE = BUILDER.registerDefaulted(Registries.VILLAGER_TYPE, "plains", VillagerType::bootstrap);
+   public static final DefaultedRegistry<VillagerProfession> VILLAGER_PROFESSION = BUILDER.registerDefaulted(
+      Registries.VILLAGER_PROFESSION, "none", VillagerProfession::bootstrap
+   );
+   public static final Registry<PoiType> POINT_OF_INTEREST_TYPE = BUILDER.registerSimple(
+      Registries.POINT_OF_INTEREST_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> PoiTypes.LIGHTNING_ROD)
+   );
+   public static final DefaultedRegistry<MemoryModuleType<?>> MEMORY_MODULE_TYPE = BUILDER.registerDefaulted(
+      Registries.MEMORY_MODULE_TYPE, "dummy", BuiltinRegistryBuilder.staticFieldBootstrap(() -> MemoryModuleType.DUMMY)
+   );
+   public static final DefaultedRegistry<SensorType<?>> SENSOR_TYPE = BUILDER.registerDefaulted(
+      Registries.SENSOR_TYPE, "dummy", BuiltinRegistryBuilder.staticFieldBootstrap(() -> SensorType.DUMMY)
+   );
+   public static final Registry<Activity> ACTIVITY = BUILDER.registerSimple(
+      Registries.ACTIVITY, BuiltinRegistryBuilder.staticFieldBootstrap(() -> Activity.IDLE)
+   );
+   public static final Registry<MapCodec<? extends LootPoolEntryContainer>> LOOT_POOL_ENTRY_TYPE = BUILDER.registerSimple(
+      Registries.LOOT_POOL_ENTRY_TYPE, LootPoolEntries::bootstrap
+   );
+   public static final Registry<MapCodec<? extends LootItemFunction>> LOOT_FUNCTION_TYPE = BUILDER.registerSimple(
+      Registries.LOOT_FUNCTION_TYPE, LootItemFunctions::bootstrap
+   );
+   public static final Registry<MapCodec<? extends LootItemCondition>> LOOT_CONDITION_TYPE = BUILDER.registerSimple(
+      Registries.LOOT_CONDITION_TYPE, LootItemConditionTypes::bootstrap
+   );
+   public static final Registry<MapCodec<? extends ContextFloatProvider>> CONTEXT_FLOAT_PROVIDER_TYPE = BUILDER.registerSimple(
+      Registries.CONTEXT_FLOAT_PROVIDER_TYPE, ContextFloatProviderTypes::bootstrap
+   );
+   public static final Registry<MapCodec<? extends ContextIntProvider>> CONTEXT_INT_PROVIDER_TYPE = BUILDER.registerSimple(
+      Registries.CONTEXT_INT_PROVIDER_TYPE, ContextIntProviderTypes::bootstrap
+   );
+   public static final Registry<MapCodec<? extends NbtProvider>> LOOT_NBT_PROVIDER_TYPE = BUILDER.registerSimple(
+      Registries.LOOT_NBT_PROVIDER_TYPE, NbtProviders::bootstrap
+   );
+   public static final Registry<MapCodec<? extends ScoreboardNameProvider>> LOOT_SCORE_PROVIDER_TYPE = BUILDER.registerSimple(
+      Registries.LOOT_SCORE_PROVIDER_TYPE, ScoreboardNameProviders::bootstrap
+   );
+   public static final Registry<MapCodec<? extends FloatProvider>> FLOAT_PROVIDER_TYPE = BUILDER.registerSimple(
+      Registries.FLOAT_PROVIDER_TYPE, FloatProviders::bootstrap
+   );
+   public static final Registry<MapCodec<? extends IntProvider>> INT_PROVIDER_TYPE = BUILDER.registerSimple(
+      Registries.INT_PROVIDER_TYPE, IntProviders::bootstrap
+   );
+   public static final Registry<HeightProviderType<?>> HEIGHT_PROVIDER_TYPE = BUILDER.registerSimple(
+      Registries.HEIGHT_PROVIDER_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> HeightProviderType.CONSTANT)
+   );
+   public static final Registry<BlockPredicateType<?>> BLOCK_PREDICATE_TYPE = BUILDER.registerSimple(
+      Registries.BLOCK_PREDICATE_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> BlockPredicateType.NOT)
+   );
+   public static final Registry<MapCodec<? extends WorldCarver>> CARVER_TYPE = BUILDER.registerSimple(Registries.CARVER_TYPE, WorldCarverTypes::bootstrap);
+   public static final Registry<MapCodec<? extends Feature>> FEATURE_TYPE = BUILDER.registerSimple(Registries.FEATURE_TYPE, FeatureTypes::bootstrap);
+   public static final Registry<MapCodec<? extends StructurePlacement>> STRUCTURE_PLACEMENT = BUILDER.registerSimple(
+      Registries.STRUCTURE_PLACEMENT, StructurePlacements::bootstrap
+   );
+   public static final Registry<StructurePieceType> STRUCTURE_PIECE = BUILDER.registerSimple(
+      Registries.STRUCTURE_PIECE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> StructurePieceType.MINE_SHAFT_ROOM)
+   );
+   public static final Registry<StructureType<?>> STRUCTURE_TYPE = BUILDER.registerSimple(
+      Registries.STRUCTURE_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> StructureType.JIGSAW)
+   );
+   public static final Registry<MapCodec<? extends PlacementModifier>> PLACEMENT_MODIFIER_TYPE = BUILDER.registerSimple(
+      Registries.PLACEMENT_MODIFIER_TYPE, PlacementModifierTypes::bootstrap
+   );
+   public static final Registry<MapCodec<? extends BlockStateProvider>> BLOCK_STATE_PROVIDER_TYPE = BUILDER.registerSimple(
+      Registries.BLOCK_STATE_PROVIDER_TYPE, BlockStateProviderTypes::bootstrap
+   );
+   public static final Registry<FoliagePlacerType<?>> FOLIAGE_PLACER_TYPE = BUILDER.registerSimple(
+      Registries.FOLIAGE_PLACER_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> FoliagePlacerType.BLOB_FOLIAGE_PLACER)
+   );
+   public static final Registry<TrunkPlacerType<?>> TRUNK_PLACER_TYPE = BUILDER.registerSimple(
+      Registries.TRUNK_PLACER_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> TrunkPlacerType.STRAIGHT_TRUNK_PLACER)
+   );
+   public static final Registry<RootPlacerType<?>> ROOT_PLACER_TYPE = BUILDER.registerSimple(
+      Registries.ROOT_PLACER_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> RootPlacerType.MANGROVE_ROOT_PLACER)
+   );
+   public static final Registry<TreeDecoratorType<?>> TREE_DECORATOR_TYPE = BUILDER.registerSimple(
+      Registries.TREE_DECORATOR_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> TreeDecoratorType.LEAVE_VINE)
+   );
+   public static final Registry<FeatureSizeType<?>> FEATURE_SIZE_TYPE = BUILDER.registerSimple(
+      Registries.FEATURE_SIZE_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> FeatureSizeType.TWO_LAYERS_FEATURE_SIZE)
+   );
+   public static final Registry<MapCodec<? extends BiomeSource>> BIOME_SOURCE = BUILDER.registerSimple(Registries.BIOME_SOURCE, BiomeSources::bootstrap);
+   public static final Registry<MapCodec<? extends ChunkGenerator>> CHUNK_GENERATOR = BUILDER.registerSimple(
+      Registries.CHUNK_GENERATOR, ChunkGenerators::bootstrap
+   );
+   public static final Registry<MapCodec<? extends MaterialCondition>> MATERIAL_CONDITION_TYPE = BUILDER.registerSimple(
+      Registries.MATERIAL_CONDITION_TYPE, MaterialRules::bootstrapConditions
+   );
+   public static final Registry<MapCodec<? extends MaterialRule>> MATERIAL_RULE_TYPE = BUILDER.registerSimple(
+      Registries.MATERIAL_RULE_TYPE, MaterialRules::bootstrapRules
+   );
+   public static final Registry<MapCodec<? extends DensityFunction>> DENSITY_FUNCTION_TYPE = BUILDER.registerSimple(
+      Registries.DENSITY_FUNCTION_TYPE, DensityFunctions::bootstrap
+   );
+   public static final Registry<MapCodec<? extends StructureProcessor>> STRUCTURE_PROCESSOR = BUILDER.registerSimple(
+      Registries.STRUCTURE_PROCESSOR, StructureProcessorTypes::bootstrap
+   );
+   public static final Registry<StructurePoolElementType<?>> STRUCTURE_POOL_ELEMENT = BUILDER.registerSimple(
+      Registries.STRUCTURE_POOL_ELEMENT, BuiltinRegistryBuilder.staticFieldBootstrap(() -> StructurePoolElementType.EMPTY)
+   );
+   public static final Registry<MapCodec<? extends PoolAliasBinding>> POOL_ALIAS_BINDING_TYPE = BUILDER.registerSimple(
+      Registries.POOL_ALIAS_BINDING, PoolAliasBindings::bootstrap
+   );
+   public static final Registry<CreativeModeTab> CREATIVE_MODE_TAB = BUILDER.registerSimple(Registries.CREATIVE_MODE_TAB, CreativeModeTabs::bootstrap);
+   public static final Registry<CriterionTrigger<?>> TRIGGER_TYPES = BUILDER.registerSimple(
+      Registries.TRIGGER_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> CriteriaTriggers.IMPOSSIBLE)
+   );
+   public static final Registry<NumberFormatType<?>> NUMBER_FORMAT_TYPE = BUILDER.registerSimple(Registries.NUMBER_FORMAT_TYPE, NumberFormatTypes::bootstrap);
+   public static final Registry<DataComponentType<?>> DATA_COMPONENT_TYPE = BUILDER.registerSimple(
+      Registries.DATA_COMPONENT_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> DataComponents.CUSTOM_DATA)
+   );
+   public static final Registry<GameRule<?>> GAME_RULE = BUILDER.registerSimple(
+      Registries.GAME_RULE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> GameRules.ADVANCE_TIME)
+   );
+   public static final Registry<Codec<? extends EntitySubPredicate>> ENTITY_SUB_PREDICATE_TYPE = BUILDER.registerSimple(
+      Registries.ENTITY_SUB_PREDICATE_TYPE, EntitySubPredicates::bootstrap
+   );
+   public static final Registry<DataComponentPredicate.Type<?>> DATA_COMPONENT_PREDICATE_TYPE = BUILDER.registerSimple(
+      Registries.DATA_COMPONENT_PREDICATE_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> DataComponentPredicates.DAMAGE)
+   );
+   public static final Registry<MapDecorationType> MAP_DECORATION_TYPE = BUILDER.registerSimple(
+      Registries.MAP_DECORATION_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> MapDecorationTypes.PLAYER)
+   );
+   public static final Registry<DataComponentType<?>> ENCHANTMENT_EFFECT_COMPONENT_TYPE = BUILDER.registerSimple(
+      Registries.ENCHANTMENT_EFFECT_COMPONENT_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> EnchantmentEffectComponents.DAMAGE_PROTECTION)
+   );
+   public static final Registry<MapCodec<? extends LevelBasedValue>> ENCHANTMENT_LEVEL_BASED_VALUE_TYPE = BUILDER.registerSimple(
+      Registries.ENCHANTMENT_LEVEL_BASED_VALUE_TYPE, LevelBasedValue::bootstrap
+   );
+   public static final Registry<MapCodec<? extends EnchantmentEntityEffect>> ENCHANTMENT_ENTITY_EFFECT_TYPE = BUILDER.registerSimple(
+      Registries.ENCHANTMENT_ENTITY_EFFECT_TYPE, EnchantmentEntityEffect::bootstrap
+   );
+   public static final Registry<MapCodec<? extends EnchantmentLocationBasedEffect>> ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE = BUILDER.registerSimple(
+      Registries.ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE, EnchantmentLocationBasedEffect::bootstrap
+   );
+   public static final Registry<MapCodec<? extends EnchantmentValueEffect>> ENCHANTMENT_VALUE_EFFECT_TYPE = BUILDER.registerSimple(
+      Registries.ENCHANTMENT_VALUE_EFFECT_TYPE, EnchantmentValueEffect::bootstrap
+   );
+   public static final Registry<MapCodec<? extends EnchantmentProvider>> ENCHANTMENT_PROVIDER_TYPE = BUILDER.registerSimple(
+      Registries.ENCHANTMENT_PROVIDER_TYPE, EnchantmentProviderTypes::bootstrap
+   );
+   public static final Registry<ConsumeEffect.Type<?>> CONSUME_EFFECT_TYPE = BUILDER.registerSimple(
+      Registries.CONSUME_EFFECT_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> ConsumeEffect.Type.APPLY_EFFECTS)
+   );
+   public static final Registry<RecipeDisplay.Type<?>> RECIPE_DISPLAY = BUILDER.registerSimple(Registries.RECIPE_DISPLAY, RecipeDisplays::bootstrap);
+   public static final Registry<SlotDisplay.Type<?>> SLOT_DISPLAY = BUILDER.registerSimple(Registries.SLOT_DISPLAY, SlotDisplays::bootstrap);
+   public static final Registry<RecipeBookCategory> RECIPE_BOOK_CATEGORY = BUILDER.registerSimple(
+      Registries.RECIPE_BOOK_CATEGORY, BuiltinRegistryBuilder.staticFieldBootstrap(() -> RecipeBookCategories.CAMPFIRE)
+   );
+   public static final Registry<TicketType> TICKET_TYPE = BUILDER.registerSimple(
+      Registries.TICKET_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> TicketType.UNKNOWN)
+   );
+   public static final Registry<IncomingRpcMethod<?, ?>> INCOMING_RPC_METHOD = BUILDER.registerSimple(
+      Registries.INCOMING_RPC_METHOD, IncomingRpcMethods::bootstrap
+   );
+   public static final Registry<OutgoingRpcMethod<?, ?>> OUTGOING_RPC_METHOD = BUILDER.registerSimple(
+      Registries.OUTGOING_RPC_METHOD, BuiltinRegistryBuilder.staticFieldBootstrap(() -> OutgoingRpcMethods.SERVER_STARTED)
+   );
+   public static final Registry<MapCodec<? extends TestEnvironmentDefinition<?>>> TEST_ENVIRONMENT_DEFINITION_TYPE = BUILDER.registerSimple(
+      Registries.TEST_ENVIRONMENT_DEFINITION_TYPE, TestEnvironmentDefinition::bootstrap
+   );
+   public static final Registry<MapCodec<? extends GameTestInstance>> TEST_INSTANCE_TYPE = BUILDER.registerSimple(
+      Registries.TEST_INSTANCE_TYPE, GameTestInstance::bootstrap
+   );
+   public static final Registry<MapCodec<? extends SpawnCondition>> SPAWN_CONDITION_TYPE = BUILDER.registerSimple(
+      Registries.SPAWN_CONDITION_TYPE, SpawnConditions::bootstrap
+   );
+   public static final Registry<MapCodec<? extends Dialog>> DIALOG_TYPE = BUILDER.registerSimple(Registries.DIALOG_TYPE, DialogTypes::bootstrap);
+   public static final Registry<MapCodec<? extends Action>> DIALOG_ACTION_TYPE = BUILDER.registerSimple(Registries.DIALOG_ACTION_TYPE, ActionTypes::bootstrap);
+   public static final Registry<MapCodec<? extends InputControl>> INPUT_CONTROL_TYPE = BUILDER.registerSimple(
+      Registries.INPUT_CONTROL_TYPE, InputControlTypes::bootstrap
+   );
+   public static final Registry<MapCodec<? extends DialogBody>> DIALOG_BODY_TYPE = BUILDER.registerSimple(
+      Registries.DIALOG_BODY_TYPE, DialogBodyTypes::bootstrap
+   );
+   public static final Registry<MapCodec<? extends Permission>> PERMISSION_TYPE = BUILDER.registerSimple(Registries.PERMISSION_TYPE, PermissionTypes::bootstrap);
+   public static final Registry<MapCodec<? extends PermissionCheck>> PERMISSION_CHECK_TYPE = BUILDER.registerSimple(
+      Registries.PERMISSION_CHECK_TYPE, PermissionCheckTypes::bootstrap
+   );
+   public static final Registry<EnvironmentAttribute<?>> ENVIRONMENT_ATTRIBUTE = BUILDER.registerSimple(
+      Registries.ENVIRONMENT_ATTRIBUTE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> EnvironmentAttributes.RESPAWN_ANCHOR_WORKS)
+   );
+   public static final Registry<AttributeType<?>> ATTRIBUTE_TYPE = BUILDER.registerSimple(
+      Registries.ATTRIBUTE_TYPE, BuiltinRegistryBuilder.staticFieldBootstrap(() -> AttributeTypes.BOOLEAN)
+   );
+   public static final Registry<MapCodec<? extends SlotSource>> SLOT_SOURCE_TYPE = BUILDER.registerSimple(Registries.SLOT_SOURCE_TYPE, SlotSources::bootstrap);
+   public static final Registry<ContextKeySet> CONTEXT_KEY_SET = BUILDER.registerSimple(
+      Registries.CONTEXT_KEY_SET, BuiltinRegistryBuilder.staticFieldBootstrap(() -> LootContextParamSets.ALL_PARAMS)
+   );
+   public static final Registry<Consumer<GameTestHelper>> TEST_FUNCTION = BUILDER.registerSimple(Registries.TEST_FUNCTION, BuiltinTestFunctions::bootstrap);
+   public static final Registry<? extends Registry<?>> REGISTRY = BUILDER.build();
+
+   public static void bootStrap() {
+      BUILDER.bootStrap();
+   }
+}

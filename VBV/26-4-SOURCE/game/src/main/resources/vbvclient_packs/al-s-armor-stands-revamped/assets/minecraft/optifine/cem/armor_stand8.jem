@@ -1,0 +1,123 @@
+{
+	"credit": "Made with Blockbench",
+	"textureSize": [128, 128],
+	"texture": "textures/entity/armorstand/chess_pieces.png",
+	"models": [
+		{
+			"part": "base",
+			"id": "base",
+			"invertAxis": "xy",
+			"translate": [0, -12, 0],
+			"boxes": [
+				{
+					"coordinates": [-8, 0, -8, 16, 6, 16],
+					"uvNorth": [112, 48, 128, 54],
+					"uvEast": [112, 48, 128, 54],
+					"uvSouth": [112, 48, 128, 54],
+					"uvWest": [112, 48, 128, 54],
+					"uvUp": [128, 48, 112, 32],
+					"uvDown": [128, 32, 112, 48]
+				}
+			]
+		},
+		{
+			"part": "body",
+			"id": "body",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0],
+			"submodels": [
+				{
+					"id": "mage",
+					"invertAxis": "xy",
+					"translate": [0, 6, 0],
+					"boxes": [
+						{"coordinates": [-4, 24, -4, 8, 10, 8], "textureOffset": [0, 62]},
+						{"coordinates": [-4, 23, -4, 8, 11, 8], "textureOffset": [32, 62], "sizeAdd": 0.45},
+						{"coordinates": [-1, 23, -6, 2, 4, 2], "textureOffset": [24, 62]},
+						{"coordinates": [-4, 12, -3, 8, 12, 6], "textureOffset": [16, 82]},
+						{"coordinates": [-4, 4, -3, 8, 20, 6], "textureOffset": [0, 100], "sizeAdd": 0.25},
+						{"coordinates": [4, 12, -2, 4, 12, 4], "textureOffset": [40, 108]},
+						{"coordinates": [-4, 0, -2, 4, 12, 4], "textureOffset": [0, 84]},
+						{"coordinates": [0, 0, -2, 4, 12, 4], "textureOffset": [0, 84]}
+					],
+					"submodels": [
+						{
+							"id": "base_sub_1",
+							"invertAxis": "xy",
+							"mirrorTexture": "u",
+							"translate": [0, 0, 0],
+							"boxes": [
+								{"coordinates": [-8, 12, -2, 4, 12, 4], "textureOffset": [40, 108]}
+							]
+						},
+						{
+							"id": "cape",
+							"invertAxis": "xy",
+							"translate": [0, 23, 3.5],
+							"rotate": [-12.5, 0, 0],
+							"boxes": [
+								{"coordinates": [-4.5, -20, -0.5, 9, 20, 1], "textureOffset": [44, 87]}
+							]
+						}
+					]
+				}
+			]
+		},
+		{
+			"part": "head",
+			"id": "head",
+			"invertAxis": "xy",
+			"translate": [0, -23, 0]
+		},
+		{
+			"part": "headwear",
+			"id": "head",
+			"invertAxis": "xy",
+			"translate": [0, -23, 0]
+		},
+		{
+			"part": "left_arm",
+			"id": "left_arm",
+			"invertAxis": "xy",
+			"mirrorTexture": "u",
+			"translate": [5, -22, 0]
+		},
+		{
+			"part": "right_arm",
+			"id": "right_arm",
+			"invertAxis": "xy",
+			"translate": [-5, -22, 0]
+		},
+		{
+			"part": "left_leg",
+			"id": "left_leg",
+			"invertAxis": "xy",
+			"mirrorTexture": "u",
+			"translate": [1.85, -12, 0]
+		},
+		{
+			"part": "right_leg",
+			"id": "right_leg",
+			"invertAxis": "xy",
+			"translate": [-1.85, -12, 0]
+		},
+		{
+			"part": "right",
+			"id": "right",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		},
+		{
+			"part": "left",
+			"id": "left",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		},
+		{
+			"part": "waist",
+			"id": "waist",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		}
+	]
+}

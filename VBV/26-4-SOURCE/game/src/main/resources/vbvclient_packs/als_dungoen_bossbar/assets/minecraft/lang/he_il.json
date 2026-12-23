@@ -1,0 +1,11 @@
+{
+  "language.name": "עברית",
+  "language.region": "ישראל",
+  "language.code": "heb_IL",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 דרקון אנדר",
+  "entity.minecraft.wither": "\uEBB2 ווית'ר",
+  "event.minecraft.raid": "\uEBB3 פשיטה",
+  "event.minecraft.raid.defeat.full": "\uEBB3 פשיטה - הפסד",
+  "event.minecraft.raid.victory.full": "\uEBB3 פשיטה - ניצחון"
+}

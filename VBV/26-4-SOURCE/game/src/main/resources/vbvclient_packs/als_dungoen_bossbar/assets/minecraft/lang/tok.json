@@ -1,0 +1,11 @@
+{
+  "language.name": "toki pona",
+  "language.region": "ma pona",
+  "language.code": "tok",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 akesi pi ma End",
+  "entity.minecraft.wither": "\uEBB2 monsuta Wither",
+  "event.minecraft.raid": "\uEBB3 utala tomo",
+  "event.minecraft.raid.defeat.full": "\uEBB3 utala tomo li pini ike",
+  "event.minecraft.raid.victory.full": "\uEBB3 utala tomo li pini pona"
+}

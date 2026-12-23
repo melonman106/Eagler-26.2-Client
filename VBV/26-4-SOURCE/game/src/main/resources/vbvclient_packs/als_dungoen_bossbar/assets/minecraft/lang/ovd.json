@@ -1,0 +1,11 @@
+{
+  "language.code": "ovd_SE",
+  "language.name": "Övdalska",
+  "language.region": "Swerre",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdratji",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Invaðira",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Räd – förlust",
+  "event.minecraft.raid.victory.full": "\uEBB3 Räd – seger"
+}

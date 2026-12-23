@@ -1,0 +1,546 @@
+package net.minecraft.client.gui;
+
+import com.google.common.collect.Lists;
+import com.mojang.authlib.GameProfile;
+import com.mojang.authlib.minecraft.BanDetails;
+import com.mojang.authlib.services.ProfileActionType;
+import com.mojang.authlib.services.ProfileResult;
+import com.mojang.blaze3d.Blaze3D;
+import com.mojang.jtracy.Section;
+import com.mojang.jtracy.SectionCategory;
+import com.mojang.jtracy.TracyClient;
+import com.mojang.logging.LogUtils;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
+import net.minecraft.CrashReport;
+import net.minecraft.CrashReportCategory;
+import net.minecraft.ReportedException;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.GameLoadCookie;
+import net.minecraft.client.InputType;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.components.LogoRenderer;
+import net.minecraft.client.gui.components.toasts.ToastManager;
+import net.minecraft.client.gui.components.toasts.TutorialToast;
+import net.minecraft.client.gui.font.ActiveArea;
+import net.minecraft.client.gui.font.EmptyArea;
+import net.minecraft.client.gui.font.TextRenderable;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.BanNoticeScreens;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.gui.screens.InBedChatScreen;
+import net.minecraft.client.gui.screens.Overlay;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.social.SocialInteractionsScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
+import net.minecraft.client.gui.screens.debug.DebugOptionsScreen;
+import net.minecraft.client.multiplayer.chat.ChatListener;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.quickplay.QuickPlay;
+import net.minecraft.client.renderer.state.gui.ColoredRectangleRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.minecraft.client.resources.SplashManager;
+import net.minecraft.client.tutorial.Tutorial;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.server.packs.resources.ReloadableResourceManager;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.CommonLinks;
+import net.minecraft.util.DevUtil;
+import net.minecraft.util.profiling.Profiler;
+import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.util.profiling.Zone;
+import org.jetbrains.annotations.Contract;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+
+public class Gui {
+   private static final Logger LOGGER = LogUtils.getLogger();
+   private static final SectionCategory TRACY_CURRENT_SCREEN = TracyClient.createSectionCategory("Current Screen");
+   private static final Component OTHER_PLAYERS_NOT_AVAILABLE = Component.translatable("multiplayer.other_players.not_available");
+   public static final Component SAVING_LEVEL = Component.translatable("menu.savingLevel");
+   private final Minecraft minecraft;
+   public final Hud hud;
+   private final GuiRenderState guiRenderState;
+   private @Nullable Section screenTracySection;
+   private @Nullable Screen screen;
+   private @Nullable Overlay overlay;
+   private boolean clientLevelTeardownInProgress;
+   private final SplashManager splashManager;
+   private final ToastManager toastManager;
+   private final ChatListener chatListener;
+   private @Nullable TutorialToast socialInteractionsToast;
+
+   public Gui(final Minecraft minecraft, final Hud hud, final GuiRenderState guiRenderState) {
+      this.minecraft = minecraft;
+      this.hud = hud;
+      this.splashManager = new SplashManager(minecraft.getUser());
+      this.toastManager = new ToastManager(minecraft, minecraft.options);
+      this.chatListener = new ChatListener(minecraft);
+      this.chatListener.setMessageDelay(minecraft.options.chatDelay().get());
+      this.guiRenderState = guiRenderState;
+   }
+
+   public void registerReloadListeners(final ReloadableResourceManager resourceManager) {
+      resourceManager.registerReloadListener(this.splashManager);
+      this.hud.registerReloadListeners(resourceManager);
+   }
+
+   public void tick() {
+      ProfilerFiller profiler = Profiler.get();
+      this.chatListener.tick();
+      this.hud.tick(this.minecraft.isPaused());
+      profiler.push("screen");
+      LocalPlayer player = this.minecraft.player;
+      if (this.screen != null || player == null) {
+         if (this.screen instanceof InBedChatScreen inBedScreen && !player.isSleeping()) {
+            inBedScreen.onPlayerWokeUp();
+         }
+      } else if (player.isDeadOrDying() && !(this.screen instanceof DeathScreen)) {
+         this.setScreen(null);
+      } else if (player.isSleeping() && this.minecraft.level != null) {
+         this.hud.getChat().openScreen(ChatComponent.ChatMethod.MESSAGE, InBedChatScreen::new);
+      }
+
+      if (this.screen != null) {
+         this.screen.tick();
+      }
+
+      profiler.pop();
+      if (this.overlay != null) {
+         this.overlay.tick();
+      }
+
+      if (!this.minecraft.getDebugOverlay().showDebugScreen()) {
+         this.hud.clearCache();
+      }
+   }
+
+   public void update(final DeltaTracker deltaTracker) {
+      ProfilerFiller profiler = Profiler.get();
+      profiler.push("gui");
+      this.toastManager.update();
+      this.hud.update(deltaTracker);
+      if (this.overlay != null) {
+         try {
+            this.overlay.update(deltaTracker);
+         } catch (Throwable t) {
+            CrashReport report = CrashReport.forThrowable(t, "Updating overlay");
+            CrashReportCategory category = report.addCategory("Overlay details");
+            category.setDetail("Overlay name", () -> this.overlay.getClass().getCanonicalName());
+            throw new ReportedException(report);
+         }
+      }
+
+      if (this.screen != null) {
+         try {
+            this.screen.update(deltaTracker);
+         } catch (Throwable t) {
+            CrashReport report = CrashReport.forThrowable(t, "Updating screen");
+            CrashReportCategory category = report.addCategory("Screen details");
+            category.setDetail("Screen name", () -> this.screen.getClass().getCanonicalName());
+            throw new ReportedException(report);
+         }
+      }
+
+      profiler.pop();
+
+      try {
+         if (this.screen != null) {
+            this.screen.handleDelayedNarration();
+         }
+      } catch (Throwable t) {
+         CrashReport report = CrashReport.forThrowable(t, "Narrating screen");
+         CrashReportCategory category = report.addCategory("Screen details");
+         category.setDetail("Screen name", () -> this.screen.getClass().getCanonicalName());
+         throw new ReportedException(report);
+      }
+   }
+
+   public void extractRenderState(final DeltaTracker deltaTracker, final boolean shouldRenderLevel, final boolean resourcesLoaded) {
+      ProfilerFiller profiler = Profiler.get();
+      int xMouse = (int)this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow());
+      int yMouse = (int)this.minecraft.mouseHandler.getScaledYPos(this.minecraft.getWindow());
+      profiler.push("gui");
+      this.guiRenderState.reset();
+      GuiGraphicsExtractor graphics = new GuiGraphicsExtractor(this.minecraft, this.guiRenderState, xMouse, yMouse);
+      if (shouldRenderLevel) {
+         profiler.push("hud");
+         this.hud.extractRenderState(graphics);
+         profiler.pop();
+      }
+
+      if (this.overlay != null) {
+         profiler.push("overlay");
+
+         try {
+            this.overlay.extractRenderState(graphics);
+         } catch (Throwable t) {
+            CrashReport report = CrashReport.forThrowable(t, "Extracting overlay render state");
+            CrashReportCategory category = report.addCategory("Overlay details");
+            category.setDetail("Overlay name", () -> this.overlay.getClass().getCanonicalName());
+            throw new ReportedException(report);
+         }
+
+         profiler.pop();
+      } else if (resourcesLoaded && this.screen != null) {
+         profiler.push("screen");
+
+         try {
+            this.screen.extractRenderStateWithTooltipAndSubtitles(graphics);
+         } catch (Throwable t) {
+            CrashReport report = CrashReport.forThrowable(t, "Rendering screen");
+            CrashReportCategory category = report.addCategory("Screen render details");
+            category.setDetail("Screen name", () -> this.screen.getClass().getCanonicalName());
+            this.minecraft.mouseHandler.fillMousePositionDetails(category, this.minecraft.getWindow());
+            throw new ReportedException(report);
+         }
+
+         if (SharedConstants.DEBUG_CURSOR_POS) {
+            this.minecraft.mouseHandler.drawDebugMouseInfo(this.minecraft.font, graphics);
+         }
+
+         profiler.pop();
+      }
+
+      if (shouldRenderLevel) {
+         this.hud.extractSavingIndicator(graphics, deltaTracker);
+      }
+
+      if (resourcesLoaded) {
+         try (Zone ignored = profiler.zone("toasts")) {
+            this.toastManager().extractRenderState(graphics);
+         }
+      }
+
+      if (!(this.screen instanceof DebugOptionsScreen)) {
+         this.hud.extractDebugOverlay(graphics);
+      }
+
+      net.lax1dude.eaglercraft.v1_8.touch_gui.TouchControls26.extractRenderState(this.minecraft, graphics);
+
+      this.hud.extractDeferredSubtitles();
+      if (SharedConstants.DEBUG_ACTIVE_TEXT_AREAS) {
+         this.renderActiveTextDebug();
+      }
+
+      profiler.pop();
+      graphics.applyCursor(this.minecraft.getWindow());
+   }
+
+   @Contract(pure = true)
+   public @Nullable Screen screen() {
+      return this.screen;
+   }
+
+   public void setScreen(@Nullable Screen newScreen) {
+      Screen oldScreen = this.screen;
+      boolean hadScreenOpen = oldScreen != null;
+      if (DevUtil.IS_RUNNING_IN_IDE && Thread.currentThread() != this.minecraft.getRunningThread()) {
+         LOGGER.error("setScreen called from non-game thread");
+      }
+
+      if (this.screenTracySection != null) {
+         this.screenTracySection.close();
+         this.screenTracySection = null;
+      }
+
+      if (hadScreenOpen) {
+         if (oldScreen.isInputCaptured()) {
+            oldScreen.clearFocus();
+         }
+
+         this.minecraft.textInputManager().stopTextInput();
+         oldScreen.removed();
+      } else {
+         this.minecraft.setLastInputType(InputType.MOUSE);
+      }
+
+      // A browser text field is used as the IME/soft-keyboard target.  If a
+      // screen disappears without its focused EditBox explicitly releasing
+      // focus, that hidden field can keep consuming W/A/S/D/Space while Shift
+      // still reaches the game.  Clear the old screen's browser focus before
+      // initializing its replacement; a newly focused EditBox will reopen it.
+      if (net.lax1dude.eaglercraft.v1_8.minecraft.EaglerHosted.isBrowserRuntime()) {
+         net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.setTextInputActive(false);
+         if (net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.isTouchClient()) {
+            net.lax1dude.eaglercraft.v1_8.internal.PlatformInput.touchSetOpenKeyboardZone(0, 0, 0, 0);
+         }
+      }
+
+      if (newScreen == null) {
+         if (this.clientLevelTeardownInProgress) {
+            throw new IllegalStateException("Trying to return to in-game GUI during disconnection");
+         }
+
+         if (this.minecraft.level == null) {
+            newScreen = new TitleScreen();
+         } else if (this.minecraft.player.isDeadOrDying()) {
+            if (this.minecraft.player.shouldShowDeathScreen()) {
+               newScreen = new DeathScreen(null, this.minecraft.level.getLevelData().isHardcore(), this.minecraft.player);
+            } else {
+               this.minecraft.player.respawn();
+            }
+         } else {
+            newScreen = this.hud.getChat().restoreChatScreen();
+         }
+      } else if (!hadScreenOpen && this.minecraft.gameMode != null) {
+         this.minecraft.gameMode.stopDestroyBlock();
+      }
+
+      // VBV_DUNGEONS_GUI_TITLE_HOOK
+      if (newScreen instanceof net.minecraft.client.gui.screens.TitleScreen
+            && !(newScreen instanceof com.melonman106.vbvclient.VBVDungeonsTitleScreen)
+            && !com.melonman106.vbvclient.VBVDungeonsTitleScreen.bypass) {
+         newScreen = new com.melonman106.vbvclient.VBVDungeonsTitleScreen();
+      }
+      this.screen = newScreen;
+      if (newScreen != null) {
+         newScreen.added();
+         String name = newScreen.getTitle().getString();
+         this.screenTracySection = TRACY_CURRENT_SCREEN.enterSection(name.isBlank() ? newScreen.getClass().getSimpleName() : name);
+      }
+
+      if (newScreen != null) {
+         this.minecraft.mouseHandler.releaseMouse();
+         KeyMapping.releaseAll();
+         newScreen.init(this.minecraft.getWindow().getGuiScaledWidth(), this.minecraft.getWindow().getGuiScaledHeight());
+      } else {
+         this.minecraft.textInputManager().stopTextInput();
+         if (this.minecraft.level != null) {
+            KeyMapping.restoreToggleStatesOnScreenClosed();
+         }
+
+         this.minecraft.getSoundManager().resume();
+         this.minecraft.mouseHandler.grabMouse();
+      }
+
+      this.minecraft.mouseHandler.resyncMousePosition();
+      this.minecraft.updateTitle();
+   }
+
+   @Contract(pure = true)
+   public @Nullable Overlay overlay() {
+      return this.overlay;
+   }
+
+   public void setOverlay(final @Nullable Overlay overlay) {
+      this.overlay = overlay;
+   }
+
+   public boolean isPausing() {
+      return this.screen != null && this.screen.isPauseScreen() || this.overlay != null && this.overlay.isPausing();
+   }
+
+   public SplashManager splashManager() {
+      return this.splashManager;
+   }
+
+   public ToastManager toastManager() {
+      return this.toastManager;
+   }
+
+   public ChatListener chatListener() {
+      return this.chatListener;
+   }
+
+   public void addSocialInteractionsToast() {
+      Component title = Component.translatable("tutorial.other_players.title");
+      Component message = Component.translatable("tutorial.other_players.description", Tutorial.key("otherPlayers"));
+      this.socialInteractionsToast = new TutorialToast(
+         this.minecraft.font,
+         TutorialToast.Icons.SOCIAL_INTERACTIONS,
+         title,
+         message,
+         true,
+         (int)(8000.0 * this.toastManager().getNotificationDisplayTimeMultiplier())
+      );
+      this.toastManager.addToast(this.socialInteractionsToast);
+   }
+
+   public void setPauseScreen(final boolean suppressPauseMenuIfWeReallyArePausing, final boolean canGameReallyBePaused) {
+      if (this.screen == null) {
+         if (canGameReallyBePaused) {
+            this.setScreen(new PauseScreen(!suppressPauseMenuIfWeReallyArePausing));
+         } else {
+            this.setScreen(new PauseScreen(true));
+         }
+      }
+   }
+
+   public void handleKeybinds() {
+      Options options = this.minecraft.options;
+
+      while (options.keyToggleGui.consumeClick()) {
+         this.hud.toggle();
+      }
+
+      while (options.keyAdvancements.consumeClick()) {
+         this.setScreen(com.melonman106.vbvclient.VBVAdvancements.open(this.minecraft.player.connection.getAdvancements(), null));
+      }
+
+      while (options.keyOtherPlayers.consumeClick()) {
+         if (!this.minecraft.isMultiplayerServer() && !SharedConstants.DEBUG_SOCIAL_INTERACTIONS) {
+            this.chatListener.handleOverlay(OTHER_PLAYERS_NOT_AVAILABLE);
+            this.minecraft.getNarrator().saySystemNow(OTHER_PLAYERS_NOT_AVAILABLE);
+         } else {
+            if (this.socialInteractionsToast != null) {
+               this.socialInteractionsToast.hide();
+               this.socialInteractionsToast = null;
+            }
+
+            this.setScreen(new SocialInteractionsScreen());
+         }
+      }
+
+      while (options.keyChat.consumeClick()) {
+         this.openChatScreen(ChatComponent.ChatMethod.MESSAGE);
+      }
+
+      if (this.screen == null && this.overlay == null && options.keyCommand.consumeClick()) {
+         this.openChatScreen(ChatComponent.ChatMethod.COMMAND);
+      }
+   }
+
+   public void openChatScreen(final ChatComponent.ChatMethod chatMethod) {
+      if (this.minecraft.player != null) {
+         this.hud.getChat().openScreen(chatMethod, ChatScreen::new);
+      }
+   }
+
+   public void openChatAndAddText(final ChatComponent.ChatMethod chatMethod, final String text) {
+      this.openChatScreen(chatMethod);
+      if (this.screen instanceof ChatScreen chatScreen) {
+         chatScreen.insertText(text, false);
+      }
+   }
+
+   public Runnable buildInitialScreens(final @Nullable GameLoadCookie cookie) {
+      List<Function<Runnable, Screen>> screens = new ArrayList<>();
+      boolean onboardingScreenAdded = this.addInitialScreens(screens);
+      Runnable nextStep = () -> {
+         if (cookie != null && cookie.quickPlayData().isEnabled()) {
+            QuickPlay.connect(this.minecraft, cookie.quickPlayData().variant());
+         } else {
+            // VBV_SKIP_PROFILE: straight to the title screen. Read the saved profile first,
+            // otherwise the first login can see an empty username until the editor is opened.
+            // A blocked or unreadable profile store must not abort the screen chain: without
+            // a screen the client stays on a black frame after loading.
+            try {
+               net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile.readIfNeeded();
+            } catch (Throwable t) {
+               System.err.println("[VBV] could not read the saved profile at startup: " + t);
+            }
+            // The profile and skin editor is still one click away on the title screen, so
+            // nothing is lost by not opening it here.
+            this.setScreen(new TitleScreen(true, new LogoRenderer(onboardingScreenAdded)));
+         }
+      };
+
+      for (Function<Runnable, Screen> function : Lists.reverse(screens)) {
+         Screen screen = function.apply(nextStep);
+         nextStep = () -> this.setScreen(screen);
+      }
+
+      return nextStep;
+   }
+
+   private boolean addInitialScreens(final List<Function<Runnable, Screen>> screens) {
+      boolean onboardingScreenAdded = false;
+      if (this.minecraft.options.onboardAccessibility || SharedConstants.DEBUG_FORCE_ONBOARDING_SCREEN) {
+         screens.add(next -> new AccessibilityOnboardingScreen(this.minecraft.options, next));
+         onboardingScreenAdded = true;
+      }
+
+      BanDetails multiplayerBan = this.minecraft.multiplayerBan();
+      if (multiplayerBan != null) {
+         screens.add(next -> BanNoticeScreens.create(result -> {
+            if (result) {
+               Blaze3D.openUri(CommonLinks.SUSPENSION_HELP);
+            }
+
+            next.run();
+         }, multiplayerBan));
+      }
+
+      ProfileResult profileResult = this.minecraft.getProfileResult();
+      if (profileResult != null) {
+         GameProfile profile = profileResult.profile();
+         Set<ProfileActionType> actions = profileResult.actions();
+         if (actions.contains(ProfileActionType.FORCED_NAME_CHANGE)) {
+            screens.add(onClose -> BanNoticeScreens.createNameBan(profile.name(), onClose));
+         }
+
+         if (actions.contains(ProfileActionType.USING_BANNED_SKIN)) {
+            screens.add(BanNoticeScreens::createSkinBan);
+         }
+      }
+
+      return onboardingScreenAdded;
+   }
+
+   public boolean canInterruptScreen() {
+      return (this.screen == null || this.screen.canInterruptWithAnotherScreen()) && !this.clientLevelTeardownInProgress;
+   }
+
+   public void setClientLevelTeardownInProgress(final boolean clientLevelTeardownInProgress) {
+      this.clientLevelTeardownInProgress = clientLevelTeardownInProgress;
+   }
+
+   private void renderActiveTextDebug() {
+      this.guiRenderState.nextStratum();
+      this.guiRenderState
+         .forEachText(
+            text -> text.ensurePrepared()
+               .visit(
+                  new Font.GlyphVisitor() {
+                     private int index;
+
+                     @Override
+                     public void acceptGlyph(final TextRenderable.Styled glyph) {
+                        this.renderDebugMarkers(glyph, false);
+                     }
+
+                     @Override
+                     public void acceptEmptyArea(final EmptyArea empty) {
+                        this.renderDebugMarkers(empty, true);
+                     }
+
+                     private void renderDebugMarkers(final ActiveArea glyph, final boolean isEmpty) {
+                        int intensity = (isEmpty ? 128 : 255) - (this.index++ & 1) * 64;
+                        Style style = glyph.style();
+                        int red = style.getClickEvent() != null ? intensity : 0;
+                        int green = style.getHoverEvent() != null ? intensity : 0;
+                        int blue = red != 0 && green != 0 ? 0 : intensity;
+                        int color = ARGB.color(128, red, green, blue);
+                        Gui.this.guiRenderState
+                           .addGuiElement(
+                              new ColoredRectangleRenderState(
+                                 GuiPipeline.DEFAULT,
+                                 TextureSetup.noTexture(),
+                                 text.pose,
+                                 (int)glyph.activeLeft(),
+                                 (int)glyph.activeTop(),
+                                 (int)glyph.activeRight(),
+                                 (int)glyph.activeBottom(),
+                                 color,
+                                 color,
+                                 text.scissor
+                              )
+                           );
+                     }
+                  }
+               )
+         );
+   }
+}

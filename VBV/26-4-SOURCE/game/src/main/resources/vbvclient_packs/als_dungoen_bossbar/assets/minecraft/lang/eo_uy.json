@@ -1,0 +1,11 @@
+{
+  "language.name": "Esperanto",
+  "language.region": "Esperantujo",
+  "language.code": "epo",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdrako",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Invado",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Invado — malvenko",
+  "event.minecraft.raid.victory.full": "\uEBB3 Invado — venko"
+}

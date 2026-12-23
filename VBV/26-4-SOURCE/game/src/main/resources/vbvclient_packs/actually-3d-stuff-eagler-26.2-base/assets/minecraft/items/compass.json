@@ -1,0 +1,730 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "cases": [
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "minecraft:item/compass"
+        },
+        "when": [
+          "gui",
+          "ground",
+          "fixed",
+          "on_shelf"
+        ]
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:condition",
+      "component": "minecraft:lodestone_tracker",
+      "on_true": {
+        "type": "minecraft:range_dispatch",
+        "entries": [
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_00"
+            },
+            "threshold": 0.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_01"
+            },
+            "threshold": 1.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_02"
+            },
+            "threshold": 2.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_03"
+            },
+            "threshold": 3.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_04"
+            },
+            "threshold": 4.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_05"
+            },
+            "threshold": 5.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_06"
+            },
+            "threshold": 6.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_07"
+            },
+            "threshold": 7.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_08"
+            },
+            "threshold": 8.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_09"
+            },
+            "threshold": 9.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_10"
+            },
+            "threshold": 10.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_11"
+            },
+            "threshold": 11.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_12"
+            },
+            "threshold": 12.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_13"
+            },
+            "threshold": 13.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_14"
+            },
+            "threshold": 14.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_15"
+            },
+            "threshold": 15.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_16"
+            },
+            "threshold": 16.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_17"
+            },
+            "threshold": 17.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_18"
+            },
+            "threshold": 18.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_19"
+            },
+            "threshold": 19.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_20"
+            },
+            "threshold": 20.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_21"
+            },
+            "threshold": 21.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_22"
+            },
+            "threshold": 21.5
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_23"
+            },
+            "threshold": 22.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_24"
+            },
+            "threshold": 23.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_25"
+            },
+            "threshold": 24.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_26"
+            },
+            "threshold": 25.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_27"
+            },
+            "threshold": 26.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_28"
+            },
+            "threshold": 27.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_29"
+            },
+            "threshold": 28.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_30"
+            },
+            "threshold": 29.0
+          },
+          {
+            "model": {
+              "type": "minecraft:model",
+              "model": "minecraft:item/compass_31"
+            },
+            "threshold": 30.0
+          }
+        ],
+        "property": "minecraft:compass",
+        "scale": 31.0,
+        "target": "lodestone"
+      },
+      "on_false": {
+        "type": "minecraft:select",
+        "cases": [
+          {
+            "model": {
+              "type": "minecraft:range_dispatch",
+              "entries": [
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_00"
+                  },
+                  "threshold": 0.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_01"
+                  },
+                  "threshold": 1.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_02"
+                  },
+                  "threshold": 2.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_03"
+                  },
+                  "threshold": 3.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_04"
+                  },
+                  "threshold": 4.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_05"
+                  },
+                  "threshold": 5.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_06"
+                  },
+                  "threshold": 6.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_07"
+                  },
+                  "threshold": 7.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_08"
+                  },
+                  "threshold": 8.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_09"
+                  },
+                  "threshold": 9.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_10"
+                  },
+                  "threshold": 10.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_11"
+                  },
+                  "threshold": 11.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_12"
+                  },
+                  "threshold": 12.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_13"
+                  },
+                  "threshold": 13.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_14"
+                  },
+                  "threshold": 14.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_15"
+                  },
+                  "threshold": 15.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_16"
+                  },
+                  "threshold": 16.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_17"
+                  },
+                  "threshold": 17.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_18"
+                  },
+                  "threshold": 18.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_19"
+                  },
+                  "threshold": 19.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_20"
+                  },
+                  "threshold": 20.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_21"
+                  },
+                  "threshold": 21.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_22"
+                  },
+                  "threshold": 22.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_23"
+                  },
+                  "threshold": 23.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_24"
+                  },
+                  "threshold": 24.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_25"
+                  },
+                  "threshold": 25.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_26"
+                  },
+                  "threshold": 26.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_27"
+                  },
+                  "threshold": 27.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_28"
+                  },
+                  "threshold": 28.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_29"
+                  },
+                  "threshold": 29.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_30"
+                  },
+                  "threshold": 30.0
+                },
+                {
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:item/compass_31"
+                  },
+                  "threshold": 31.0
+                }
+              ],
+              "property": "minecraft:compass",
+              "scale": 31.0,
+              "target": "spawn"
+            },
+            "when": "minecraft:overworld"
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:range_dispatch",
+          "entries": [
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_00"
+              },
+              "threshold": 0.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_01"
+              },
+              "threshold": 1.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_02"
+              },
+              "threshold": 2.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_03"
+              },
+              "threshold": 3.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_04"
+              },
+              "threshold": 4.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_05"
+              },
+              "threshold": 5.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_06"
+              },
+              "threshold": 6.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_07"
+              },
+              "threshold": 7.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_08"
+              },
+              "threshold": 8.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_09"
+              },
+              "threshold": 9.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_10"
+              },
+              "threshold": 10.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_11"
+              },
+              "threshold": 11.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_12"
+              },
+              "threshold": 12.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_13"
+              },
+              "threshold": 13.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_14"
+              },
+              "threshold": 14.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_15"
+              },
+              "threshold": 15.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_16"
+              },
+              "threshold": 16.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_17"
+              },
+              "threshold": 17.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_18"
+              },
+              "threshold": 18.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_19"
+              },
+              "threshold": 19.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_20"
+              },
+              "threshold": 20.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_21"
+              },
+              "threshold": 21.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_22"
+              },
+              "threshold": 22.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_23"
+              },
+              "threshold": 23.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_24"
+              },
+              "threshold": 24.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_25"
+              },
+              "threshold": 25.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_26"
+              },
+              "threshold": 26.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_27"
+              },
+              "threshold": 27.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_28"
+              },
+              "threshold": 28.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_29"
+              },
+              "threshold": 29.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_30"
+              },
+              "threshold": 30.0
+            },
+            {
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/compass_31"
+              },
+              "threshold": 31.0
+            }
+          ],
+          "property": "minecraft:compass",
+          "scale": 31.0,
+          "target": "none"
+        },
+        "property": "minecraft:context_dimension"
+      },
+      "property": "minecraft:has_component"
+    },
+    "property": "minecraft:display_context"
+  }
+}

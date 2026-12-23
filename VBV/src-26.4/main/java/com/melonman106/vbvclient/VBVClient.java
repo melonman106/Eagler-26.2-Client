@@ -23,7 +23,7 @@ public final class VBVClient {
     private static boolean callbacksRegistered;
     /** Opens the overlay in which imported mods' on-screen buttons can be clicked. */
     private static final KeyMapping MOD_BUTTONS_KEY = KeyBindingHelper.registerKeyBinding(
-        new KeyMapping("key.vbv.mod_buttons", InputConstants.Type.KEYBOARD, 77, KeyMapping.Category.MISC));
+        new KeyMapping("key.vbv.mod_buttons", InputConstants.Type.KEYBOARD, VBVKeybinds.sdlScancode(77), KeyMapping.Category.MISC));
 
     private VBVClient() {}
 

@@ -1,0 +1,11 @@
+{
+  "language.name": "Vèneto",
+  "language.region": "Veneto",
+  "language.code": "vec_IT",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdragon",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Incursion",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Incursion - Desfata",
+  "event.minecraft.raid.victory.full": "\uEBB3 Incursion - Vitoria"
+}

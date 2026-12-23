@@ -1,0 +1,130 @@
+package net.minecraft.client.gui.components;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.ActiveTextCollector;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.Nullable;
+
+public class SpriteIconButton extends LoadingButton {
+   protected static final int ICON_MARGIN = 2;
+   protected final ScaledWidgetSprites sprite;
+   protected SpriteIconButton.DisplayState displayState;
+
+   protected SpriteIconButton(
+      final int x,
+      final int y,
+      final int width,
+      final int height,
+      final Component message,
+      final ScaledWidgetSprites sprite,
+      final SpriteIconButton.DisplayState displayState,
+      final Button.OnPress onPress,
+      final @Nullable Tooltip tooltip,
+      final Button.CreateNarration narration,
+      final boolean switchToLoadingAfterPress
+   ) {
+      super(x, y, width, height, message, onPress, tooltip, narration, switchToLoadingAfterPress);
+      this.sprite = sprite;
+      this.displayState = displayState;
+   }
+
+   public void setDisplayState(final SpriteIconButton.DisplayState displayState) {
+      this.displayState = displayState;
+   }
+
+   @Override
+   public void extractContents(final GuiGraphicsExtractor graphics) {
+      if (!this.extractLoadingStateIfLoading(graphics)) {
+         this.extractDefaultSprite(graphics);
+         if (this.displayState == SpriteIconButton.DisplayState.ICON_ONLY) {
+            this.sprite.extractCenteredSprite(this, graphics);
+         } else if (this.displayState == SpriteIconButton.DisplayState.TEXT_ONLY) {
+            this.extractDefaultLabel(graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
+         } else {
+            this.extractTextAndIcon(graphics);
+         }
+      }
+   }
+
+   protected void extractTextAndIcon(final GuiGraphicsExtractor graphics) {
+      int left = this.getX() + 2;
+      int right = this.getX() + this.getWidth() - this.sprite.width() - 4;
+      int centerX = this.getX() + this.getWidth() / 2;
+      ActiveTextCollector output = graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE);
+      output.acceptScrolling(this.getMessage(), centerX, left, right, this.getY(), this.getY() + this.getHeight());
+      int x = this.getX() + this.getWidth() - this.sprite.width() - 2;
+      int y = this.getY() + this.getHeight() / 2 - this.sprite.height() / 2;
+      if (this.displayState == SpriteIconButton.DisplayState.TEXT_AND_ICON) {
+         int messageWidth = Minecraft.getInstance().font.width(this.getMessage());
+         if (messageWidth < right - left + 2) {
+            x = centerX + messageWidth / 2 + 2 + 2;
+         }
+      }
+
+      this.sprite.extractSprite(this, graphics, x, y);
+   }
+
+   public static SpriteIconButton.Builder<?> builder(final Component message, final Button.OnPress onPress, final SpriteIconButton.DisplayState displayState) {
+      return new SpriteIconButton.Builder(message, onPress, displayState);
+   }
+
+   public static SpriteIconButton.Builder<?> builder(final Component message, final Button.OnPress onPress, final boolean iconOnly) {
+      return new SpriteIconButton.Builder(
+         message, onPress, iconOnly ? SpriteIconButton.DisplayState.ICON_ONLY : SpriteIconButton.DisplayState.TEXT_AND_OFFSET_ICON
+      );
+   }
+
+   public static class Builder<B extends SpriteIconButton.Builder<B>> extends LoadingButton.Builder<B> {
+      private final SpriteIconButton.DisplayState displayState;
+      private @Nullable ScaledWidgetSprites sprite;
+
+      protected Builder(final Component message, final Button.OnPress onPress, final SpriteIconButton.DisplayState displayState) {
+         super(message, onPress);
+         this.displayState = displayState;
+      }
+
+      public B sprite(final Identifier sprite, final int spriteWidth, final int spriteHeight) {
+         this.sprite = new ScaledWidgetSprites(sprite, spriteWidth, spriteHeight);
+         return (B)this;
+      }
+
+      public B sprite(final WidgetSprites sprite, final int spriteWidth, final int spriteHeight) {
+         this.sprite = new ScaledWidgetSprites(sprite, spriteWidth, spriteHeight);
+         return (B)this;
+      }
+
+      public B withTootip() {
+         this.tooltip = Tooltip.create(this.message);
+         return (B)this;
+      }
+
+      public SpriteIconButton build() {
+         if (this.sprite == null) {
+            throw new IllegalStateException("Sprite not set");
+         } else {
+            return new SpriteIconButton(
+               this.x,
+               this.y,
+               this.width,
+               this.height,
+               this.message,
+               this.sprite,
+               this.displayState,
+               this.onPress,
+               this.tooltip,
+               this.createNarration,
+               this.switchToLoadingAfterPress
+            );
+         }
+      }
+   }
+
+   public enum DisplayState {
+      ICON_ONLY,
+      TEXT_ONLY,
+      TEXT_AND_OFFSET_ICON,
+      TEXT_AND_ICON;
+   }
+}

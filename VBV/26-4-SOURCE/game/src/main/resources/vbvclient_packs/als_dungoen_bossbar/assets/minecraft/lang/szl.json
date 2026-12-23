@@ -1,0 +1,11 @@
+{
+  "language.name": "Ślōnski",
+  "language.region": "Gōrny Ślōnsk",
+  "language.code": "szl_PL",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Drach Endu",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Napŏd",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Napŏd - Przegranŏ",
+  "event.minecraft.raid.victory.full": "\uEBB3 Napŏd - Zwyciynstwo"
+}

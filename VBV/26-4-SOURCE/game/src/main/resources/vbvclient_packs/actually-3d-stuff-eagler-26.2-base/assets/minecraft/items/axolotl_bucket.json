@@ -1,0 +1,108 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:display_context",
+    "cases": [
+      {
+        "model": {
+          "type": "minecraft:select",
+          "model": "minecraft:item/axolotl_bucket",
+          "property": "minecraft:component",
+          "component": "minecraft:axolotl/variant",
+          "cases": [
+            {
+              "when": "lucy",
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/axolotl_bucket"
+              }
+            },
+            {
+              "when": "wild",
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/axolotl_wild_gui"
+              }
+            },
+            {
+              "when": "gold",
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/axolotl_gold_gui"
+              }
+            },
+            {
+              "when": "cyan",
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/axolotl_cyan_gui"
+              }
+            },
+            {
+              "when": "blue",
+              "model": {
+                "type": "minecraft:model",
+                "model": "minecraft:item/axolotl_blue_gui"
+              }
+            }
+          ],
+          "fallback": {
+            "type": "minecraft:model",
+            "model": "minecraft:item/axolotl_bucket"
+          }
+        },
+        "when": [
+          "gui",
+          "ground",
+          "on_shelf"
+        ]
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:select",
+      "property": "minecraft:component",
+      "component": "minecraft:axolotl/variant",
+      "cases": [
+        {
+          "when": "lucy",
+          "model": {
+            "type": "minecraft:model",
+            "model": "minecraft:item/axolotl_bucket_a3ds"
+          }
+        },
+        {
+          "when": "wild",
+          "model": {
+            "type": "minecraft:model",
+            "model": "minecraft:item/axolotl_wild_bucket_a3ds"
+          }
+        },
+        {
+          "when": "gold",
+          "model": {
+            "type": "minecraft:model",
+            "model": "minecraft:item/axolotl_gold_bucket_a3ds"
+          }
+        },
+        {
+          "when": "cyan",
+          "model": {
+            "type": "minecraft:model",
+            "model": "minecraft:item/axolotl_cyan_bucket_a3ds"
+          }
+        },
+        {
+          "when": "blue",
+          "model": {
+            "type": "minecraft:model",
+            "model": "minecraft:item/axolotl_blue_bucket_a3ds"
+          }
+        }
+      ],
+      "fallback": {
+        "type": "minecraft:model",
+        "model": "minecraft:item/axolotl_bucket_a3ds"
+      }
+    }
+  }
+}

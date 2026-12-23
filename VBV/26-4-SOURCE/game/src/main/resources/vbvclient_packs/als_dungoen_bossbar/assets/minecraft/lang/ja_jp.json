@@ -1,0 +1,11 @@
+{
+  "language.name": "日本語",
+  "language.region": "日本",
+  "language.code": "ja_jp",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 エンダードラゴン",
+  "entity.minecraft.wither": "\uEBB2 ウィザー",
+  "event.minecraft.raid": "\uEBB3 襲撃",
+  "event.minecraft.raid.defeat.full": "\uEBB3 襲撃 - 敗北",
+  "event.minecraft.raid.victory.full": "\uEBB3 襲撃 - 勝利"
+}

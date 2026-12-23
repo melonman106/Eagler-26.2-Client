@@ -1,0 +1,11 @@
+{
+  "language.name": "Biełaruskaja",
+  "language.region": "Biełaruś",
+  "language.code": "bel-Latn_BY",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender-cmok",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Napad",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Napad — Paraza",
+  "event.minecraft.raid.victory.full": "\uEBB3 Napad — Pieramoha"
+}

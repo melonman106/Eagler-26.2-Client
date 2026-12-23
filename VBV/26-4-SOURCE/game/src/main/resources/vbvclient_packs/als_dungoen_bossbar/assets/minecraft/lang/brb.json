@@ -1,0 +1,11 @@
+{
+  "language.name": "Braobans",
+  "language.region": "Braobant",
+  "language.code": "qbr_NL",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdraok",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Euverval",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Overval - verloren",
+  "event.minecraft.raid.victory.full": "\uEBB3 Overval - overwinning"
+}

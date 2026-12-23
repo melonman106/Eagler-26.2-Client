@@ -1,0 +1,11 @@
+{
+  "language.name": "Српски",
+  "language.region": "Србија",
+  "language.code": "srp-Cyrl_RS",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ендер змај",
+  "entity.minecraft.wither": "\uEBB2 Видер",
+  "event.minecraft.raid": "\uEBB3 Pљачка",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Пљачка - Пораз",
+  "event.minecraft.raid.victory.full": "\uEBB3 Пљачка - Победа"
+}

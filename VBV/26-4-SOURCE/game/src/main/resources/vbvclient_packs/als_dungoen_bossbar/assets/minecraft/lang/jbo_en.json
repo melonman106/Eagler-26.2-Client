@@ -1,0 +1,11 @@
+{
+  "language.name": "la .lojban.",
+  "language.region": "la jbogu'e",
+  "language.code": "jbo",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 .endre drakono",
+  "entity.minecraft.wither": "\uEBB2 la me uiter.",
+  "event.minecraft.raid": "\uEBB3 nunsukygunta",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

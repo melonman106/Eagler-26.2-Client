@@ -1,0 +1,11 @@
+{
+  "language.name": "繁體中文",
+  "language.region": "台灣",
+  "language.code": "zho-Hant_TW",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 終界龍",
+  "entity.minecraft.wither": "\uEBB2 凋零怪",
+  "event.minecraft.raid": "\uEBB3 突襲",
+  "event.minecraft.raid.defeat.full": "\uEBB3 突襲 - 失敗",
+  "event.minecraft.raid.victory.full": "\uEBB3 突襲 - 勝利"
+}

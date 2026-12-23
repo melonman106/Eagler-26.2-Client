@@ -1,0 +1,11 @@
+{
+  "language.name": "Frysk",
+  "language.region": "Fryslân",
+  "language.code": "fry_NL",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdraak",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Oerfal",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Oerfal – ferlern",
+  "event.minecraft.raid.victory.full": "\uEBB3 Oerfal – oerwinning"
+}

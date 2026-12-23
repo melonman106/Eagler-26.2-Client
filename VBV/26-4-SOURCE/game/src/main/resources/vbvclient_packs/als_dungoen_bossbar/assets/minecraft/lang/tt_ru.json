@@ -1,0 +1,11 @@
+{
+  "language.name": "Татарча",
+  "language.region": "Татарстан, Рәсәй",
+  "language.code": "tat_RU-TA",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Эндер-аҗдаһа",
+  "entity.minecraft.wither": "\uEBB2 Визер",
+  "event.minecraft.raid": "\uEBB3 Һөҗүм",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Һәҗүм — Җиңелү",
+  "event.minecraft.raid.victory.full": "\uEBB3 Һәҗүм — Җиңү"
+}

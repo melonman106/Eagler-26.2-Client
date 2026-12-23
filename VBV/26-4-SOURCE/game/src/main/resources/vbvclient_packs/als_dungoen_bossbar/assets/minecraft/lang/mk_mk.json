@@ -1,0 +1,11 @@
+{
+  "language.name": "Македонски",
+  "language.region": "Северна Македонија",
+  "language.code": "mkd_MK",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ендер змеј",
+  "entity.minecraft.wither": "\uEBB2 Видер",
+  "event.minecraft.raid": "\uEBB3 Напад",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Напад - Изгувен",
+  "event.minecraft.raid.victory.full": "\uEBB3 Напад - Победен"
+}

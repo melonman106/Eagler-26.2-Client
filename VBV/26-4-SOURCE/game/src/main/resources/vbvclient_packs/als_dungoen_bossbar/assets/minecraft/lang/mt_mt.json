@@ -1,0 +1,11 @@
+{
+  "language.name": "Malti",
+  "language.region": "Malta",
+  "language.code": "mlt_MT",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Dragun tal-Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Rejd",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

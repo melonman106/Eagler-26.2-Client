@@ -1,0 +1,11 @@
+{
+  "language.name": "Bahasa Melayu",
+  "language.region": "Malaysia",
+  "language.code": "zlm_MY",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Naga Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Serangan",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Serangan - Tewas",
+  "event.minecraft.raid.victory.full": "\uEBB3 Serangan - Menang"
+}

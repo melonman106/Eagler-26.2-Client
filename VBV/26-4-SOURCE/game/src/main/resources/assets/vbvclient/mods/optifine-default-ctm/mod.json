@@ -1,0 +1,8 @@
+{
+  "id": "optifine-default-ctm",
+  "name": "OptiFine Default CTM",
+  "version": "1.5.3",
+  "authors": "Resource pack",
+  "description": "§bOptiFine 26.3 Default Connected Textures\n§7Glass, stained glass, panes, bookshelf and sandstone",
+  "pack": true
+}

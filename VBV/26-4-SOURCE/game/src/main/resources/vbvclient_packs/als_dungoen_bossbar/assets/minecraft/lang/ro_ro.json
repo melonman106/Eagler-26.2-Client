@@ -1,0 +1,11 @@
+{
+  "language.name": "Română",
+  "language.region": "România",
+  "language.code": "ron_RO",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Dragon de Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Invazie",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Invazie - Înfrângere",
+  "event.minecraft.raid.victory.full": "\uEBB3 Invazie - Victorie"
+}

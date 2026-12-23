@@ -1,0 +1,44 @@
+{
+	"format_version": "1.21.6",
+	"credit": "Made with Blockbench",
+	"texture_size": [32, 32],
+	"textures": {
+		"2": "create:item/create/copper_sheet",
+		"particle": "create:item/create/brass_sheet"
+	},
+	"elements": [
+		{
+			"from": [3.5, 0, 3],
+			"to": [12.5, 1, 9],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8.5, 0, 6]},
+			"faces": {
+				"north": {"uv": [4.5, 0, 9, 0.5], "texture": "#2"},
+				"east": {"uv": [4.5, 0.5, 7.5, 1], "texture": "#2"},
+				"south": {"uv": [4.5, 0, 9, 0.5], "texture": "#2"},
+				"west": {"uv": [4.5, 0.5, 7.5, 1], "texture": "#2"},
+				"up": {"uv": [4.5, 3, 0, 0], "texture": "#2"},
+				"down": {"uv": [4.5, 0, 0, 3], "texture": "#2"}
+			}
+		}
+	],
+	"display": {
+		"thirdperson_righthand": {
+			"translation": [0, 5.5, 3.25],
+			"scale": [0.7, 0.7, 0.7]
+		},
+		"thirdperson_lefthand": {
+			"translation": [0, 5.5, 3.25],
+			"scale": [0.7, 0.7, 0.7]
+		},
+		"firstperson_righthand": {
+			"rotation": [0, 12, 0],
+			"translation": [2.5, 6.25, -0.75],
+			"scale": [0.8, 0.8, 0.8]
+		},
+		"firstperson_lefthand": {
+			"rotation": [0, 12, 0],
+			"translation": [2.5, 6.25, -0.75],
+			"scale": [0.8, 0.8, 0.8]
+		}
+	}
+}

@@ -1,0 +1,11 @@
+{
+  "language.name": "Brezhoneg",
+  "language.region": "Breizh",
+  "language.code": "bre_FR",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Aerouant an End",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Argad",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Argad - kollet",
+  "event.minecraft.raid.victory.full": "\uEBB3 Argad - Gounezet"
+}

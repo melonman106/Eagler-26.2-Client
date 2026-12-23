@@ -1,0 +1,11 @@
+{
+  "language.name": "Deitsch",
+  "language.region": "Österreich",
+  "language.code": "bar_AT",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdroch",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Übafoi",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Übafoi – Niederlogn",
+  "event.minecraft.raid.victory.full": "\uEBB3 Übafoi – Sieg"
+}

@@ -1,0 +1,11 @@
+{
+  "language.name": "Andalûh",
+  "language.region": "Andaluçía",
+  "language.code": "spa_ES-AN",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Dragón d'Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Çaqueo",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Imbaçión - Derrota",
+  "event.minecraft.raid.victory.full": "\uEBB3 Imbaçión - Bîttoria"
+}

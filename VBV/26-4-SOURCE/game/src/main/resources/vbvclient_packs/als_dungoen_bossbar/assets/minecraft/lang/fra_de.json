@@ -1,0 +1,11 @@
+{
+  "language.name": "Fränggisch",
+  "language.region": "Franggn",
+  "language.code": "vmf_DE",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Endadrachn",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Übafall",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

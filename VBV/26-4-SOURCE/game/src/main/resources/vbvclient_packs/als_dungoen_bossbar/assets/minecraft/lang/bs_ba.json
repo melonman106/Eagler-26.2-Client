@@ -1,0 +1,11 @@
+{
+  "language.name": "Bosanski",
+  "language.region": "Bosna i Hercegovina",
+  "language.code": "bos_BA",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender zmaj",
+  "entity.minecraft.wither": "\uEBB2 Vider",
+  "event.minecraft.raid": "\uEBB3 Napad",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Pljačka - Poraz",
+  "event.minecraft.raid.victory.full": "\uEBB3 Pljačka - Pobjeda"
+}

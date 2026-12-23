@@ -1,0 +1,11 @@
+{
+  "language.name": "Suomi",
+  "language.region": "Suomi",
+  "language.code": "fin_FI",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender-lohikäärme",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Hyökkäys",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Hyökkäys – Tappio",
+  "event.minecraft.raid.victory.full": "\uEBB3 Hyökkäys – Voitto"
+}

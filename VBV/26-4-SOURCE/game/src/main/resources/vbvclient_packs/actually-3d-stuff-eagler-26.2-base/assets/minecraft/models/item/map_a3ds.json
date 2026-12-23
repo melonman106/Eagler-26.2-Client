@@ -1,0 +1,84 @@
+{
+	"format_version": "1.21.6",
+	"credit": "Made with Blockbench",
+	"textures": {
+		"1": "item/items/map",
+		"particle": "item/items/map"
+	},
+	"elements": [
+		{
+			"from": [3, 0.5, 1.5],
+			"to": [13, 0.5, 4.5],
+			"rotation": {"angle": 0, "axis": "x", "origin": [8, 0.5, 8]},
+			"faces": {
+				"north": {"uv": [0, 0, 10, 0], "texture": "#1"},
+				"east": {"uv": [0, 0, 3, 0], "texture": "#1"},
+				"south": {"uv": [10, 0, 0, 0], "texture": "#1"},
+				"west": {"uv": [0, 0, 3, 0], "texture": "#1"},
+				"up": {"uv": [10, 10, 0, 7], "texture": "#1"},
+				"down": {"uv": [10, 7, 0, 10], "texture": "#1"}
+			}
+		},
+		{
+			"from": [3, -0.45876, 7.38558],
+			"to": [13, 6.54124, 7.38558],
+			"rotation": {"angle": 30, "axis": "x", "origin": [8, 5.47891, 7.67946]},
+			"faces": {
+				"north": {"uv": [0, 0, 10, 7], "texture": "#1"},
+				"east": {"uv": [0, 0, 0, 7], "texture": "#1"},
+				"south": {"uv": [0, 0, 10, 7], "texture": "#1"},
+				"west": {"uv": [0, 0, 0, 7], "texture": "#1"},
+				"up": {"uv": [0, 0, 10, 0], "texture": "#1"},
+				"down": {"uv": [0, 0, 10, 0], "texture": "#1"}
+			}
+		},
+		{
+			"from": [3, 6.518, 7.97337],
+			"to": [13, 6.518, 10.97337],
+			"rotation": {"angle": -26.5, "axis": "x", "origin": [8, 6.54307, 8.0528]},
+			"faces": {
+				"north": {"uv": [0, 0, 10, 0], "texture": "#1"},
+				"east": {"uv": [0, 0, 3, 0], "texture": "#1"},
+				"south": {"uv": [10, 0, 0, 0], "texture": "#1"},
+				"west": {"uv": [0, 0, 3, 0], "texture": "#1"},
+				"up": {"uv": [10, 13, 0, 10], "texture": "#1"},
+				"down": {"uv": [10, 10, 0, 13], "texture": "#1"}
+			}
+		}
+	],
+	"display": {
+		"thirdperson_righthand": {
+			"rotation": [0, -180, 0],
+			"translation": [0, 4.75, -0.5],
+			"scale": [0.6, 0.6, 0.6]
+		},
+		"firstperson_righthand": {
+			"rotation": [0, 138, 0],
+			"translation": [2.5, 7, -3],
+			"scale": [0.8, 0.8, 0.8]
+		},
+		"firstperson_lefthand": {
+			"rotation": [0, 138, 0],
+			"translation": [2.5, 7, -3],
+			"scale": [0.8, 0.8, 0.8]
+		}
+	},
+	"groups": [
+		{
+			"name": "paper",
+			"origin": [6, 0, 0],
+			"scope": 0,
+			"color": 0,
+			"children": [
+				0,
+				{
+					"name": "group",
+					"origin": [8, 0.4781, 4.51662],
+					"scope": 0,
+					"color": 0,
+					"children": [1, 2]
+				}
+			]
+		}
+	]
+}

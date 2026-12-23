@@ -1,0 +1,11 @@
+{
+  "language.name": "Føroyskt",
+  "language.region": "Føroyar",
+  "language.code": "fao_FO",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdreki",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Álop",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

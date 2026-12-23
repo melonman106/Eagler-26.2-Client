@@ -1,0 +1,11 @@
+{
+  "language.name": "Gaeilge",
+  "language.region": "Éire",
+  "language.code": "gle_IE",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Dragan na Críche",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Ruathar",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Ruathar - Briseadh",
+  "event.minecraft.raid.victory.full": "\uEBB3 Ruathar - Bua"
+}

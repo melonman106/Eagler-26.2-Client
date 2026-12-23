@@ -206,7 +206,7 @@ public final class VBVModrinthScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        boolean enter = event.key() == 257 || event.key() == 335;
+        boolean enter = event.isConfirmation();
         if (enter && searchBox != null && searchBox.isFocused()) {
             runSearch(0);
             return true;

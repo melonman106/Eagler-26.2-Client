@@ -1,0 +1,11 @@
+{
+  "language.name": "Kölsch/Ripoarisch",
+  "language.region": "Rhingland",
+  "language.code": "ksh_DE",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdrach",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Üvverfall",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Überfall – Niederlage",
+  "event.minecraft.raid.victory.full": "\uEBB3 Überfall – Sieg"
+}

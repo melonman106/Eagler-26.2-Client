@@ -1,0 +1,11 @@
+{
+  "language.name": "Asturianu",
+  "language.region": "Asturies",
+  "language.code": "ast_ES",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Cuélebre d'Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Invasión",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

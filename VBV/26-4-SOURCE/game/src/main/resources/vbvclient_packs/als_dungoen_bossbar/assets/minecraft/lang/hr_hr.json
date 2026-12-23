@@ -1,0 +1,11 @@
+{
+  "language.name": "Hrvatski",
+  "language.region": "Hrvatska",
+  "language.code": "hrv_HR",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender zmaj",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Prepad",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Prepad – Poraz",
+  "event.minecraft.raid.victory.full": "\uEBB3 Prepad – Pobjeda"
+}

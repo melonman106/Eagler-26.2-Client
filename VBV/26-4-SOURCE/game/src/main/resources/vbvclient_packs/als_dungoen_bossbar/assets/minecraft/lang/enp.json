@@ -1,0 +1,11 @@
+{
+  "language.name": "Anglish",
+  "language.region": "Oned Riches",
+  "language.code": "qep",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender Wyrm",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Reaving",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Reaving - Loss",
+  "event.minecraft.raid.victory.full": "\uEBB3 Reaving - Win"
+}

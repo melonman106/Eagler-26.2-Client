@@ -1,0 +1,11 @@
+{
+  "language.name": "Viossa",
+  "language.region": "Vilant",
+  "language.code": "qpv",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderrju",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Razharza",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Erharza - Humba",
+  "event.minecraft.raid.victory.full": "\uEBB3 Erharza - Jing"
+}

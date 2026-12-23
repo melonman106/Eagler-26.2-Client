@@ -1,0 +1,11 @@
+{
+  "language.name": "Bats'i k'op",
+  "language.region": "Jobel",
+  "language.code": "tzo_MX",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 End muk'ta ain",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Pask'op",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Pask'op - Ch'ayelal",
+  "event.minecraft.raid.victory.full": "\uEBB3 Pask'op - Paskanal"
+}

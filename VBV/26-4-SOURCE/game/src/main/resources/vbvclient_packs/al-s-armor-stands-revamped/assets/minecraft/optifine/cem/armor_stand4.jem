@@ -1,0 +1,310 @@
+{
+	"credit": "Made with Blockbench",
+	"textureSize": [64, 64],
+	"texture": "textures/entity/armorstand/wildfire_statue.png",
+	"models": [
+		{
+			"part": "base",
+			"id": "base",
+			"invertAxis": "xy",
+			"translate": [0, -12, 0],
+			"boxes": [
+				{
+					"coordinates": [-8, 0, -8, 16, 8, 16],
+					"uvNorth": [16, 44, 32, 52],
+					"uvEast": [16, 44, 32, 52],
+					"uvSouth": [16, 44, 32, 52],
+					"uvWest": [16, 44, 32, 52],
+					"uvUp": [16, 52, 0, 36],
+					"uvDown": [16, 36, 0, 52]
+				}
+			]
+		},
+		{
+			"part": "body",
+			"id": "body",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0],
+			"submodels": [
+				{
+					"id": "wildfire",
+					"invertAxis": "xy",
+					"translate": [0, 12, 0],
+					"submodels": [
+						{
+							"id": "wildfire_body",
+							"invertAxis": "xy",
+							"translate": [0, 21, 0],
+							"rotate": [0, -30, 0],
+							"boxes": [
+								{
+									"coordinates": [-4, -22, -4, 8, 22, 8],
+									"uvNorth": [32, 42, 40, 64],
+									"uvEast": [32, 42, 40, 64],
+									"uvSouth": [32, 42, 40, 64],
+									"uvWest": [32, 42, 40, 64],
+									"uvDown": [40, 34, 32, 42]
+								},
+								{
+									"coordinates": [-4, 0, -4, 8, 22, 8],
+									"uvNorth": [32, 42, 40, 64],
+									"uvEast": [32, 42, 40, 64],
+									"uvSouth": [32, 42, 40, 64],
+									"uvWest": [32, 42, 40, 64],
+									"uvUp": [40, 42, 32, 34]
+								},
+								{
+									"coordinates": [0, -25, -2, 0, 3, 4],
+									"uvWest": [12, 55, 16, 58]
+								},
+								{
+									"coordinates": [-2, -25, 0, 4, 3, 0],
+									"uvNorth": [12, 55, 16, 58]
+								},
+								{
+									"coordinates": [-2, 22, 0, 4, 3, 0],
+									"uvNorth": [12, 55, 16, 58]
+								},
+								{
+									"coordinates": [0, 22, -2, 0, 3, 4],
+									"uvWest": [12, 55, 16, 58]
+								}
+							],
+							"submodels": [
+								{
+									"id": "rod_1",
+									"invertAxis": "xy",
+									"translate": [0, 15, 0],
+									"boxes": [
+										{
+											"coordinates": [0, -2, -15, 0, 4, 11],
+											"uvWest": [0, 54, 11, 58]
+										},
+										{
+											"coordinates": [-2, 0, -15, 4, 0, 11],
+											"uvUp": [30, 64, 26, 53]
+										}
+									],
+									"submodels": [
+										{
+											"id": "shield_1",
+											"invertAxis": "xy",
+											"translate": [0, 7, -11],
+											"rotate": [22.5, 0, 0],
+											"boxes": [
+												{
+													"coordinates": [-10, -32, -4, 20, 32, 4],
+													"uvNorth": [44, 32, 64, 64],
+													"uvEast": [40, 32, 44, 64],
+													"uvSouth": [44, 32, 64, 64],
+													"uvWest": [40, 32, 44, 64],
+													"uvUp": [20, 64, 0, 60],
+													"uvDown": [20, 60, 0, 64]
+												}
+											]
+										}
+									]
+								},
+								{
+									"id": "rod_2",
+									"invertAxis": "xy",
+									"translate": [0, 15, 0],
+									"rotate": [0, 90, 0],
+									"boxes": [
+										{
+											"coordinates": [0, -2, -15, 0, 4, 11],
+											"uvWest": [0, 54, 11, 58]
+										},
+										{
+											"coordinates": [-2, 0, -15, 4, 0, 11],
+											"uvUp": [30, 64, 26, 53]
+										}
+									],
+									"submodels": [
+										{
+											"id": "shield_2",
+											"invertAxis": "xy",
+											"translate": [0, 7, -11],
+											"rotate": [22.5, 0, 0],
+											"boxes": [
+												{
+													"coordinates": [-10, -32, -4, 20, 32, 4],
+													"uvNorth": [44, 32, 64, 64],
+													"uvEast": [40, 32, 44, 64],
+													"uvSouth": [44, 32, 64, 64],
+													"uvWest": [40, 32, 44, 64],
+													"uvUp": [20, 64, 0, 60],
+													"uvDown": [20, 60, 0, 64]
+												}
+											]
+										}
+									]
+								},
+								{
+									"id": "rod_3",
+									"invertAxis": "xy",
+									"translate": [0, 15, 0],
+									"rotate": [0, -180, 0],
+									"boxes": [
+										{
+											"coordinates": [0, -2, -15, 0, 4, 11],
+											"uvWest": [0, 54, 11, 58]
+										},
+										{
+											"coordinates": [-2, 0, -15, 4, 0, 11],
+											"uvUp": [30, 64, 26, 53]
+										}
+									],
+									"submodels": [
+										{
+											"id": "shield_3",
+											"invertAxis": "xy",
+											"translate": [0, 7, -11],
+											"rotate": [22.5, 0, 0],
+											"boxes": [
+												{
+													"coordinates": [-10, -32, -4, 20, 32, 4],
+													"uvNorth": [44, 32, 64, 64],
+													"uvEast": [40, 32, 44, 64],
+													"uvSouth": [44, 32, 64, 64],
+													"uvWest": [40, 32, 44, 64],
+													"uvUp": [20, 64, 0, 60],
+													"uvDown": [20, 60, 0, 64]
+												}
+											]
+										}
+									]
+								},
+								{
+									"id": "rod_4",
+									"invertAxis": "xy",
+									"translate": [0, 15, 0],
+									"rotate": [0, -90, 0],
+									"boxes": [
+										{
+											"coordinates": [0, -2, -15, 0, 4, 11],
+											"uvWest": [0, 54, 11, 58]
+										},
+										{
+											"coordinates": [-2, 0, -15, 4, 0, 11],
+											"uvUp": [30, 64, 26, 53]
+										}
+									],
+									"submodels": [
+										{
+											"id": "shield_4",
+											"invertAxis": "xy",
+											"translate": [0, 7, -11],
+											"rotate": [22.5, 0, 0],
+											"boxes": [
+												{
+													"coordinates": [-10, -32, -4, 20, 32, 4],
+													"uvNorth": [44, 32, 64, 64],
+													"uvEast": [40, 32, 44, 64],
+													"uvSouth": [44, 32, 64, 64],
+													"uvWest": [40, 32, 44, 64],
+													"uvUp": [20, 64, 0, 60],
+													"uvDown": [20, 60, 0, 64]
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"id": "wildfire_head",
+							"invertAxis": "xy",
+							"translate": [0, 46, 0],
+							"rotate": [10, 0, 0],
+							"boxes": [
+								{
+									"coordinates": [-8, 0, -8, 16, 16, 16],
+									"uvNorth": [16, 0, 32, 16],
+									"uvEast": [0, 0, 16, 16],
+									"uvSouth": [32, 0, 48, 16],
+									"uvWest": [16, 0, 0, 16],
+									"uvUp": [64, 16, 48, 0],
+									"uvDown": [64, 0, 48, 16]
+								},
+								{
+									"coordinates": [-8, 0, -8, 16, 21, 16],
+									"uvNorth": [16, 16, 32, 36],
+									"uvEast": [0, 16, 16, 36],
+									"uvWest": [16, 16, 0, 36],
+									"sizeAdd": 0.5
+								},
+								{
+									"coordinates": [-8, 16.6, -8, 16, 0, 16],
+									"uvUp": [48, 0, 64, 16],
+									"sizeAdd": 0.5
+								},
+								{
+									"coordinates": [-8, 4.05, 8, 16, 17, 0],
+									"uvSouth": [32, 16, 48, 32],
+									"sizeAdd": 0.5
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		{
+			"part": "head",
+			"id": "head",
+			"invertAxis": "xy",
+			"translate": [0, -23, 0]
+		},
+		{
+			"part": "headwear",
+			"id": "head",
+			"invertAxis": "xy",
+			"translate": [0, -23, 0]
+		},
+		{
+			"part": "left_arm",
+			"id": "left_arm",
+			"invertAxis": "xy",
+			"mirrorTexture": "u",
+			"translate": [5, -22, 0]
+		},
+		{
+			"part": "right_arm",
+			"id": "right_arm",
+			"invertAxis": "xy",
+			"translate": [-5, -22, 0]
+		},
+		{
+			"part": "left_leg",
+			"id": "left_leg",
+			"invertAxis": "xy",
+			"mirrorTexture": "u",
+			"translate": [1.85, -12, 0]
+		},
+		{
+			"part": "right_leg",
+			"id": "right_leg",
+			"invertAxis": "xy",
+			"translate": [-1.85, -12, 0]
+		},
+		{
+			"part": "right",
+			"id": "right",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		},
+		{
+			"part": "left",
+			"id": "left",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		},
+		{
+			"part": "waist",
+			"id": "waist",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		}
+	]
+}

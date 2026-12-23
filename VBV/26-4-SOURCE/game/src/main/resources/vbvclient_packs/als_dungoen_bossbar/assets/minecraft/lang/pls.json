@@ -1,0 +1,11 @@
+{
+  "language.name": "Ngiiwa",
+  "language.region": "Ndanìꞌngà",
+  "language.code": "pls_MX",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Kudaragon End",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Juathee",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Juathee - Roota",
+  "event.minecraft.raid.victory.full": "\uEBB3 Juathee - Juadacha"
+}

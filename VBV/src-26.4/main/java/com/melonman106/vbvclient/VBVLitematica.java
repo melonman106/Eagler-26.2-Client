@@ -97,8 +97,8 @@ public final class VBVLitematica {
         boolean toggle = false;
         try {
             if (minecraft.getWindow() != null) {
-                open = InputConstants.isKeyDown(VBVKeybinds.code(VBVKeybinds.SCHEMATIC));
-                toggle = InputConstants.isKeyDown(VBVKeybinds.code(VBVKeybinds.GHOST));
+                open = InputConstants.isKeyDown(VBVKeybinds.actionScancode(VBVKeybinds.SCHEMATIC));
+                toggle = InputConstants.isKeyDown(VBVKeybinds.actionScancode(VBVKeybinds.GHOST));
             }
         } catch (RuntimeException ignored) {
             open = false;

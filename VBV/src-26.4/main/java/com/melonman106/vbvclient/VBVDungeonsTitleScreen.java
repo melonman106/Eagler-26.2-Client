@@ -231,16 +231,16 @@ public class VBVDungeonsTitleScreen extends TitleScreen {
             VBVNotifications.closePanel();
             return true;
         }
-        int key = event.key();
-        if (key == 265) { // up
+        // 26.4.1 key events use SDL HID scancodes; these helpers check the right codes.
+        if (event.isUp()) {
             selected = (selected + ITEM_COUNT - 1) % ITEM_COUNT;
             return true;
         }
-        if (key == 264) { // down
+        if (event.isDown()) {
             selected = (selected + 1) % ITEM_COUNT;
             return true;
         }
-        if ((key == 257 || key == 335 || key == 32) && actions[selected] != null) { // enter, keypad enter, space
+        if ((event.isConfirmation() || event.key() == VBVKeybinds.sdlScancode(32)) && actions[selected] != null) { // enter, keypad enter, space
             actions[selected].run();
             return true;
         }

@@ -1,0 +1,11 @@
+{
+  "language.name": "Dansk",
+  "language.region": "Danmark",
+  "language.code": "dan_DK",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender-drage",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Plyndring",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Plyndring - Nederlag",
+  "event.minecraft.raid.victory.full": "\uEBB3 Plyndring - Sejr"
+}

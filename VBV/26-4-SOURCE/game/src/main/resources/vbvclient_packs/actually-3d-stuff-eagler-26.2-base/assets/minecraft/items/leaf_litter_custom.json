@@ -1,0 +1,48 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:display_context",
+    "cases": [
+      {
+        "when": [
+          "gui"
+        ],
+        "model": {
+          "type": "minecraft:model",
+          "model": "minecraft:item/leaf_litter_gui"
+        }
+      },
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "minecraft:item/leaf_litter"
+        },
+        "when": [
+          "ground",
+          "on_shelf"
+        ]
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:select",
+      "property": "minecraft:component",
+      "component": "minecraft:custom_name",
+      "cases": [
+        {
+          "when": [
+            "Lunch Basket",
+            "lunch basket"
+          ],
+          "model": {
+            "type": "minecraft:model",
+            "model": "minecraft:item/lunch_basket_a3ds"
+          }
+        }
+      ],
+      "fallback": {
+        "type": "minecraft:model",
+        "model": "minecraft:item/leaf_litter_a3ds"
+      }
+    }
+  }
+}

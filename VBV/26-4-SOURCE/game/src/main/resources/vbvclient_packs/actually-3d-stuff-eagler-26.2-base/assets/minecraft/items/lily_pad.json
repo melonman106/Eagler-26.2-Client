@@ -1,0 +1,30 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "cases": [
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "minecraft:item/lily_pad",
+		  "tints": [
+			{
+				"type": "minecraft:constant",
+				"value": -9321636
+			}
+		]
+        },
+        "when": [
+          "gui",
+          "ground",
+          "fixed",
+          "on_shelf"
+        ]
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "minecraft:item/lily_pad_a3ds"
+    },
+    "property": "minecraft:display_context"
+  }
+}

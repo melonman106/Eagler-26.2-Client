@@ -1,0 +1,11 @@
+{
+  "language.name": "بهاس ملايو",
+  "language.region": "مليسيا",
+  "language.code": "zlm-Arab_MY",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 ناݢا ٴيندر",
+  "entity.minecraft.wither": "\uEBB2 ويذر",
+  "event.minecraft.raid": "\uEBB3 سرڠن",
+  "event.minecraft.raid.defeat.full": "\uEBB3 سرڠن - تيواس",
+  "event.minecraft.raid.victory.full": "\uEBB3 سرڠن - منڠ"
+}

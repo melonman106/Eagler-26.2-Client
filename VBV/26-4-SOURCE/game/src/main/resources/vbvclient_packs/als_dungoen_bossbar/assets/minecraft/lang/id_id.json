@@ -1,0 +1,11 @@
+{
+  "language.name": "Bahasa Indonesia",
+  "language.region": "Indonesia",
+  "language.code": "ind_ID",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Naga Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Serbuan",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Serbuan - Kalah",
+  "event.minecraft.raid.victory.full": "\uEBB3 Serbuan - Menang"
+}

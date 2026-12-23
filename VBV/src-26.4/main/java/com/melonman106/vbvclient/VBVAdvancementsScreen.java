@@ -367,7 +367,7 @@ public final class VBVAdvancementsScreen extends Screen implements ClientAdvance
             onClose();
             return true;
         }
-        if (event.key() == 82) { // R: put the tree back in the middle at normal size.
+        if (event.key() == VBVKeybinds.sdlScancode(82)) { // R: put the tree back in the middle at normal size.
             this.zoom = 1.0F;
             this.centerPending = true;
             return true;

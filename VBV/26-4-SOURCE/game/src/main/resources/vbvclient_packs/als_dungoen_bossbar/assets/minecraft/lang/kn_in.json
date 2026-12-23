@@ -1,0 +1,11 @@
+{
+  "language.name": "ಕನ್ನಡ",
+  "language.region": "ಭಾರತ",
+  "language.code": "kan_IN",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 ಎಂಡರ್ ಡ್ರ್ಯಾಗನ್",
+  "entity.minecraft.wither": "\uEBB2 ವಿದಾರ್",
+  "event.minecraft.raid": "\uEBB3 ರೈಡ್",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

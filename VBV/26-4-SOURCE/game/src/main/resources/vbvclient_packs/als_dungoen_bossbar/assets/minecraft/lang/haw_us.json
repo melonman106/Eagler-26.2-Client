@@ -1,0 +1,11 @@
+{
+  "language.name": "ʻŌlelo Hawaiʻi",
+  "language.region": "Hawaiʻi",
+  "language.code": "haw_US",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Kalekona Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Hoʻouka",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Hoʻouka - Eo",
+  "event.minecraft.raid.victory.full": "\uEBB3 Hoʻouka - Lanakila"
+}

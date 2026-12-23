@@ -1,0 +1,11 @@
+{
+  "language.name": "Ελληνικά",
+  "language.region": "Ελλάδα",
+  "language.code": "ell_GR",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Δράκος Έντερ",
+  "entity.minecraft.wither": "\uEBB2 Ουίδερ",
+  "event.minecraft.raid": "\uEBB3 Επιδρομή",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Επιδρομή - Ήττα",
+  "event.minecraft.raid.victory.full": "\uEBB3 Επιδρομή - Νίκη"
+}

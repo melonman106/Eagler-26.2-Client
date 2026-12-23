@@ -1,0 +1,11 @@
+{
+  "language.name": "Slovenčina",
+  "language.region": "Slovensko",
+  "language.code": "slk_SK",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender drak",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Nájazd",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Nájazd - Porážka",
+  "event.minecraft.raid.victory.full": "\uEBB3 Nájazd - Víťazstvo"
+}

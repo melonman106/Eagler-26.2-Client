@@ -1,0 +1,11 @@
+{
+  "language.name": "ไทย",
+  "language.region": "ประเทศไทย",
+  "language.code": "tha_TH",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 มังกรเอนเดอร์",
+  "entity.minecraft.wither": "\uEBB2 วิทเธอร์",
+  "event.minecraft.raid": "\uEBB3 การปล้นสะดม",
+  "event.minecraft.raid.defeat.full": "\uEBB3 การปล้นสะดม - ชาวบ้านพ่ายแพ้",
+  "event.minecraft.raid.victory.full": "\uEBB3 การปล้นสะดม - ชาวบ้านชนะ"
+}

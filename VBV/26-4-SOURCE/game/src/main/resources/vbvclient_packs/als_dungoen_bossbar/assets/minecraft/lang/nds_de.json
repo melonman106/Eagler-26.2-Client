@@ -1,0 +1,11 @@
+{
+  "language.name": "Plattdüütsch",
+  "language.region": "Düütschland",
+  "language.code": "nds_DE",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdraak",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Överfall",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

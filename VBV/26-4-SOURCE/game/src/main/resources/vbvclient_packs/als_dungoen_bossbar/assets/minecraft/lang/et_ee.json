@@ -1,0 +1,11 @@
+{
+  "language.name": "Eesti keel",
+  "language.region": "Eesti",
+  "language.code": "est_EE",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdraakon",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Reid",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Reid - kaotus",
+  "event.minecraft.raid.victory.full": "\uEBB3 Reid - võit"
+}

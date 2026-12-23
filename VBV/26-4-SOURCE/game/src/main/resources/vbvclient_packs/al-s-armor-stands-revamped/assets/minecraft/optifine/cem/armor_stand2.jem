@@ -1,0 +1,217 @@
+{
+	"credit": "Made with Blockbench",
+	"textureSize": [256, 256],
+	"texture": "textures/entity/armorstand/gargoyle.png",
+	"models": [
+		{
+			"part": "body",
+			"id": "body",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0],
+			"submodels": [
+				{
+					"id": "gargoyle",
+					"invertAxis": "xy",
+					"translate": [0, 0, 0],
+					"boxes": [
+						{"coordinates": [-8, 0, -8, 16, 8, 16], "textureOffset": [191, 89]},
+						{"coordinates": [-4, 8, -4, 8, 24, 8], "textureOffset": [140, 67]}
+					],
+					"submodels": [
+						{
+							"id": "body2",
+							"invertAxis": "xy",
+							"translate": [0, 29, 0],
+							"submodels": [
+								{
+									"id": "body_r",
+									"invertAxis": "xy",
+									"translate": [0, 4, 0],
+									"rotate": [-15, 0, 0],
+									"boxes": [
+										{"coordinates": [-10, -16, -10, 20, 32, 20], "textureOffset": [175, 36], "sizeAdd": 1}
+									]
+								},
+								{
+									"id": "head2",
+									"invertAxis": "xy",
+									"translate": [0, 20, -25],
+									"boxes": [
+										{"coordinates": [-10, -16, -10, 20, 20, 20], "textureOffset": [1, 1]},
+										{"coordinates": [-16, -12, -5, 6, 12, 12], "textureOffset": [131, 2]},
+										{"coordinates": [10, -12, -5, 6, 12, 12], "textureOffset": [93, 2]},
+										{"coordinates": [-22, -12, -5, 6, 23, 12], "textureOffset": [131, 27]},
+										{"coordinates": [16, -12, -5, 6, 23, 12], "textureOffset": [93, 27]}
+									],
+									"submodels": [
+										{
+											"id": "jaw",
+											"invertAxis": "xy",
+											"translate": [0, -16, 10],
+											"submodels": [
+												{
+													"id": "jaw_r",
+													"invertAxis": "xy",
+													"translate": [0, 0, 0],
+													"rotate": [-10, 0, 0],
+													"boxes": [
+														{"coordinates": [-10, -5, -20, 20, 5, 20], "textureOffset": [1, 42]}
+													]
+												}
+											]
+										}
+									]
+								},
+								{
+									"id": "right_arm2",
+									"invertAxis": "xy",
+									"mirrorTexture": "u",
+									"translate": [11, 9, -4.5],
+									"boxes": [
+										{"coordinates": [0, -9, -8.5, 17, 17, 17], "textureOffset": [187, 1]},
+										{"coordinates": [3, -44, -5.5, 11, 35, 11], "textureOffset": [93, 64]}
+									]
+								},
+								{
+									"id": "left_arm2",
+									"invertAxis": "xy",
+									"translate": [-11, 9, -4.5],
+									"boxes": [
+										{"coordinates": [-17, -9, -8.5, 17, 17, 17], "textureOffset": [187, 1]},
+										{"coordinates": [-14, -44, -5.5, 11, 35, 11], "textureOffset": [93, 64]}
+									]
+								},
+								{
+									"id": "wings",
+									"invertAxis": "xy",
+									"translate": [0, 1, 0],
+									"submodels": [
+										{
+											"id": "right_wing",
+											"invertAxis": "xy",
+											"mirrorTexture": "u",
+											"translate": [6, 20, 5],
+											"rotate": [15, -25, -55],
+											"boxes": [
+												{"coordinates": [-2, 0, -2, 4, 21, 4], "textureOffset": [1, 109]},
+												{"coordinates": [2, 0, 2, 23, 21, 0], "textureOffset": [19, 113]}
+											],
+											"submodels": [
+												{
+													"id": "right_wing_tip",
+													"invertAxis": "xy",
+													"mirrorTexture": "u",
+													"translate": [0, 21, 0],
+													"rotate": [0, 0, 20],
+													"boxes": [
+														{"coordinates": [-2, 0, -2, 4, 35, 4], "textureOffset": [1, 69]},
+														{"coordinates": [2, 0, 2, 28, 35, 0], "textureOffset": [20, 73]}
+													]
+												}
+											]
+										},
+										{
+											"id": "left_wing",
+											"invertAxis": "xy",
+											"translate": [-6, 20, 5],
+											"rotate": [15, 25, 55],
+											"boxes": [
+												{"coordinates": [-2, 0, -2, 4, 21, 4], "textureOffset": [1, 109]},
+												{"coordinates": [-25, 0, 2, 23, 21, 0], "textureOffset": [19, 113]}
+											],
+											"submodels": [
+												{
+													"id": "left_wing_tip",
+													"invertAxis": "xy",
+													"translate": [0, 21, 0],
+													"rotate": [0, 0, -20],
+													"boxes": [
+														{"coordinates": [-2, 0, -2, 4, 35, 4], "textureOffset": [1, 69]},
+														{"coordinates": [-30, 0, 2, 28, 35, 0], "textureOffset": [20, 73]}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		{
+			"part": "base",
+			"id": "base",
+			"invertAxis": "xy",
+			"translate": [0, -12, 0],
+			"animations": [
+				{
+					"body2.sx": 0.75,
+					"body2.sy": 0.75,
+					"body2.sz": 0.75,
+					"head2.sy": 0.9,
+					"wings.sx": 0.9,
+					"wings.sy": 0.9,
+					"wings.sz": 0.9
+				}
+			]
+		},
+		{
+			"part": "head",
+			"id": "head",
+			"invertAxis": "xy",
+			"translate": [0, -23, 0]
+		},
+		{
+			"part": "headwear",
+			"id": "head",
+			"invertAxis": "xy",
+			"translate": [0, -23, 0]
+		},
+		{
+			"part": "left_arm",
+			"id": "left_arm",
+			"invertAxis": "xy",
+			"mirrorTexture": "u",
+			"translate": [5, -22, 0]
+		},
+		{
+			"part": "right_arm",
+			"id": "right_arm",
+			"invertAxis": "xy",
+			"translate": [-5, -22, 0]
+		},
+		{
+			"part": "left_leg",
+			"id": "left_leg",
+			"invertAxis": "xy",
+			"mirrorTexture": "u",
+			"translate": [1.85, -12, 0]
+		},
+		{
+			"part": "right_leg",
+			"id": "right_leg",
+			"invertAxis": "xy",
+			"translate": [-1.85, -12, 0]
+		},
+		{
+			"part": "right",
+			"id": "right",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		},
+		{
+			"part": "left",
+			"id": "left",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		},
+		{
+			"part": "waist",
+			"id": "waist",
+			"invertAxis": "xy",
+			"translate": [0, -24, 0]
+		}
+	]
+}

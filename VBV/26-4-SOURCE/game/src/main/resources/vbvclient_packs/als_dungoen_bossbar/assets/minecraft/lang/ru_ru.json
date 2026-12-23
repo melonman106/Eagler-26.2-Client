@@ -1,0 +1,11 @@
+{
+  "language.name": "Русский",
+  "language.region": "Russkiy",
+  "language.code": "ru_ru",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Эндер-дракон",
+  "entity.minecraft.wither": "\uEBB2 Иссушение",
+  "event.minecraft.raid": "\uEBB3 Рейд",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Рейд — Поражение",
+  "event.minecraft.raid.victory.full": "\uEBB3 Рейд — Победа"
+}

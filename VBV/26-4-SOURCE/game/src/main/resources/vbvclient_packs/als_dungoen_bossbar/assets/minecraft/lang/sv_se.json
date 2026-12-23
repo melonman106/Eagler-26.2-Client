@@ -1,0 +1,11 @@
+{
+  "language.name": "Svenska",
+  "language.region": "Sverige",
+  "language.code": "swe_SE",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdrake",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Räd",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Räd – förlust",
+  "event.minecraft.raid.victory.full": "\uEBB3 Räd – seger"
+}

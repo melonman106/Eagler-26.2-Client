@@ -1,0 +1,23 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "cases": [
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "minecraft:item/tadpole_bucket"
+        },
+        "when": [
+          "gui",
+          "ground",
+          "on_shelf"
+        ]
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "minecraft:item/tadpole_bucket_a3ds"
+    },
+    "property": "minecraft:display_context"
+  }
+}

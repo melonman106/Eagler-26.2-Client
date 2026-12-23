@@ -1,0 +1,11 @@
+{
+  "language.name": "Lëtzebuergesch",
+  "language.region": "Lëtzebuerg",
+  "language.code": "ltz_LU",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdraach",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Iwwerfall",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Iwwerfall - Néierlag",
+  "event.minecraft.raid.victory.full": "\uEBB3 Iwwerfall - Victoire"
+}

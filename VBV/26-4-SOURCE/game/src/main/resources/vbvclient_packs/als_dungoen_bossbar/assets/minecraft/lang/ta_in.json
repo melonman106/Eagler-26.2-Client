@@ -1,0 +1,11 @@
+{
+  "language.name": "தமிழ்",
+  "language.region": "இந்தியா",
+  "language.code": "tam_IN",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 எண்டர் டிராகன்",
+  "entity.minecraft.wither": "\uEBB2 கவிழ்ந்துவிடும்",
+  "event.minecraft.raid": "\uEBB3 ரெய்டு",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

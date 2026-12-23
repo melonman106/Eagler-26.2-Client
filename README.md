@@ -727,11 +727,24 @@ eaglercraft-26.4-music-resource-pack.zip
 The `Eaglercraft-26.4-Src-<run id>` artifact holds the generated 26.4.1 source
 project and its port report.
 
+The faster `compile 26.4.1 fast` workflow builds the same standalone HTML from the
+ready-to-compile source snapshot in `VBV/26-4-SOURCE`. That snapshot already has the
+generated 26.4.1 source and the VBV client injected; the workflow restores the audio
+from `VBV/sounds.epk` and the stored `music.epk`, stamps the `client_version` input,
+and starts compiling right away. It skips the 26.4-SRC patcher (decompile and port),
+FFmpeg, the injection stages and the 26.4.1 content check. Use it for normal builds.
+Run `compile 26.4.1` when the 26.4.1 base source or the VBV sources in `VBV/src-26.4`
+change, then refresh `VBV/26-4-SOURCE` from its source artifact (drop the artifact's
+`source/` folder and both `sounds.epk` copies; keep
+`target_teavm/build/web/music.epk`).
+
 The 26.2 VBV workflow (`02`) is unchanged: the 26.2 sources in `VBV/src` and the 26.2
 runner `VBV/patch/apply_vbv_patch.py` still feed that workflow, and the 26.4.1 client
-uses its own sources in `VBV/src-26.4`.
+uses its own sources in `VBV/src-26.4`. The VBV hotkeys work on 26.4.1: the saved
+GLFW key codes are converted to the SDL scancodes that 26.4.1 keyboard events and
+native key mappings use.
 
-A few mods that depend on the old 26.2 renderer are limited on 26.4.1: OptiFine shader
+
 packs report that they cannot read the new terrain format yet, the Punchy hand
 animation does not draw, and the Mouse Tweaks quick-move and drag-evenly toggles are
 not wired to the new slot widgets. The 26.2 cloud-rendering and command-encoder

@@ -1,0 +1,67 @@
+{
+	"format_version": "1.21.6",
+	"credit": "Made with Blockbench",
+	"textures": {
+		"0": "item/items/clay",
+		"particle": "item/items/clay"
+	},
+	"elements": [
+		{
+			"from": [5.5, 0, 5.5],
+			"to": [10.5, 5, 10.5],
+			"rotation": {"angle": 0, "axis": "y", "origin": [9.5, 0, 5.5]},
+			"faces": {
+				"north": {"uv": [0, 0, 5, 5], "texture": "#0"},
+				"east": {"uv": [0, 5, 5, 10], "texture": "#0"},
+				"south": {"uv": [5, 5, 0, 10], "texture": "#0"},
+				"west": {"uv": [5, 5, 10, 10], "texture": "#0"},
+				"up": {"uv": [5, 15, 0, 10], "texture": "#0"},
+				"down": {"uv": [15, 0, 10, 5], "texture": "#0"}
+			}
+		},
+		{
+			"from": [8.5, 0, 4.5],
+			"to": [11.5, 3, 7.5],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8.5, 0, 4.5]},
+			"faces": {
+				"north": {"uv": [5, 0, 8, 3], "texture": "#0"},
+				"east": {"uv": [5, 10, 8, 13], "texture": "#0"},
+				"south": {"uv": [10, 5, 13, 8], "texture": "#0"},
+				"west": {"uv": [8, 10, 11, 13], "texture": "#0"},
+				"up": {"uv": [14, 11, 11, 8], "texture": "#0"},
+				"down": {"uv": [14, 11, 11, 14], "texture": "#0"}
+			}
+		}
+	],
+	"display": {
+		"thirdperson_righthand": {
+			"rotation": [0, 135, 0],
+			"translation": [1, 6.25, 1],
+			"scale": [0.8, 0.8, 0.8]
+		},
+		"thirdperson_lefthand": {
+			"rotation": [0, -135, 0],
+			"translation": [-1, 6.25, 1],
+			"scale": [0.8, 0.8, 0.8]
+		},
+		"firstperson_righthand": {
+			"rotation": [0, 156, 0],
+			"translation": [0.25, 8, -0.5],
+			"scale": [0.8, 0.8, 0.8]
+		},
+		"firstperson_lefthand": {
+			"rotation": [0, 156, 0],
+			"translation": [0.25, 8, -0.5],
+			"scale": [0.8, 0.8, 0.8]
+		}
+	},
+	"groups": [
+		{
+			"name": "клей",
+			"origin": [10, 0, 5],
+			"scope": 0,
+			"color": 0,
+			"children": [0, 1]
+		}
+	]
+}

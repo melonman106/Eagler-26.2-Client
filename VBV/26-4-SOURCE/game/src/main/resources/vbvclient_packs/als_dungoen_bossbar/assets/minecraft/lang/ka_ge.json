@@ -1,0 +1,11 @@
+{
+  "language.name": "ქართული",
+  "language.region": "საქართველო",
+  "language.code": "kat_GE",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 ენდერ-დრაკონი",
+  "entity.minecraft.wither": "\uEBB2 ვიზერი",
+  "event.minecraft.raid": "\uEBB3 დარბევა",
+  "event.minecraft.raid.defeat.full": "\uEBB3 დარბევა — მარცხი",
+  "event.minecraft.raid.victory.full": "\uEBB3 დარბევა — გამარჯვება"
+}

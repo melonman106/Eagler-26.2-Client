@@ -1,0 +1,11 @@
+{
+  "language.name": "Türkçe",
+  "language.region": "Türkiye",
+  "language.code": "tur_TR",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender Ejderhası",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Baskın",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Baskın - Yenilgi",
+  "event.minecraft.raid.victory.full": "\uEBB3 Baskın - Zafer"
+}

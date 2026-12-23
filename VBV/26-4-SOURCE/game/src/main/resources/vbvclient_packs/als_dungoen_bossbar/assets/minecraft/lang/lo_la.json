@@ -1,0 +1,11 @@
+{
+  "language.name": "ລາວ",
+  "language.region": "ປະເທດລາວ",
+  "language.code": "lao_LA",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 ມັງກອນເອັນເດີ",
+  "entity.minecraft.wither": "\uEBB2 ວິດເທີ",
+  "event.minecraft.raid": "\uEBB3 ປຸ້ນສະດົມ",
+  "event.minecraft.raid.defeat.full": "\uEBB3 ປຸ້ນສະດົມ - ປະລາໄຊ",
+  "event.minecraft.raid.victory.full": "\uEBB3 ປຸ້ນສະດົມ - ໄຊຊະນະ"
+}

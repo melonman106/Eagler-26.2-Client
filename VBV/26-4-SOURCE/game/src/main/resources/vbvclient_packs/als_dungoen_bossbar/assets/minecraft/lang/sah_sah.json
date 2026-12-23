@@ -1,0 +1,11 @@
+{
+  "language.name": "Сахалыы",
+  "language.region": "Cаха Сирэ",
+  "language.code": "sah_RU-SA",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Энд уот моҕойо",
+  "entity.minecraft.wither": "\uEBB2 Визер",
+  "event.minecraft.raid": "\uEBB3 Саба түһүү",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

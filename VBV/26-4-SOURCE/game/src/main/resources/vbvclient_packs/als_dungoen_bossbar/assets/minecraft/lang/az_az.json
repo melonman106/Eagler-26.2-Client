@@ -1,0 +1,11 @@
+{
+  "language.name": "Azərbaycanca",
+  "language.region": "Azərbaycan",
+  "language.code": "aze_AZ",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender Əjdahası",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Basqın",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Basqın - Məğlubiyyət",
+  "event.minecraft.raid.victory.full": "\uEBB3 Basqın - Qələbə"
+}

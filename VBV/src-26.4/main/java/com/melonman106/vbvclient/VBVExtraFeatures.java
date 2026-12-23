@@ -9,12 +9,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 /** Native Eagler equivalents for selected client-side features. */
 public final class VBVExtraFeatures {
+    // 26.4.1 key mappings match KeyEvent.key(), which is an SDL HID scancode, not a GLFW key code.
     private static final KeyMapping GAMMA_KEY = KeyBindingHelper.registerKeyBinding(
-        new KeyMapping("key.vbv.gamma", InputConstants.Type.KEYBOARD, 71, KeyMapping.Category.MISC));
+        new KeyMapping("key.vbv.gamma", InputConstants.Type.KEYBOARD, VBVKeybinds.sdlScancode(71), KeyMapping.Category.MISC));
     private static final KeyMapping ZOOM_KEY = KeyBindingHelper.registerKeyBinding(
-        new KeyMapping("key.vbv.zoom", InputConstants.Type.KEYBOARD, 67, KeyMapping.Category.MISC));
+        new KeyMapping("key.vbv.zoom", InputConstants.Type.KEYBOARD, VBVKeybinds.sdlScancode(67), KeyMapping.Category.MISC));
     private static final KeyMapping VOICE_KEY = KeyBindingHelper.registerKeyBinding(
-        new KeyMapping("key.vbv.voice", InputConstants.Type.KEYBOARD, 66, KeyMapping.Category.MISC));
+        new KeyMapping("key.vbv.voice", InputConstants.Type.KEYBOARD, VBVKeybinds.sdlScancode(66), KeyMapping.Category.MISC));
     private static boolean gammaEnabled;
     private static long gammaStatusUntil;
     private static double previousGamma = 0.5D;
@@ -43,9 +44,9 @@ public final class VBVExtraFeatures {
      * {@code setKey} only changes the mapping itself, so the static dispatch table is rebuilt after it.
      */
     public static void applyConfiguredBindings() {
-        ZOOM_KEY.setKey(InputConstants.Type.KEYBOARD.getOrCreate(VBVKeybinds.code(VBVKeybinds.ZOOM)));
-        GAMMA_KEY.setKey(InputConstants.Type.KEYBOARD.getOrCreate(VBVKeybinds.code(VBVKeybinds.GAMMA)));
-        VOICE_KEY.setKey(InputConstants.Type.KEYBOARD.getOrCreate(VBVKeybinds.code(VBVKeybinds.VOICE)));
+        ZOOM_KEY.setKey(InputConstants.Type.KEYBOARD.getOrCreate(VBVKeybinds.actionScancode(VBVKeybinds.ZOOM)));
+        GAMMA_KEY.setKey(InputConstants.Type.KEYBOARD.getOrCreate(VBVKeybinds.actionScancode(VBVKeybinds.GAMMA)));
+        VOICE_KEY.setKey(InputConstants.Type.KEYBOARD.getOrCreate(VBVKeybinds.actionScancode(VBVKeybinds.VOICE)));
         KeyMapping.resetMapping();
     }
 
@@ -94,11 +95,13 @@ public final class VBVExtraFeatures {
 
     /** F3 modifier handling remains on the native keyboard event path. */
     public static void handleKey(int key, int action) {
-        if (key == 70) {
+        // key is KeyEvent.key(): an SDL HID scancode on 26.4.1.
+        if (key == VBVKeybinds.sdlScancode(70)) {
             if (action == 1) fKeyHeld = true;
             else if (action == 0) fKeyHeld = false;
         }
-        if (betterF3Enabled && action == 1 && (key == 292 || (key == 51 && fKeyHeld))) {
+        if (betterF3Enabled && action == 1
+                && (key == VBVKeybinds.sdlScancode(292) || (key == VBVKeybinds.sdlScancode(51) && fKeyHeld))) {
             debugHudEnabled = !debugHudEnabled;
             VBVConfigStore.saveAll();
         }

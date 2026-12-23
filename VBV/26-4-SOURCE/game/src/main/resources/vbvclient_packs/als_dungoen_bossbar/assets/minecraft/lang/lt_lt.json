@@ -1,0 +1,11 @@
+{
+  "language.name": "Lietuvių",
+  "language.region": "Lietuva",
+  "language.code": "lit_LT",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderio Drakonė",
+  "entity.minecraft.wither": "\uEBB2 Witheris",
+  "event.minecraft.raid": "\uEBB3 Reidas",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Reidas - pralaimėjimas",
+  "event.minecraft.raid.victory.full": "\uEBB3 Reidas - pergalė"
+}

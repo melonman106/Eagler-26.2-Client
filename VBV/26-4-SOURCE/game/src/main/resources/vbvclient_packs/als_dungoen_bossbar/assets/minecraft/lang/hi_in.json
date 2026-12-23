@@ -1,0 +1,11 @@
+{
+  "language.name": "हिंदी",
+  "language.region": "भारत",
+  "language.code": "hin_IN",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 एंडर ड्रैगन",
+  "entity.minecraft.wither": "\uEBB2 विदर",
+  "event.minecraft.raid": "\uEBB3 छापा",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 छापा - जीत"
+}

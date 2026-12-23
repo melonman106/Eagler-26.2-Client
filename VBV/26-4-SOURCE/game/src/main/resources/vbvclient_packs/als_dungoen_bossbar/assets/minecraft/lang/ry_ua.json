@@ -1,0 +1,11 @@
+{
+  "language.name": "Руснацькый",
+  "language.region": "Пудкарпатя, Украина",
+  "language.code": "rue_UA",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ендерськый Шаркань",
+  "entity.minecraft.wither": "\uEBB2 Відер",
+  "event.minecraft.raid": "\uEBB3 Загон",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Загон - Пораженя",
+  "event.minecraft.raid.victory.full": "\uEBB3 Загон - Вітязство"
+}

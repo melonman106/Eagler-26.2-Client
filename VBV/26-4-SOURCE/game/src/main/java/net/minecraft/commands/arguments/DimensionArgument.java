@@ -1,0 +1,68 @@
+package net.minecraft.commands.arguments;
+
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import java.util.Collection;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+
+public class DimensionArgument implements SerializableArgument.ContextFree<ResourceKey<Level>> {
+   public static final DimensionArgument INSTANCE = new DimensionArgument();
+   public static final SerializableArgument.Type<DimensionArgument> TYPE = SerializableArgument.singletonType(INSTANCE);
+   private static final Collection<String> EXAMPLES = Stream.of(Level.OVERWORLD, Level.NETHER)
+      .map(key -> key.identifier().toString())
+      .collect(Collectors.toList());
+   private static final DynamicCommandExceptionType ERROR_INVALID_VALUE = new DynamicCommandExceptionType(
+      value -> Component.translatableEscape("argument.dimension.invalid", value)
+   );
+
+   private DimensionArgument() {
+   }
+
+   @Override
+   public SerializableArgument.Type<DimensionArgument> type() {
+      return TYPE;
+   }
+
+   public ResourceKey<Level> parse(final StringReader reader) throws CommandSyntaxException {
+      return ResourceKey.create(Registries.DIMENSION, Identifier.read(reader));
+   }
+
+   @Override
+   public CompletableFuture<Suggestions> listSuggestions(final CommandContext<? extends SuggestionContext> context, final SuggestionsBuilder builder) {
+      return SuggestionContext.suggestResource(((SuggestionContext)context.getSource()).levels().stream().map(ResourceKey::identifier), builder);
+   }
+
+   @Override
+   public Collection<String> getExamples() {
+      return EXAMPLES;
+   }
+
+   public static ArgumentType<ResourceKey<Level>> dimension() {
+      return INSTANCE.toBrigadier();
+   }
+
+   public static ServerLevel getDimension(final CommandContext<CommandSourceStack> context, final String name) throws CommandSyntaxException {
+      ResourceKey<Level> key = (ResourceKey<Level>)context.getArgument(name, ResourceKey.class);
+      ServerLevel level = ((CommandSourceStack)context.getSource()).getServer().getLevel(key);
+      if (level == null) {
+         throw ERROR_INVALID_VALUE.create(key.identifier());
+      } else {
+         return level;
+      }
+   }
+}

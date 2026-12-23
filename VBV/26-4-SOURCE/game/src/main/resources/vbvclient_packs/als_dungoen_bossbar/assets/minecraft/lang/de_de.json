@@ -1,0 +1,11 @@
+{
+  "language.name": "Deutsch",
+  "language.region": "Deutschland",
+  "language.code": "deu_DE",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Enderdrache",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Überfall",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Überfall – Niederlage",
+  "event.minecraft.raid.victory.full": "\uEBB3 Überfall – Sieg"
+}

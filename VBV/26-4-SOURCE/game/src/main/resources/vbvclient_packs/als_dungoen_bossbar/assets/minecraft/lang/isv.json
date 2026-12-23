@@ -1,0 +1,11 @@
+{
+  "language.name": "Medžuslovjansky",
+  "language.region": "Slovjanščina",
+  "language.code": "qis",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Drakon Enda",
+  "entity.minecraft.wither": "\uEBB2 Vizer",
+  "event.minecraft.raid": "\uEBB3 Naběg",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Vpad — Poražka",
+  "event.minecraft.raid.victory.full": "\uEBB3 Vpad — Vitezstvo"
+}

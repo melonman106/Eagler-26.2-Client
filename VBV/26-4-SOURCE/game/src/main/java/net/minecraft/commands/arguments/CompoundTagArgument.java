@@ -1,0 +1,41 @@
+package net.minecraft.commands.arguments;
+
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import java.util.Collection;
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.TagParser;
+
+public class CompoundTagArgument implements SerializableArgument.ContextFree<CompoundTag> {
+   public static final CompoundTagArgument INSTANCE = new CompoundTagArgument();
+   public static final SerializableArgument.Type<CompoundTagArgument> TYPE = SerializableArgument.singletonType(INSTANCE);
+   private static final Collection<String> EXAMPLES = List.of("{}", "{foo:bar}");
+
+   private CompoundTagArgument() {
+   }
+
+   @Override
+   public SerializableArgument.Type<CompoundTagArgument> type() {
+      return TYPE;
+   }
+
+   public static ArgumentType<CompoundTag> compoundTag() {
+      return INSTANCE.toBrigadier();
+   }
+
+   public static CompoundTag getCompoundTag(final CommandContext<?> context, final String name) {
+      return (CompoundTag)context.getArgument(name, CompoundTag.class);
+   }
+
+   public CompoundTag parse(final StringReader reader) throws CommandSyntaxException {
+      return TagParser.parseCompoundAsArgument(reader);
+   }
+
+   @Override
+   public Collection<String> getExamples() {
+      return EXAMPLES;
+   }
+}

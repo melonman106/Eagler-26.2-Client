@@ -1,0 +1,11 @@
+{
+  "language.name": "Quenya",
+  "language.region": "Arda",
+  "language.code": "qya",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Hlócë Endo",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Nalanta",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Nalanta – várë",
+  "event.minecraft.raid.victory.full": "\uEBB3 Nalanta – túrë"
+}

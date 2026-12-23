@@ -1,0 +1,11 @@
+{
+  "language.name": "Tiếng Việt",
+  "language.region": "Việt Nam",
+  "language.code": "vie_VN",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Rồng Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Cuộc xâm lược",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Cuộc xâm lược - Thất bại",
+  "event.minecraft.raid.victory.full": "\uEBB3 Cuộc xâm lược - Chiến thắng"
+}

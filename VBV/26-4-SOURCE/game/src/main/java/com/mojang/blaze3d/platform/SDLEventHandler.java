@@ -1,0 +1,183 @@
+package com.mojang.blaze3d.platform;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.input.PreeditEvent;
+import org.jspecify.annotations.Nullable;
+import org.lwjgl.sdl.SDLEvents;
+import org.lwjgl.sdl.SDLKeyboard;
+import org.lwjgl.sdl.SDL_Event;
+import org.lwjgl.sdl.SDL_KeyboardEvent;
+import org.lwjgl.sdl.SDL_MouseButtonEvent;
+import org.lwjgl.sdl.SDL_MouseMotionEvent;
+import org.lwjgl.sdl.SDL_MouseWheelEvent;
+import org.lwjgl.sdl.SDL_TextEditingEvent;
+
+public class SDLEventHandler {
+   private final List<String> dropFiles = new ArrayList<>();
+   private final Minecraft minecraft;
+   private final Window window;
+
+   public SDLEventHandler(final Minecraft minecraft, final Window window) {
+      this.minecraft = minecraft;
+      this.window = window;
+   }
+
+   private static long getWindowHandle(final SDL_Event event) {
+      return SDLEvents.SDL_GetWindowFromEvent(event);
+   }
+
+   public void pollEvents() {
+      SDL_Event event = SDL_Event.malloc();
+
+      try {
+         while (SDLEvents.SDL_PollEvent(event)) {
+            switch (event.type()) {
+               case 768:
+               case 769:
+                  this.handleKeyEvent(event);
+                  break;
+               case 770:
+                  this.handleTextEditingEvent(event);
+                  break;
+               case 771:
+                  this.handleTextInputEvent(event);
+                  break;
+               case 772:
+                  this.handleKeymapChangedEvent();
+                  break;
+               case 1024:
+                  this.handleMouseMotionEvent(event);
+                  break;
+               case 1025:
+               case 1026:
+                  this.handleMouseButtonEvent(event);
+                  break;
+               case 1027:
+                  this.handleMouseWheelEvent(event);
+                  break;
+               case 4096:
+                  this.handleDropFileEvent(event);
+                  break;
+               case 4098:
+                  this.handleDropBeginEvent();
+                  break;
+               case 4099:
+                  this.handleDropCompleteEvent();
+                  break;
+               default:
+                  this.window.handleEvent(event);
+            }
+         }
+      } catch (Throwable var5) {
+         if (event != null) {
+            try {
+               event.close();
+            } catch (Throwable var4) {
+               var5.addSuppressed(var4);
+            }
+         }
+
+         throw var5;
+      }
+
+      if (event != null) {
+         event.close();
+      }
+   }
+
+   public void pumpEvents() {
+      this.flushInputEvents();
+      this.pollEvents();
+   }
+
+   public void flushInputEvents() {
+      SDLEvents.SDL_PumpEvents();
+      SDLEvents.SDL_FlushEvents(768, 4871);
+   }
+
+   private void handleKeymapChangedEvent() {
+      this.minecraft.execute(() -> {
+         if (this.minecraft.gui.screen() instanceof KeyBindsScreen keyBindsScreen) {
+            keyBindsScreen.refreshKeybindLabels();
+         }
+      });
+   }
+
+   private void handleKeyEvent(final SDL_Event event) {
+      SDL_KeyboardEvent keyEvent = event.key();
+      Integer action = getKeyAction(keyEvent);
+      if (action != null) {
+         KeyEvent key = new KeyEvent(keyEvent.scancode(), keyEvent.key(), keyEvent.mod(), keyEvent.repeat());
+         this.minecraft.execute(() -> this.minecraft.keyboardHandler.keyPress(getWindowHandle(event), action, key));
+      }
+   }
+
+   private static @Nullable Integer getKeyAction(final SDL_KeyboardEvent event) {
+      boolean released = event.type() == 769;
+      if (MacosUtil.IS_MACOS && event.scancode() == 57) {
+         return released ? null : (event.mod() & 8192) != 0 ? 1 : 0;
+      } else {
+         return released ? 0 : (event.repeat() ? -1 : 1);
+      }
+   }
+
+   private void handleTextInputEvent(final SDL_Event event) {
+      String text = event.text().textString();
+      if (text != null) {
+         long handle = getWindowHandle(event);
+         this.minecraft.execute(() -> this.minecraft.keyboardHandler.textInput(handle, text));
+      }
+   }
+
+   private void handleTextEditingEvent(final SDL_Event event) {
+      SDL_TextEditingEvent edit = event.edit();
+      PreeditEvent preedit = PreeditEvent.fromSdlTextEditing(edit.textString(), edit.start(), edit.length());
+      long handle = getWindowHandle(event);
+      this.minecraft.execute(() -> this.minecraft.keyboardHandler.textEditing(handle, preedit));
+   }
+
+   private void handleMouseMotionEvent(final SDL_Event event) {
+      SDL_MouseMotionEvent motion = event.motion();
+      long handle = getWindowHandle(event);
+      this.minecraft.execute(() -> this.minecraft.mouseHandler.onMove(handle, motion.x(), motion.y(), motion.xrel(), motion.yrel()));
+   }
+
+   private void handleMouseButtonEvent(final SDL_Event event) {
+      SDL_MouseButtonEvent buttonEvent = event.button();
+      int action = event.type() == 1025 ? 1 : 0;
+      MouseButtonInfo buttonInfo = new MouseButtonInfo(buttonEvent.button(), SDLKeyboard.SDL_GetModState());
+      long handle = getWindowHandle(event);
+      this.minecraft.execute(() -> this.minecraft.mouseHandler.onButton(handle, buttonInfo, action));
+   }
+
+   private void handleDropFileEvent(final SDL_Event event) {
+      String data = event.drop().dataString();
+      if (data != null) {
+         this.dropFiles.add(data);
+      }
+   }
+
+   private void handleDropBeginEvent() {
+      this.dropFiles.clear();
+   }
+
+   private void handleMouseWheelEvent(final SDL_Event event) {
+      SDL_MouseWheelEvent wheel = event.wheel();
+      long handle = getWindowHandle(event);
+      this.minecraft.execute(() -> this.minecraft.mouseHandler.onScroll(handle, wheel.x(), wheel.y()));
+   }
+
+   private void handleDropCompleteEvent() {
+      if (!this.dropFiles.isEmpty()) {
+         List<String> files = List.copyOf(this.dropFiles);
+         this.minecraft.execute(() -> this.minecraft.mouseHandler.onDrop(files));
+      }
+
+      this.dropFiles.clear();
+   }
+}

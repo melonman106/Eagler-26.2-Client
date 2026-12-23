@@ -1,0 +1,11 @@
+{
+  "language.name": "Español",
+  "language.region": "Venezuela",
+  "language.code": "es_ve",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender Dragon",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Invasión",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Invasión - Derrota",
+  "event.minecraft.raid.victory.full": "\uEBB3 Invasión - Victoria"
+}

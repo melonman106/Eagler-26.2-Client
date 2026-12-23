@@ -10,6 +10,11 @@ import net.minecraft.client.input.KeyEvent;
  * generated {@code KeyboardHandler} hook; the Zoom and Gamma keys are pushed into their native
  * {@code KeyMapping} objects by {@link VBVExtraFeatures#applyConfiguredBindings()}; the Schematics
  * key and the ghost toggle are polled in the client tick by {@link VBVLitematica#tick}.</p>
+ *
+ * <p>Eaglercraft 26.4.1 identifies a key by its SDL HID scancode: {@code KeyEvent.key()}, the
+ * {@code KeyMapping} bindings and {@code InputConstants.isKeyDown(int)} all use scancodes, not
+ * GLFW key codes. {@link #sdlScancode(int)} and {@link #glfwFromScancode(int)} are the only places
+ * that translate between the saved GLFW code and the 26.4.1 key code.</p>
  */
 public final class VBVKeybinds {
     public static final int MODS = 0;
@@ -41,6 +46,41 @@ public final class VBVKeybinds {
     private static final int[] DEFAULTS = { DEFAULT_MODS, DEFAULT_MAP, DEFAULT_ZOOM, DEFAULT_GAMMA, DEFAULT_SORT, DEFAULT_VOICE,
         DEFAULT_SCHEMATIC, DEFAULT_GHOST };
     private static final int[] CODES = DEFAULTS.clone();
+
+    /**
+     * GLFW key code to SDL HID scancode pairs. The values match the browser key table of this
+     * Eaglercraft version, so a saved GLFW code selects the same physical key as before.
+     */
+    private static final int[] GLFW_TO_SDL_PAIRS = {
+        32, 44, 39, 52, 44, 54, 45, 45, 46, 55, 47, 56,
+        48, 39, 49, 30, 50, 31, 51, 32, 52, 33, 53, 34, 54, 35, 55, 36, 56, 37, 57, 38,
+        59, 51, 61, 46,
+        65, 4, 66, 5, 67, 6, 68, 7, 69, 8, 70, 9, 71, 10, 72, 11, 73, 12, 74, 13, 75, 14, 76, 15,
+        77, 16, 78, 17, 79, 18, 80, 19, 81, 20, 82, 21, 83, 22, 84, 23, 85, 24, 86, 25, 87, 26,
+        88, 27, 89, 28, 90, 29,
+        91, 47, 92, 49, 93, 48, 96, 53,
+        256, 41, 257, 40, 258, 43, 259, 42, 260, 73, 261, 76, 262, 79, 263, 80, 264, 81, 265, 82,
+        266, 75, 267, 78, 268, 74, 269, 77,
+        280, 57, 281, 71, 282, 83, 283, 70, 284, 72,
+        290, 58, 291, 59, 292, 60, 293, 61, 294, 62, 295, 63, 296, 64, 297, 65, 298, 66, 299, 67,
+        300, 68, 301, 69,
+        302, 104, 303, 105, 304, 106, 305, 107, 306, 108, 307, 109, 308, 110, 309, 111, 310, 112,
+        311, 113, 312, 114, 313, 115,
+        320, 98, 321, 89, 322, 90, 323, 91, 324, 92, 325, 93, 326, 94, 327, 95, 328, 96, 329, 97,
+        330, 99, 331, 84, 332, 85, 333, 86, 334, 87, 335, 88, 336, 103,
+        340, 225, 341, 224, 342, 226, 343, 227, 344, 229, 345, 228, 346, 230, 347, 231, 348, 101
+    };
+    private static final int[] GLFW_TO_SDL = new int[MAX_CODE + 1];
+    private static final int[] SDL_TO_GLFW = new int[256];
+
+    static {
+        for (int i = 0; i + 1 < GLFW_TO_SDL_PAIRS.length; i += 2) {
+            int glfw = GLFW_TO_SDL_PAIRS[i];
+            int sdl = GLFW_TO_SDL_PAIRS[i + 1];
+            GLFW_TO_SDL[glfw] = sdl;
+            SDL_TO_GLFW[sdl] = glfw;
+        }
+    }
 
     private VBVKeybinds() {}
 
@@ -79,6 +119,21 @@ public final class VBVKeybinds {
         return NAMES[checked(action)] + ": " + keyName(code(action));
     }
 
+    /** SDL HID scancode for the saved GLFW key of an action, or 0 when the key is not mapped. */
+    public static int actionScancode(int action) {
+        return sdlScancode(CODES[checked(action)]);
+    }
+
+    /** SDL HID scancode used by 26.4.1 keyboard events for a GLFW key code, or 0 when unknown. */
+    public static int sdlScancode(int glfwKey) {
+        return glfwKey >= 0 && glfwKey <= MAX_CODE ? GLFW_TO_SDL[glfwKey] : 0;
+    }
+
+    /** GLFW key code for a 26.4.1 keyboard event key (SDL HID scancode), or 0 when unknown. */
+    public static int glfwFromScancode(int scancode) {
+        return scancode > 0 && scancode < SDL_TO_GLFW.length ? SDL_TO_GLFW[scancode] : 0;
+    }
+
     /** True when the event is the configured Mods-menu key. */
     public static boolean mods(KeyEvent event) {
         return matches(MODS, event);
@@ -89,8 +144,10 @@ public final class VBVKeybinds {
         return matches(MAP, event);
     }
 
+    /** True when the event is the configured key of an action. */
     public static boolean matches(int action, KeyEvent event) {
-        return event != null && event.key() == CODES[checked(action)];
+        int scancode = actionScancode(action);
+        return event != null && scancode != 0 && event.key() == scancode;
     }
 
     /** Readable name for a GLFW key code, short enough to fit in a button. */

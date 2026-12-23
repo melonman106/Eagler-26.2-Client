@@ -266,8 +266,7 @@ public final class VBVModServersScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        int key = event.key();
-        if ((key == 257 || key == 335) && addBox != null && addBox.isFocused()) {
+        if (event.isConfirmation() && addBox != null && addBox.isFocused()) { // enter or keypad enter
             addTyped();
             return true;
         }

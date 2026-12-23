@@ -886,8 +886,7 @@ public final class VBVFriendsScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        int key = event.key();
-        if (key == 257 || key == 335) {
+        if (event.isConfirmation()) { // enter or keypad enter (SDL scancodes on 26.4.1)
             if (addBox != null && addBox.isFocused()) {
                 submitAdd();
                 return true;

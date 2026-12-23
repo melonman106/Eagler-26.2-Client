@@ -82,7 +82,8 @@ public final class VBVKeybindConfigScreen extends Screen {
             listening = -1;
             // Escape cancels the capture instead of closing the screen.
             if (!event.isEscape()) {
-                int keyCode = event.key();
+                // KeyEvent.key() is a 26.4.1 SDL HID scancode; saved settings hold GLFW key codes.
+                int keyCode = VBVKeybinds.glfwFromScancode(event.key());
                 if (keyCode >= VBVKeybinds.MIN_CODE && keyCode <= VBVKeybinds.MAX_CODE) {
                     VBVKeybinds.set(action, keyCode);
                     applyAndSave();

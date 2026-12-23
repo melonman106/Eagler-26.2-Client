@@ -1,0 +1,11 @@
+{
+  "language.name": "Gàidhlig",
+  "language.region": "Alba",
+  "language.code": "gla_GB",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Dràgon Ender",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Ionnsaigh",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

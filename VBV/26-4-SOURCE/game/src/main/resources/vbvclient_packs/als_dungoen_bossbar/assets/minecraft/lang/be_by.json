@@ -1,0 +1,11 @@
+{
+  "language.name": "Беларуская",
+  "language.region": "Беларусь",
+  "language.code": "bel_BY",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Эндар-цмок",
+  "entity.minecraft.wither": "\uEBB2 Відар",
+  "event.minecraft.raid": "\uEBB3 Напад",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Напад — Параза",
+  "event.minecraft.raid.victory.full": "\uEBB3 Напад — Перамога"
+}

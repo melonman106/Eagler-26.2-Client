@@ -1,0 +1,11 @@
+{
+  "language.name": "Yorùbá",
+  "language.region": "Nàìjíríà",
+  "language.code": "yor_NG",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 Ender Dragoni",
+  "entity.minecraft.wither": "\uEBB2 Wither",
+  "event.minecraft.raid": "\uEBB3 Igbogun ti",
+  "event.minecraft.raid.defeat.full": "\uEBB3 Raid - Defeat",
+  "event.minecraft.raid.victory.full": "\uEBB3 Raid - Victory"
+}

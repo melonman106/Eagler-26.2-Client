@@ -1,0 +1,11 @@
+{
+  "language.name": "tlhIngan Hol",
+  "language.region": "tlhIngan wo'",
+  "language.code": "tlh",
+
+  "entity.minecraft.ender_dragon": "\uEBB1 ender lung'a'",
+  "entity.minecraft.wither": "\uEBB2 wither",
+  "event.minecraft.raid": "\uEBB3 yot",
+  "event.minecraft.raid.defeat.full": "\uEBB3 yot - jeylu'ta'",
+  "event.minecraft.raid.victory.full": "\uEBB3 yot - yay"
+}

@@ -1,0 +1,249 @@
+name: "compile 26.4.1 fast"
+
+run-name: "compile 26.4.1 fast"
+
+# Builds the standalone Eaglercraft 26.4.1 VBV HTML from the ready-to-compile
+# source snapshot in VBV/26-4-SOURCE. That snapshot already has the 26.4-SRC
+# port and the VBV injection applied, so this workflow skips the patcher
+# (decompile and port), FFmpeg and the injection stages and starts compiling
+# right away. The audio is restored from VBV/sounds.epk and the stored
+# music.epk. Run the full "compile 26.4.1" workflow to rebuild the source from
+# the 26.4-SRC patcher and refresh the snapshot. See README, "Eaglercraft 26.4.1
+# Build".
+
+on:
+  workflow_dispatch:
+    inputs:
+      client_version:
+        description: "Client version shown in the build (e.g. 2.5.0)"
+        required: false
+        default: "2.0.0"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  compile-26-4-fast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout this mod project
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 1
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: VBV/26-4-SOURCE/package-lock.json
+
+      - name: Copy the ready 26.4.1 source and restore the build audio
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d VBV/26-4-SOURCE/game/src/main/java
+          test -f VBV/26-4-SOURCE/target_teavm/build/web/music.epk
+          test -s VBV/sounds.epk
+          cp -a VBV/26-4-SOURCE eaglercraft-26.4
+          mkdir -p eaglercraft-26.4/target_teavm_wasm_gc/build/web
+          cp VBV/sounds.epk eaglercraft-26.4/target_teavm/build/web/sounds.epk
+          cp VBV/sounds.epk eaglercraft-26.4/target_teavm_wasm_gc/build/web/sounds.epk
+          test -s eaglercraft-26.4/target_teavm/build/web/sounds.epk
+          test -s eaglercraft-26.4/target_teavm_wasm_gc/build/web/sounds.epk
+          echo "Ready 26.4.1 source copied: $(find eaglercraft-26.4/game/src/main/java -name '*.java' | wc -l) Java files"
+
+      - name: Stamp the client version and build stamp
+        shell: bash
+        env:
+          VBV_CLIENT_VERSION: ${{ inputs.client_version }}
+          VBV_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          version="${VBV_CLIENT_VERSION:-2.0.0}"
+          stamp="${version}+${VBV_BUILD_COMMIT:0:8}"
+          python3 VBV/patch/patch_client_version.py "$PWD/eaglercraft-26.4"
+          python3 - "$PWD/eaglercraft-26.4" "$stamp" <<'PY'
+          from datetime import datetime, timezone
+          from pathlib import Path
+          import re
+          import sys
+
+          root = Path(sys.argv[1])
+          stamp = sys.argv[2]
+          built = datetime.now(timezone.utc).date().isoformat()
+          for rel in ("target_teavm/src/web/index.html", "target_teavm_wasm_gc/src/web/index.html"):
+              path = root / rel
+              text = path.read_text(encoding="utf-8")
+              for name, value in (("BUILD", stamp), ("BUILT", built)):
+                  pattern = re.compile(r'(?m)^(\s*var ' + name + r' = ")[^"]*(";)$')
+                  if len(pattern.findall(text)) != 1:
+                      raise SystemExit(f"{rel}: var {name} matched {len(pattern.findall(text))} time(s); expected 1")
+                  text = pattern.sub(lambda m, v=value: m.group(1) + v + m.group(2), text, count=1)
+              path.write_text(text, encoding="utf-8")
+              if f'var BUILD = "{stamp}";' not in text:
+                  raise SystemExit(f"{rel}: the new build stamp was not written")
+          print(f"Build stamp: {stamp} (built {built})")
+          PY
+          echo "Client version: v${version}"
+
+      - name: Check the stored 26.4.1 VBV source
+        shell: bash
+        env:
+          VBV_CLIENT_VERSION: ${{ inputs.client_version }}
+        run: |
+          set -euo pipefail
+          VBV_CLIENT_VERSION="${VBV_CLIENT_VERSION:-2.0.0}" \
+            python3 VBV/test/check_26_4_injection.py "$PWD/eaglercraft-26.4"
+
+      - name: Compile 26.4.1 game Java
+        working-directory: eaglercraft-26.4
+        env:
+          JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
+        run: ./gradlew :game:compileJava -PeaglerJavaRelease=25 --console=plain --no-daemon
+
+      - name: Install 26.4.1 browser packaging dependency
+        working-directory: eaglercraft-26.4
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # The standalone HTML with the VBV client and packs is larger than the upstream size
+      # target. Standalone HTML output size is unrestricted, so the size failure is disabled.
+      - name: Allow a full-size standalone 26.4.1 HTML
+        working-directory: eaglercraft-26.4
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("wasm-toolchain/build-single-html.js")
+          text = path.read_text(encoding="utf-8")
+          old_guard = '''if (withoutMusic && outputBytes > target && !diagnosticBuild && !fastPackage) {
+            fail(`lean standalone exceeded the size target by ${(outputBytes - target).toLocaleString()} bytes`);
+          }'''
+          new_guard = '''if (withoutMusic && outputBytes > target && !diagnosticBuild && !fastPackage) {
+            console.log("[single-html] Standalone size target exceeded; continuing because output size is unrestricted");
+          }'''
+          if old_guard in text:
+              text = text.replace(old_guard, new_guard, 1)
+          elif 'Standalone size target exceeded; continuing because output size is unrestricted' not in text:
+              raise SystemExit("Expected standalone size guard was not found; refusing to continue without verifying the packager")
+          path.write_text(text, encoding="utf-8")
+          print("Disabled the standalone HTML size failure; full-size output is allowed")
+          PY
+          grep -q 'Standalone size target exceeded; continuing because output size is unrestricted' wasm-toolchain/build-single-html.js
+
+      - name: Build standalone Eaglercraft 26.4.1 HTML
+        working-directory: eaglercraft-26.4
+        env:
+          JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
+          EAGLER_BUILD_CAP_MIB: "13312"
+          EAGLER_BUILD_XMX_MIB: "11264"
+          EAGLER_LINK_CAP_MIB: "13312"
+          EAGLER_LINK_HEAP_MIB: "11264"
+          EAGLER_SERVER_LINK_CAP_MIB: "13312"
+          EAGLER_SERVER_LINK_HEAP_MIB: "11264"
+          EAGLER_FAST_ANALYSIS: "1"
+          EAGLER_SERVER_FAST_ANALYSIS: "1"
+          ORG_GRADLE_PROJECT_eaglerJavaRelease: "25"
+        run: |
+          set -euo pipefail
+          node wasm-toolchain/build-single-html.js \
+            --output "$GITHUB_WORKSPACE/eaglercraft-26.4.html" \
+            --music-pack-output "$GITHUB_WORKSPACE/eaglercraft-26.4-music-resource-pack.zip"
+
+      - name: Refresh the resource-pack index for the runtime console
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 VBV/patch/sanitize_modpacks.py "$PWD"
+          test -s VBV/patch/.vbv_pack_index.txt
+
+      - name: Inject visible runtime console into the standalone 26.4.1 HTML
+        shell: bash
+        env:
+          VBV_CLIENT_VERSION: ${{ inputs.client_version }}
+          VBV_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          html="$GITHUB_WORKSPACE/eaglercraft-26.4.html"
+          cp "$html" "$GITHUB_WORKSPACE/eaglercraft-26.4-pre-console.html"
+          test -s VBV/patch/.vbv_pack_index.txt
+          node VBV/patch/inject_error_overlay.js "$GITHUB_WORKSPACE/eaglercraft-26.4-pre-console.html" "$html" --pack-index VBV/patch/.vbv_pack_index.txt
+          test -s "$html"
+          for marker in 'id="vbv-diag-script"' 'id="vbv-pack-index"' 'window.__vbvSafeMode' 'window.__vbvPreviousFailures' 'window.__vbvDiagReady = true' 'vbv-webgl-guard' 'window.__vbvStartServerModule' 'VBV runtime console (tap to collapse)' 'window.__vbvBuild' 'vbv-boot-escape' 'Eagler-26.2-Client/issues/new'; do
+            if ! grep -Fq "$marker" "$html"; then
+              echo "::error::The VBV runtime console is missing required marker: $marker"
+              exit 1
+            fi
+          done
+          if grep -Fq 'id="vbv-intro"' "$html"; then
+            echo "::error::The intro video is still embedded in the final HTML"
+            exit 1
+          fi
+          rm -f "$GITHUB_WORKSPACE/eaglercraft-26.4-pre-console.html"
+          echo "Visible runtime console embedded: $(stat -c%s "$html") bytes"
+
+      - name: Verify standalone 26.4.1 HTML
+        shell: bash
+        run: |
+          set -euo pipefail
+          html="$GITHUB_WORKSPACE/eaglercraft-26.4.html"
+          test -s "$html"
+          test -s "$GITHUB_WORKSPACE/eaglercraft-26.4-music-resource-pack.zip"
+          require_marker() {
+            if ! grep -Fq "$1" "$html"; then
+              echo "::error::Standalone 26.4.1 HTML is missing required marker: $1"
+              exit 1
+            fi
+          }
+          for marker in eag-inline-wasm-br eag-inline-server-wasm-br eag-inline-mesh-wasm-br eag-inline-assets eag-inline-sounds window.__eaglerWasmModule "window.__loaded = true"; do
+            require_marker "$marker"
+          done
+          # The VBV client, its launcher and the runtime protections must be in the shipped HTML.
+          for marker in 'serverWorker: window.location.search.indexOf("singlethread") < 0' 'VBV low-memory worker bootstrap' 'VBV_WASM_GC_ASYNC_I64_BRIDGE' 'VBV_WASM_I64_EXPORT_GUARD_V1' 'VBV_BOOT_SPLASH' 'VBV_PREGAME_LAUNCHER' 'id="launch_countdown_screen"' 'window.__vbvBeginLoad' 'window.__vbvPregameWait' 'const vbvStartServerModule = () => (' 'window.__vbvStartServerModule' 'window.__vbvSafeMode' 'id="vbv-diag-script"'; do
+            require_marker "$marker"
+          done
+          if grep -Fq 'new Function("return " + name + ";")' "$html"; then
+            echo "::error::Unsafe TeaVM global resolver remains in final HTML"
+            exit 1
+          fi
+          if grep -Fq 'new Function("value", name + " = value;")' "$html"; then
+            echo "::error::Unsafe TeaVM global setter remains in final HTML"
+            exit 1
+          fi
+          if grep -Fq 'eag-inline-music' "$html"; then
+            echo "::error::Lean 26.4.1 HTML unexpectedly embedded music.epk"
+            exit 1
+          fi
+          echo "Built HTML: $(stat -c%s "$html") bytes"
+
+      - name: Upload standalone 26.4.1 HTML client
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eaglercraft-26.4-Single-HTML-${{ github.run_id }}
+          path: |
+            eaglercraft-26.4.html
+            eaglercraft-26.4-music-resource-pack.zip
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Preserve raw 26.4.1 HTML if verification fails
+        if: failure() && hashFiles('eaglercraft-26.4.html') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eaglercraft-26.4-Fast-Raw-Debug-${{ github.run_id }}
+          path: eaglercraft-26.4.html
+          if-no-files-found: ignore
+          retention-days: 3
+          compression-level: 0
