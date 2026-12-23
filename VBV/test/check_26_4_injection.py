@@ -201,6 +201,80 @@ check("VBVKeybinds.sdlScancode(77)" in read(V / "VBVClient.java"),
 check("glfwFromScancode(event.key())" in read(V / "VBVKeybindConfigScreen.java"),
       "The keybind capture screen must convert event SDL scancodes to GLFW key codes")
 
+
+def sdl_scancode_for_browser(browser_id, location):
+    """Python copy of KeyboardConstants.sdlScancodeForBrowser (standard/left/right/numpad)."""
+    if location == 3:
+        if 96 <= browser_id <= 105:
+            return 98 if browser_id == 96 else browser_id - 8
+        return {106: 85, 107: 87, 109: 86, 110: 99, 111: 84, 13: 88, 187: 103}.get(browser_id, 0)
+    if 65 <= browser_id <= 90:
+        return browser_id - 61
+    if 48 <= browser_id <= 57:
+        return 39 if browser_id == 48 else browser_id - 19
+    if 112 <= browser_id <= 123:
+        return browser_id - 54
+    table = {8: 42, 9: 43, 13: 40, 16: 229 if location == 2 else 225,
+             17: 228 if location == 2 else 224, 18: 230 if location == 2 else 226,
+             19: 72, 20: 57, 27: 41, 32: 44, 33: 75, 34: 78, 35: 77, 36: 74,
+             37: 80, 38: 82, 39: 79, 40: 81, 45: 73, 46: 76, 91: 227, 92: 231,
+             144: 83, 145: 71, 186: 51, 187: 46, 188: 54, 189: 45, 190: 55,
+             191: 56, 192: 53, 219: 47, 220: 49, 221: 48, 222: 52}
+    if browser_id in table:
+        return table[browser_id]
+    if 124 <= browser_id <= 135:
+        return browser_id - 20
+    return 0
+
+
+# The GLFW-to-SDL table must match the browser key registrations in Eaglercraft's
+# KeyboardConstants, so a saved GLFW key reaches 26.4.1 as the same physical key.
+keyboard_src = read(ROOT / "platform" / "src" / "main" / "java" / "net" / "lax1dude" / "eaglercraft"
+                    / "v1_8" / "internal" / "KeyboardConstants.java")
+glfw_consts = {}
+if "private static final int GLFW_KEY_SPACE" in keyboard_src:
+    block = keyboard_src[keyboard_src.index("private static final int GLFW_KEY_SPACE"):
+                         keyboard_src.index("private static final int DOM_KEY_LOCATION_STANDARD")]
+    glfw_consts = {"GLFW_KEY_" + name: int(value)
+                   for name, value in re.findall(r"GLFW_KEY_(\w+)\s*=\s*(\d+)", block)}
+locations = {"DOM_KEY_LOCATION_STANDARD": 0, "DOM_KEY_LOCATION_LEFT": 1,
+             "DOM_KEY_LOCATION_RIGHT": 2, "DOM_KEY_LOCATION_NUMPAD": 3}
+expected_pairs = {}
+for glfw_name, browser_id, location in re.findall(
+        r"register\(KEY_\w+,\s*(GLFW_KEY_\w+),\s*(\d+),\s*(DOM_KEY_LOCATION_\w+)", keyboard_src):
+    scancode = sdl_scancode_for_browser(int(browser_id), locations[location])
+    if glfw_name in glfw_consts and scancode:
+        expected_pairs[glfw_consts[glfw_name]] = scancode
+table_match = re.search(r"GLFW_TO_SDL_PAIRS\s*=\s*\{([^}]*)\}", keybinds_src)
+table_values = [int(v) for v in re.findall(r"\d+", table_match.group(1))] if table_match else []
+actual_pairs = dict(zip(table_values[0::2], table_values[1::2]))
+check(len(expected_pairs) == 101 and len(table_values) == 202 and actual_pairs == expected_pairs,
+      "VBVKeybinds GLFW-to-SDL scancode table does not match the 26.4.1 KeyboardConstants table")
+check("GLFW_TO_SDL[keyCode] == 0" in keybinds_src,
+      "VBVKeybinds must reject key codes without a 26.4.1 SDL scancode")
+check("VBVKeybinds.actionScancode(VBVKeybinds.VOICE)" in extra_src,
+      "The Voice key mapping must use the 26.4.1 SDL scancode")
+check("VBVKeybinds.matches(VBVKeybinds.SORT, event)" in read(V / "VBVInventorySorter.java"),
+      "The inventory sort hotkey must compare the 26.4.1 SDL scancode")
+litematica_src = read(V / "VBVLitematica.java")
+check("VBVKeybinds.actionScancode(VBVKeybinds.SCHEMATIC)" in litematica_src
+      and "VBVKeybinds.actionScancode(VBVKeybinds.GHOST)" in litematica_src,
+      "The Schematics and Ghost hotkeys must use the 26.4.1 SDL scancode")
+check("VBVKeybinds.actionScancode(VBVKeybinds.MODS)" in read(V / "VBVModsScreen.java"),
+      "The Mods screen key prompt must use the 26.4.1 SDL scancode")
+check("VBVKeybinds.sdlScancode(82)" in read(V / "VBVAdvancementsScreen.java"),
+      "The Advancements screen R key must use the 26.4.1 SDL scancode")
+# These keybind files are copied unchanged from VBV/src-26.4, so the injected project (and the
+# VBV/26-4-SOURCE snapshot) must carry the same copies as the repo; VBVClient.java is excluded
+# because the client version is stamped into it.
+for rel in ("VBVKeybinds.java", "VBVExtraFeatures.java", "VBVKeybindConfigScreen.java", "VBVInventorySorter.java",
+            "VBVLitematica.java", "VBVModsScreen.java", "VBVAdvancementsScreen.java", "VBVModrinthScreen.java",
+            "VBVModServersScreen.java", "VBVFriendsScreen.java", "VBVDungeonsTitleScreen.java",
+            "VBVBedrockTitleScreen.java"):
+    check(read(V / rel) == read(REPO / "VBV" / "src-26.4" / "main" / "java" / "com" / "melonman106"
+                               / "vbvclient" / rel),
+          f"{rel} in the project does not match VBV/src-26.4; refresh the injected project")
+
 # --- 26.4.1 native hooks ---
 for rel in (
     "net/minecraft/client/gui/Gui.java", "net/minecraft/client/gui/screens/Screen.java",
