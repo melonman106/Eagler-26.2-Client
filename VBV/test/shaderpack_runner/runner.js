@@ -19,6 +19,10 @@ async function vbvRun(bundle, optsIn) {
   const W = opts.width, H = opts.height;
   const images = {}, stats = {};
   const t0 = performance.now();
+  // The hook gets the bundle as text, the way the game gets it from Java. Take that copy before the first runtime
+  // starts: a runtime keeps its state (_targets and so on) on the pass objects, and JSON of that would hand the
+  // hook's own runtime the first runtime's stale buffer objects (their WebGL textures become {} in JSON).
+  const bundleText = JSON.stringify(bundle);
 
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
@@ -721,7 +725,7 @@ precision highp float; out vec4 o; void main() { o = vec4(1.0, 0.0, 1.0, 1.0); }
       const hv = { checked: false };
       g.checks.hook = hv;
       hk.dispose();
-      hk.start(gl, JSON.stringify(bundle), { runtime: { width: W, height: H }, game: { compileBudgetMs: 8 } });
+      hk.start(gl, bundleText, { runtime: { width: W, height: H }, game: { compileBudgetMs: 8 } });
       for (let k = 0; hk.status() === 'decoding' && k < 2000; k++) await new Promise((r) => setTimeout(r, 5));
       if (hk.status() !== 'decoded') {
         report.problems.push('hook: the textures were not decoded (' + hk.status() + ' ' + hk.message() + ')');

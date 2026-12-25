@@ -944,6 +944,16 @@ function createRuntimeSync(gl, bundle, optsIn, decoded) {
     return dflt || 0;
   }
 
+  // Runtime state is kept on the pass objects for speed (report entry, target buffers, draw-buffer list, write textures,
+  // parsed uniform defaults). Clear it first: a bundle object another runtime has already used, or a JSON copy of one,
+  // must not hand this runtime the other runtime's stale buffers or report entries.
+  for (const p of bundle.passes) {
+    p._rec = null;
+    p._targets = null;
+    p._writeTex = null;
+    p._dbl = null;
+    p._defaultValues = null;
+  }
   const recFor = (p) => {
     if (p._rec) return p._rec;
     let r = report.passes.find((x) => x.id === p.id);

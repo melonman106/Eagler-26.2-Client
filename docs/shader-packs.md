@@ -710,6 +710,15 @@ the parsed default expressions of a pass's uniforms are looked up or parsed once
 geometry or shadow pass is skipped when its layer has no draws. `math_test.js` checks the fast path against the general
 inverse and normal matrix for every test view and offset, and the matrices written into float32 buffers.
 
+One fault came with those caches: the runtime stores its report entry, target buffers, draw-buffer list, write textures and parsed
+uniform defaults on the pass objects of the bundle it is given, and the hook check in the scene runner handed the hook
+`JSON.stringify(bundle)` after the direct runtime had run. The JSON copy carried the cached target buffers, with their WebGL textures
+turned into `{}`, and the hook's new runtime took them for its own: its first terrain draw failed in `framebufferTexture2D`
+(`parameter 4 is not of type 'WebGLTexture'`). `createRuntimeSync` now clears these fields on the pass objects before it starts, and
+the runner takes the bundle text before the first runtime runs, the way the game gets it from Java (`PackBundle.json` is a string).
+`run-shaderpack-scene.sh --game` passes again with every demo pack (hook: same pixels as the direct run, a second frame and another
+target both run, a garbage block is refused).
+
 Compatibility additions in the same pass:
 
 * `velocity` is supplied as `(0, 0, 0)` (it is no longer an unsupplied uniform), `centerDepthSmooth` moves towards the centre depth
