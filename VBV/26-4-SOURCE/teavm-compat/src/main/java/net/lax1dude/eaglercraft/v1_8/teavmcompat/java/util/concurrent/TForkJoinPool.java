@@ -15,6 +15,9 @@ public class TForkJoinPool extends TAbstractExecutorService {
 
 	private static TForkJoinPool commonPool;
 
+	/** ViaVersion's mapping loader pool names its workers from this factory. */
+	public static final ForkJoinWorkerThreadFactory defaultForkJoinWorkerThreadFactory = pool -> new TForkJoinWorkerThread(pool);
+
 	private boolean shutdown;
 
 	public TForkJoinPool() {
@@ -41,6 +44,11 @@ public class TForkJoinPool extends TAbstractExecutorService {
 	@Override
 	public void execute(Runnable command) {
 		command.run();
+	}
+
+	/** Runs the task inline and returns its result. */
+	public <T> T invoke(TForkJoinTask<T> task) {
+		return task.invoke();
 	}
 
 	public int getParallelism() {

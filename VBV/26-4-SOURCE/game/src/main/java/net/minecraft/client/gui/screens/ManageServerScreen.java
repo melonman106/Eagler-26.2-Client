@@ -1,6 +1,9 @@
 package net.minecraft.client.gui.screens;
 
+import com.melonman106.vbvclient.via.VBVProtocols;
+import com.melonman106.vbvclient.via.VBVViaSelectScreen;
 import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
+import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -30,6 +33,10 @@ public class ManageServerScreen extends Screen {
    private final ServerData serverData;
    private EditBox ipEdit;
    private EditBox nameEdit;
+   private Button viaButton;
+   private String viaTypedName;
+   private String viaTypedIp;
+   private boolean viaRestoreTyped;
 	   private ServerData.ConnectionMode connectionMode;
 	   private boolean normalizingWebSocketAddress;
 	   private boolean secureWebSocket = true;
@@ -116,17 +123,56 @@ public class ManageServerScreen extends Screen {
                (button, value) -> this.serverData.setResourcePackStatus(value)
             )
       );
+      // VBV ViaVersion: protocol selector for this server (Off, Auto or a release Via translates to).
+      this.viaButton = this.addRenderableWidget(
+         Button.builder(VBVProtocols.buttonLabel(this.serverData.vbvProtocol), button -> this.openViaSelect())
+            .bounds(this.width / 2 - 100, 172, 200, 20).build()
+      );
+      this.viaButton.setTooltip(Tooltip.create(Component.literal(
+         "ViaVersion: join as an older Minecraft version. Auto uses the version the server reports.")));
+      if (this.viaRestoreTyped) {
+         this.viaRestoreTyped = false;
+         this.nameEdit.setValue(this.viaTypedName == null ? "" : this.viaTypedName);
+         this.ipEdit.setValue(this.viaTypedIp == null ? "" : this.viaTypedIp);
+      }
       this.addButton = this.addRenderableWidget(
-         Button.builder(CommonComponents.GUI_DONE, button -> this.onAdd()).bounds(this.width / 2 - 100, 176, 200, 20).build()
+         Button.builder(CommonComponents.GUI_DONE, button -> this.onAdd()).bounds(this.width / 2 - 100, 196, 200, 20).build()
       );
       this.addRenderableWidget(
          Button.builder(CommonComponents.GUI_CANCEL, button -> this.callback.accept(false))
-            .bounds(this.width / 2 - 100, 200, 200, 20)
+            .bounds(this.width / 2 - 100, 220, 200, 20)
             .build()
       );
       this.updateConnectionButtons();
       this.updateAddButtonStatus();
    }
+
+	   /** VBV ViaVersion: opens the scrollable protocol list; what was typed in the name and address boxes is kept. */
+	   private void openViaSelect() {
+	      List<VBVViaSelectScreen.Choice> choices = VBVProtocols.choices();
+	      boolean found = false;
+	      for (VBVViaSelectScreen.Choice choice : choices) {
+	         if (choice.protocol() == this.serverData.vbvProtocol) {
+	            found = true;
+	            break;
+	         }
+	      }
+	      if (!found) {
+	         this.serverData.vbvProtocol = VBVProtocols.OFF;
+	      }
+	      this.viaTypedName = this.nameEdit.getValue();
+	      this.viaTypedIp = this.ipEdit.getValue();
+	      this.viaRestoreTyped = true;
+	      final Button button = this.viaButton;
+	      this.minecraft.gui.setScreen(new VBVViaSelectScreen(this, choices, this.serverData.vbvProtocol, protocol -> {
+	         this.serverData.vbvProtocol = protocol;
+	         this.serverData.vbvRetryProtocol = 0;
+	         this.serverData.vbvRetries = 0;
+	         if (button != null) {
+	            button.setMessage(VBVProtocols.buttonLabel(protocol));
+	         }
+	      }));
+	   }
 
 	   private String addressPrefix() {
 	      return this.connectionMode == ServerData.ConnectionMode.EAGLERX ? this.secureWebSocket ? "wss://" : "ws://"

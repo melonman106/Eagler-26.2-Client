@@ -31,6 +31,14 @@ public class ServerData {
    public int eaglerGameProtocol = SharedConstants.getCurrentVersion().protocolVersion();
    /** Automatic protocol fallbacks tried since the last successful join; not saved. */
    public int eaglerProtocolFallbacks = 0;
+   /** ViaVersion: protocol to join this server as; -3 off (default), -1 auto, or a protocol number. */
+   public int vbvProtocol = -3;
+   /** ViaVersion: transient next protocol to try after a version refusal (Auto only). */
+   public int vbvRetryProtocol = 0;
+   /** ViaVersion: transient count of automatic retries for the current join. */
+   public int vbvRetries = 0;
+   /** ViaVersion: transient protocol (not the game's own) the active connection translates, or 0. */
+   public int vbvActiveProtocol = 0;
    public Component version = Component.literal(SharedConstants.getCurrentVersion().name());
    public List<Component> playerList = Collections.emptyList();
    private ServerData.ServerPackStatus packStatus = ServerData.ServerPackStatus.PROMPT;
@@ -59,6 +67,9 @@ public class ServerData {
       if (this.eaglerGameProtocol != SharedConstants.getCurrentVersion().protocolVersion()) {
          tag.putInt("eaglerGameProtocol", this.eaglerGameProtocol);
       }
+      if (this.vbvProtocol != -3) {
+         tag.putInt("vbvVia", this.vbvProtocol);
+      }
 
       return tag;
    }
@@ -79,6 +90,7 @@ public class ServerData {
       server.connectionMode = ServerData.ConnectionMode.fromSavedData(savedMode, server.ip);
       server.acceptedCodeOfConduct = tag.getIntOr("acceptedCodeOfConduct", 0);
       server.eaglerGameProtocol = tag.getIntOr("eaglerGameProtocol", SharedConstants.getCurrentVersion().protocolVersion());
+      server.vbvProtocol = tag.getIntOr("vbvVia", -3);
       return server;
    }
 
@@ -119,6 +131,7 @@ public class ServerData {
       this.name = other.name;
       this.iconBytes = other.iconBytes;
       this.connectionMode = other.connectionMode;
+      this.vbvProtocol = other.vbvProtocol;
    }
 
    public void copyFrom(final ServerData other) {

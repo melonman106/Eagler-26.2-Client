@@ -99,6 +99,8 @@ for rel in (
     "fabriccompat/ModMetadata.java", "fabriccompat/ModContainer.java", "fabriccompat/ModInitializer.java",
     "fabriccompat/ClientTickEvents.java", "fabriccompat/ClientLifecycleEvents.java", "fabriccompat/KeyBinding.java",
     "fabriccompat/KeyBindingHelper.java", "fabriccompat/EnvType.java",
+    "via/VBVVia.java", "via/VBVViaPipeline.java", "via/VBVViaServerVersions.java",
+    "via/VBVViaSettings.java", "via/VBVProtocols.java", "via/VBVViaSelectScreen.java",
 ):
     check((V / rel).is_file(), f"Required VBV source was not injected: {rel}")
 for rel in (
@@ -172,6 +174,47 @@ hook("net/minecraft/client/gui/screens/Screen.java", "ScreenEvents.fireAfterRend
 hook("net/minecraft/client/gui/Hud.java", "HudRenderCallback.fire")
 hook("net/minecraft/client/gui/Hud.java", "VBV_STATUS_EFFECT_TIMER")
 hook("net/minecraft/client/gui/components/DebugScreenOverlay.java", "VBVExtraFeatures.isBetterF3Enabled()")
+
+# --- ViaVersion per-server protocol translation ---
+hook("net/minecraft/client/multiplayer/ServerData.java", "public int vbvProtocol = -3;")
+hook("net/minecraft/client/multiplayer/ServerData.java", 'tag.putInt("vbvVia", this.vbvProtocol)')
+hook("net/minecraft/network/Connection.java", "setVbvViaProtocol")
+hook("net/minecraft/network/Connection.java", "VBVViaPipeline.install")
+hook("net/lax1dude/eaglercraft/v1_8/socket/WebSocketPacketBridge.java", "connection.setVbvViaProtocol(via)")
+hook("net/minecraft/client/gui/screens/ConnectScreen.java", "VBV ViaVersion")
+hook("net/minecraft/client/gui/screens/ConnectScreen.java", "VBVVia.load(viaTarget)")
+hook("net/minecraft/client/gui/screens/ConnectScreen.java", "VBVProtocols.canUseVia(server)")
+hook("net/minecraft/client/gui/screens/ConnectScreen.java", "VBVProtocols.acceptAutoRetry(server, viaNext)")
+hook("net/minecraft/client/gui/screens/ManageServerScreen.java", "VBVViaSelectScreen")
+hook("net/minecraft/client/gui/screens/multiplayer/JoinMultiplayerScreen.java", "current.vbvProtocol = this.editingServer.vbvProtocol")
+hook("net/minecraft/client/gui/screens/multiplayer/ServerSelectionList.java", "VBVProtocols.isJoinable")
+hook("net/minecraft/client/multiplayer/ClientHandshakePacketListenerImpl.java", "getVbvViaProtocol")
+hook("net/minecraft/client/multiplayer/ClientHandshakePacketListenerImpl.java", "VBVProtocols.acceptAutoRetry(this.serverData, viaNext)")
+hook("net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java", "getVbvViaProtocol")
+hook("net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java", "VBVProtocols.acceptAutoRetry(this.serverData, viaNext)")
+hook("net/minecraft/client/multiplayer/ClientPacketListener.java", "VBVProtocols.onJoined")
+check("viaversion-common" in read(ROOT / "game" / "build.gradle.kts"),
+      "The ViaVersion dependency is missing from game/build.gradle.kts")
+check("repo.viaversion.com" in read(ROOT / "build.gradle.kts"),
+      "The ViaVersion maven repository is missing from build.gradle.kts")
+compat_src = ROOT / "teavm-compat" / "src" / "main" / "java"
+for rel in ("com/viaversion/viaversion/util/PipelineUtil.java",
+            "com/viaversion/viaversion/api/type/types/LongArrayType.java",
+            "net/lax1dude/eaglercraft/v1_8/teavmcompat/java/security/TSignatureException.java",
+            "net/lax1dude/eaglercraft/v1_8/teavmcompat/java/security/interfaces/TXECPublicKey.java",
+            "net/lax1dude/eaglercraft/v1_8/teavmcompat/javax/crypto/TShortBufferException.java",
+            "net/lax1dude/eaglercraft/v1_8/teavmcompat/java/time/TInstant.java",
+            "net/lax1dude/eaglercraft/v1_8/teavmcompat/java/beans/TIntrospector.java",
+            "net/lax1dude/eaglercraft/v1_8/teavmcompat/java/util/concurrent/TForkJoinTask.java",
+            "net/lax1dude/eaglercraft/v1_8/teavmcompat/inject/ByteArrayOutputStreamInject.java"):
+    check((compat_src / rel).is_file(), f"ViaVersion teavm-compat source is missing: {rel}")
+compat_plugin = compat_src / "net/lax1dude/eaglercraft/v1_8/teavmcompat/plugin"
+check("assets/viaversion/data/" in read(compat_plugin / "EaglerResourceSupplier.java"),
+      "ViaVersion's mapping data is not supplied by EaglerResourceSupplier")
+check("defaultForkJoinWorkerThreadFactory" in read(compat_src / "net/lax1dude/eaglercraft/v1_8/teavmcompat/java/util/concurrent/TForkJoinPool.java"),
+      "TForkJoinPool lacks the ViaVersion mapping-loader members")
+check("ByteArrayOutputStreamInject" in read(compat_plugin / "JdkMethodInjector.java"),
+      "JdkMethodInjector lacks the ByteArrayOutputStream.writeBytes donor")
 
 # --- V and M hotkeys ---
 keys = read(JAVA / "net/minecraft/client/KeyboardHandler.java")
@@ -274,6 +317,21 @@ for rel in ("VBVKeybinds.java", "VBVExtraFeatures.java", "VBVKeybindConfigScreen
     check(read(V / rel) == read(REPO / "VBV" / "src-26.4" / "main" / "java" / "com" / "melonman106"
                                / "vbvclient" / rel),
           f"{rel} in the project does not match VBV/src-26.4; refresh the injected project")
+# ViaVersion sources are copied unchanged from VBV/src-26.4, and the teavm-compat overlay in
+# VBV/via-26.4 is what via_hooks_26_4.py installs, so both must match the injected project.
+via_repo = REPO / "VBV" / "src-26.4" / "main" / "java" / "com" / "melonman106" / "vbvclient" / "via"
+via_sources = sorted(via_repo.glob("*.java")) if via_repo.is_dir() else []
+check(bool(via_sources), "VBV/src-26.4 is missing the ViaVersion sources")
+for src in via_sources:
+    check(read(V / "via" / src.name) == read(src),
+          f"via/{src.name} in the project does not match VBV/src-26.4; refresh the injected project")
+overlay_root = REPO / "VBV" / "via-26.4" / "teavm-compat"
+overlay_files = sorted(overlay_root.rglob("*.java")) if overlay_root.is_dir() else []
+check(bool(overlay_files), "VBV/via-26.4/teavm-compat is missing the ViaVersion browser replacements")
+for src in overlay_files:
+    rel = src.relative_to(overlay_root)
+    check(read(ROOT / "teavm-compat" / rel) == read(src),
+          f"teavm-compat/{rel} in the project does not match VBV/via-26.4; refresh the injected project")
 
 # --- 26.4.1 native hooks ---
 for rel in (

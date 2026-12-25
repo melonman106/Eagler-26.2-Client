@@ -406,6 +406,7 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
       super(minecraft, connection, cookie);
       if (this.serverData != null) {
          this.serverData.eaglerProtocolFallbacks = 0;
+         com.melonman106.vbvclient.via.VBVProtocols.onJoined(this.serverData);
       }
       this.localGameProfile = cookie.localGameProfile();
       this.registryAccess = cookie.receivedRegistries();

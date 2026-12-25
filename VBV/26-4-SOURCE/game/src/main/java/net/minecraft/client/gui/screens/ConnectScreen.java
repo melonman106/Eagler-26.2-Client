@@ -2,6 +2,8 @@ package net.minecraft.client.gui.screens;
 
 import com.mojang.logging.LogUtils;
 import com.mojang.authlib.GameProfile;
+import com.melonman106.vbvclient.via.VBVProtocols;
+import com.melonman106.vbvclient.via.VBVVia;
 import io.netty.channel.ChannelFuture;
 import java.net.InetSocketAddress;
 import java.util.List;
@@ -62,6 +64,7 @@ public class ConnectScreen extends Screen {
    private boolean hybridAuthRetried;
    private int eaglerGameProtocol = -1;
    private boolean protocolFallbackTried;
+   private boolean vbvViaRetryTried;
 
    private ConnectScreen(final Screen parent, final Component connectFailedTitle) {
       super(GameNarrator.NO_TITLE);
@@ -113,6 +116,15 @@ public class ConnectScreen extends Screen {
             ? server.eaglerGameProtocol : EaglerXHandshake.nativeGameProtocol();
       }
       final int attemptProtocol = this.eaglerGameProtocol;
+      // VBV ViaVersion: which server version to translate to, if not the game's own. Direct EaglerX and LAN
+      // worlds use the Eagler protocol, which Via does not translate.
+      final int viaChoice = VBVProtocols.resolveTarget(server);
+      final int viaTarget = viaChoice > 0 && viaChoice != EaglerXHandshake.nativeGameProtocol()
+            && VBVProtocols.canUseVia(server)
+            ? viaChoice : 0;
+      if (viaChoice > 0 && viaChoice != EaglerXHandshake.nativeGameProtocol() && viaTarget == 0) {
+         LOGGER.warn("ViaVersion is not used for EaglerX or LAN worlds; joining as Minecraft {}", EaglerXHandshake.gameProtocolName(attemptProtocol));
+      }
       LOGGER.info("Connecting to {}, {}", hostAndPort.getHost(), hostAndPort.getPort());
       Thread thread = new Thread("Server Connector #" + UNIQUE_THREAD_ID.incrementAndGet()) {
          @Override
@@ -132,8 +144,12 @@ public class ConnectScreen extends Screen {
 	                  multiplayerName = minecraft.getUser().getName();
 	               }
                boolean wispMode = server.connectionMode() == ServerData.ConnectionMode.WISP;
-	               boolean lanJoin = AddressResolver.isLANJoinURI(server.ip);
-	               if (wispMode && (EagRuntime.getPlatformType() == EnumPlatformType.DESKTOP || lanJoin
+               boolean lanJoin = AddressResolver.isLANJoinURI(server.ip);
+               if (viaTarget > 0) {
+                  ConnectScreen.this.updateStatus(Component.literal("Loading ViaVersion for Minecraft " + VBVProtocols.name(viaTarget) + "..."));
+                  VBVVia.load(viaTarget);
+               }
+               if (wispMode && (EagRuntime.getPlatformType() == EnumPlatformType.DESKTOP || lanJoin
                      || RelaySettings.wispcraft() == null)) {
                   throw new IllegalStateException("Wispcraft Wisp Server endpoint is unavailable");
                }
@@ -192,10 +208,10 @@ public class ConnectScreen extends Screen {
 	                        throw new IllegalStateException("No LAN-capable relay endpoint is configured");
 	                     }
 	                  } else if (directTCP) {
-	                     bridge = WebSocketPacketBridge.connectDirectTCP(
-                        targetAddress.getHost(), targetAddress.getPort(), 15000, attemptProtocol
+                     bridge = WebSocketPacketBridge.connectDirectTCP(
+                        targetAddress.getHost(), targetAddress.getPort(), 15000, attemptProtocol, viaTarget
                      );
-	                  } else if (directEagler) {
+                  } else if (directEagler) {
 	                     bridge = WebSocketPacketBridge.connectEaglerX(relayUri, 15000, multiplayerName, attemptProtocol);
                   } else {
                      List<String> candidates = RelaySettings.connectionCandidates(
@@ -208,7 +224,7 @@ public class ConnectScreen extends Screen {
                         String candidate = candidates.get(i);
                         try {
 	                           ConnectScreen.LOGGER.info("Connecting through {} {}/{}: {}", wispMode ? "WISP" : "relay", i + 1, candidates.size(), AddressResolver.extractRelay(candidate));
-                           bridge = WebSocketPacketBridge.connect(candidate, attemptTimeout, attemptProtocol);
+                           bridge = WebSocketPacketBridge.connect(candidate, attemptTimeout, attemptProtocol, viaTarget);
                            break;
                         } catch (RuntimeException failure) {
                            lastFailure = failure;
@@ -247,7 +263,10 @@ public class ConnectScreen extends Screen {
 
                   address = resolvedAddress.get();
                   pendingConnection = new Connection(PacketFlow.CLIENTBOUND);
-                  pendingConnection.setEaglerGameProtocol(attemptProtocol);
+                  if (viaTarget > 0) {
+                     pendingConnection.setVbvViaProtocol(viaTarget);
+                  }
+                  pendingConnection.setEaglerGameProtocol(viaTarget > 0 ? EaglerXHandshake.nativeGameProtocol() : attemptProtocol);
                   pendingConnection.setBandwidthLogger(minecraft.getDebugOverlay().getBandwidthLogger());
                   synchronized (ConnectScreen.this) {
                      if (ConnectScreen.this.aborted) {
@@ -267,7 +286,10 @@ public class ConnectScreen extends Screen {
                   }
 
                   ConnectScreen.this.connection = pendingConnection;
-                  server.eaglerGameProtocol = eaglerProfile != null ? eaglerProfile.gameProtocol() : attemptProtocol;
+                  server.eaglerGameProtocol = viaTarget > 0 ? EaglerXHandshake.nativeGameProtocol()
+                     : eaglerProfile != null ? eaglerProfile.gameProtocol() : attemptProtocol;
+                  server.vbvActiveProtocol = viaTarget;
+                  pendingConnection.setVbvViaProtocol(viaTarget);
                   minecraft.getDownloadedPackSource().configureForServerControl(pendingConnection, convertPackStatus(server.getResourcePackStatus()));
                }
 
@@ -335,9 +357,17 @@ public class ConnectScreen extends Screen {
                String message = address == null
                   ? causeMessage
                   : causeMessage.replace(address.getHostName() + ":" + address.getPort(), "").replace(address.toString(), "");
+               if (viaTarget > 0 || VBVProtocols.canUseVia(server)) {
+                  int viaNext = VBVProtocols.nextAutoRetry(server, viaTarget > 0 ? viaTarget : attemptProtocol, message);
+                  if (viaNext > 0 && !ConnectScreen.this.vbvViaRetryTried) {
+                     VBVProtocols.acceptAutoRetry(server, viaNext);
+                     ConnectScreen.this.retryWithViaProtocol(minecraft, hostAndPort, server, transferState, viaNext);
+                     return;
+                  }
+               }
                int requiredProtocol = EaglerXHandshake.requiredProtocolFromKick(message);
                if (requiredProtocol < 0 && attemptProtocol == EaglerXHandshake.nativeGameProtocol()
-                     && EaglerXHandshake.isLoginClosedWithoutMessage(message)) {
+                     && EaglerXHandshake.isLoginClosedWithoutMessage(message) && viaTarget == 0) {
                   requiredProtocol = EaglerXHandshake.PROTOCOL_26_4;
                }
                if (requiredProtocol > 0 && requiredProtocol != attemptProtocol && !ConnectScreen.this.protocolFallbackTried) {
@@ -390,6 +420,35 @@ public class ConnectScreen extends Screen {
          public void run() {
             EagUtils.sleep(500);
             if (!ConnectScreen.this.aborted) {
+               ConnectScreen.this.connect(minecraft, hostAndPort, server, transferState);
+            }
+         }
+      };
+      retryThread.setUncaughtExceptionHandler(new DefaultUncaughtExceptionHandler(LOGGER));
+      retryThread.start();
+   }
+
+   /** VBV ViaVersion: retry an Auto join as the version the server's refusal named. */
+   private void retryWithViaProtocol(final Minecraft minecraft, final ServerAddress hostAndPort, final ServerData server,
+      final @Nullable TransferState transferState, final int nextProtocol) {
+      synchronized (this) {
+         if (this.aborted) {
+            return;
+         }
+         this.vbvViaRetryTried = true;
+         if (this.connection != null) {
+            this.connection.disconnect(ABORT_CONNECTION);
+            this.connection = null;
+         }
+      }
+      LOGGER.warn("Server refused the Via join protocol; retrying as Minecraft {}", VBVProtocols.name(nextProtocol));
+      this.updateStatus(Component.literal("Retrying as Minecraft " + VBVProtocols.name(nextProtocol) + "..."));
+      Thread retryThread = new Thread("Via Protocol Retry") {
+         @Override
+         public void run() {
+            EagUtils.sleep(500);
+            if (!ConnectScreen.this.aborted) {
+               ConnectScreen.this.vbvViaRetryTried = false;
                ConnectScreen.this.connect(minecraft, hostAndPort, server, transferState);
             }
          }

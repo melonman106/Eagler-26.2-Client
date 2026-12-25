@@ -62,6 +62,8 @@ dependencies {
 	implementation("org.lwjgl:lwjgl-vulkan:3.4.3-mojang")
 	implementation("org.lwjgl:lwjgl:3.4.3-mojang")
 	implementation("org.slf4j:slf4j-api:2.0.20")
+	// VBV ViaVersion: per-server protocol translation (client-side; see com.melonman106.vbvclient.via).
+	implementation("com.viaversion:viaversion-common:5.13.2")
 
 	// Compile-time only: referenced by decompiled sources, not shipped at runtime
 	compileOnly("org.jetbrains:annotations:26.0.2")

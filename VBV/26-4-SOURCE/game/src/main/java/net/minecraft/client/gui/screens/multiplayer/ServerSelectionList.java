@@ -324,7 +324,7 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
                                     if (this.serverData.state() != ServerData.State.UNREACHABLE) {
                                        this.serverData
                                           .setState(
-                                             EaglerXHandshake.isSupportedGameProtocol(this.serverData.protocol)
+                                             com.melonman106.vbvclient.via.VBVProtocols.isJoinable(this.serverData)
                                                 ? ServerData.State.SUCCESSFUL
                                                 : ServerData.State.INCOMPATIBLE
                                           );

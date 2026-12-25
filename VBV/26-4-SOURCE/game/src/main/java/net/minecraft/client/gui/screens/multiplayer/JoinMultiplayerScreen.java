@@ -217,6 +217,9 @@ public class JoinMultiplayerScreen extends Screen {
          current.ip = this.editingServer.ip;
          current.setState(ServerData.State.INITIAL);
          current.setResourcePackStatus(this.editingServer.getResourcePackStatus());
+         current.vbvProtocol = this.editingServer.vbvProtocol;
+         current.vbvRetryProtocol = 0;
+         current.vbvRetries = 0;
          this.servers.save();
          this.serverSelectionList.updateOnlineServers(this.servers);
       }

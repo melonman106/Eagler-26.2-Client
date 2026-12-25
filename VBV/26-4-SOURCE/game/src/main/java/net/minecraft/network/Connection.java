@@ -97,6 +97,8 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
    private @Nullable Consumer<byte[]> eaglerMessageSender;
    private @Nullable Consumer<byte[]> eaglerMessageReceiver;
    private int eaglerGameProtocol = SharedConstants.getCurrentVersion().protocolVersion();
+   /** VBV ViaVersion: server protocol to translate to for this connection, or 0 for none. */
+   private int vbvViaProtocol;
    private boolean relayedLANConnection;
    // Eagler serverWorker (Phase 3.4 seam c): the worker packet bridge runs the vanilla
    // pipeline inside an EmbeddedChannel (not a LocalChannel), so isMemoryConnection() would
@@ -177,6 +179,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
 
    public int getEaglerGameProtocol() {
       return this.eaglerGameProtocol;
+   }
+
+   /** VBV ViaVersion: the server protocol this connection translates to, or 0 when Via is not used. */
+   public void setVbvViaProtocol(final int protocol) {
+      this.vbvViaProtocol = protocol;
+   }
+
+   public int getVbvViaProtocol() {
+      return this.vbvViaProtocol;
    }
 
    public void setEaglerMessageReceiver(final @Nullable Consumer<byte[]> receiver) {
@@ -789,6 +800,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
    }
 
    public void configurePacketHandler(final ChannelPipeline pipeline) {
+      if (this.vbvViaProtocol > 0 && this.vbvViaProtocol != SharedConstants.getCurrentVersion().protocolVersion()
+            && pipeline.get("splitter") != null && pipeline.get("prepender") != null) {
+         // VBV ViaVersion: translate between the game's protocol and the server's version.
+         com.melonman106.vbvclient.via.VBVViaPipeline.install(pipeline.channel(), this.vbvViaProtocol, "splitter", "prepender");
+      }
       pipeline.addLast("hackfix", new ChannelOutboundHandlerAdapter() {
          public void write(final ChannelHandlerContext ctx, final Object msg, final ChannelPromise promise) throws Exception {
             super.write(ctx, msg, promise);

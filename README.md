@@ -735,9 +735,28 @@ and starts compiling right away. It skips the 26.4-SRC patcher (decompile and po
 FFmpeg, the injection stages and the 26.4.1 content check. Use it for normal builds,
 but run `compile 26.4.1` first when the 26.4.1 base source, the VBV sources in
 `VBV/src-26.4`, `VBV/ModsPack`, `VBV/PackIcons` or the 26.4.1 injection runner
-`VBV/patch/apply_vbv_patch_26_4.py` change. Then refresh `VBV/26-4-SOURCE` from the
-new source artifact (remove its `source/` folder, `receipt.json`, `vineflower.log` and
-both `sounds.epk` copies; keep `target_teavm/build/web/music.epk`).
+`VBV/patch/apply_vbv_patch_26_4.py` change. Then refresh `VBV/26-4-SOURCE` with the
+`update 26.4 source` workflow: start it from the **Actions** tab on the branch to
+update. It rebuilds the 26.4.1 project from the patcher, injects the current VBV
+client, checks the injection, compiles the game Java, copies the result into
+`VBV/26-4-SOURCE` with `VBV/tools/update-26-4-source.sh` and commits and pushes only
+that folder to the same branch. The helper script leaves out `source/`, `receipt.json`,
+`vineflower.log`, both `sounds.epk` copies and build output, and keeps
+`target_teavm/build/web/music.epk`. To refresh the snapshot from a project you made
+locally, generate it with `VBV_CLIENT_VERSION=2.0.0` set, run
+`VBV/tools/update-26-4-source.sh <generated project>` and commit `VBV/26-4-SOURCE`
+yourself. The workflow reads the patcher pin (`SRC_26_4_COMMIT`) from
+`compile-26.4.1.yml`, so bump it only there. The workflow pushes with the built-in
+`GITHUB_TOKEN`; if branch protection on the chosen branch blocks the push, run it on
+an unprotected branch and merge, or run the helper locally and push yourself.
+
+The ViaVersion version list (the Via button on a server) shows the exact Java Edition
+releases for every protocol, such as `1.20.3-1.20.4` with `protocol 765` on the right.
+The release names and protocol numbers are in `VBVReleases.java`; they come from the
+`version.json` inside the official client jars linked on
+[mcversions.net](https://mcversions.net/) (1.14 and newer) and the published numbers
+for 1.8 to 1.13.2. Run `python3 VBV/tools/mc-release-protocols.py` to check the table
+against the game files, or add `--write` to refresh it.
 
 The 26.2 VBV workflow (`02`) is unchanged: the 26.2 sources in `VBV/src` and the 26.2
 runner `VBV/patch/apply_vbv_patch.py` still feed that workflow, and the 26.4.1 client

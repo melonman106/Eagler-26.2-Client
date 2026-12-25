@@ -411,6 +411,29 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
       if (this.serverData == null || details.reason() == null) {
          return false;
       }
+      int viaTried = this.connection.getVbvViaProtocol();
+      if (viaTried > 0 || com.melonman106.vbvclient.via.VBVProtocols.canUseVia(this.serverData)) {
+         // VBV ViaVersion: an Auto join retries the version the refusal names; a chosen version shows the refusal.
+         int viaNext = com.melonman106.vbvclient.via.VBVProtocols.nextAutoRetry(
+            this.serverData, viaTried > 0 ? viaTried : this.connection.getEaglerGameProtocol(), details.reason().getString());
+         if (viaNext < 0) {
+            if (viaTried > 0) {
+               return false;
+            }
+         } else {
+            com.melonman106.vbvclient.via.VBVProtocols.acceptAutoRetry(this.serverData, viaNext);
+            LOGGER.info("Server requires Minecraft {} (protocol {}); reconnecting via Via",
+               com.melonman106.vbvclient.via.VBVProtocols.name(viaNext), viaNext);
+            Screen back = Objects.requireNonNullElseGet(
+            this.postDisconnectScreen, () -> new JoinMultiplayerScreen(new TitleScreen())
+         );
+            if (this.minecraft.gui.screen() instanceof ConnectScreen) {
+               this.minecraft.gui.setScreen(back);
+            }
+            ConnectScreen.startConnecting(back, this.minecraft, ServerAddress.parseString(this.serverData.ip), this.serverData, false, null);
+            return true;
+         }
+      }
       int currentProtocol = this.connection.getEaglerGameProtocol();
       int requiredProtocol = EaglerXHandshake.requiredProtocolFromKick(details.reason().getString());
       if (requiredProtocol < 0 || requiredProtocol == currentProtocol || this.serverData.eaglerProtocolFallbacks >= 1) {

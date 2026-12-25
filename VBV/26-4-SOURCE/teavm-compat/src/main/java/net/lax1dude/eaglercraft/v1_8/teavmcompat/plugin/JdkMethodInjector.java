@@ -109,6 +109,8 @@ public class JdkMethodInjector implements ClassHolderTransformer {
 		{ "AtomicReferenceArrayInject", "java.util.concurrent.atomic.AtomicReferenceArray", false },
 		{ "ByteBufferInject", "java.nio.ByteBuffer", false },
 		{ "ReaderInject", "java.io.Reader", false },
+		// VBV ViaVersion: JDK 11+ writeBytes, used by Via's codecs and key handling.
+		{ "ByteArrayOutputStreamInject", "java.io.ByteArrayOutputStream", false },
 	};
 
 	/**

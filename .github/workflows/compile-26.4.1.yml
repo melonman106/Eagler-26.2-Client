@@ -7,7 +7,9 @@ run-name: "compile 26.4.1"
 # client (mods, launcher, menus, HUD and the embedded ModsPack resource packs)
 # with VBV/patch/apply_vbv_patch_26_4.py, compiles it with Java 25, checks the
 # 26.4.1 content, builds one standalone HTML client and injects the VBV
-# runtime console. See README, "Eaglercraft 26.4.1 Build".
+# runtime console. See README, "Eaglercraft 26.4.1 Build". The "update 26.4 source"
+# workflow (update-26.4-source.yml) refreshes VBV/26-4-SOURCE with the patcher pin
+# from this file and the same injection runner.
 
 on:
   workflow_dispatch:
@@ -22,7 +24,9 @@ permissions:
   contents: read
 
 env:
-  # The 26.4.1 patcher repo and the commit this workflow builds from.
+  # The 26.4.1 patcher repo and the commit this workflow builds from. Bump them
+  # here only: update-26.4-source.yml reads this pin from this file, and
+  # VBV/tools/build-26.4-src.sh pins the input hashes of this commit.
   SRC_26_4_REPO: "https://github.com/melonman106/26.4-SRC.git"
   SRC_26_4_COMMIT: "e7f8b25588b8555931cff83df0a30c6d337a52fb"
 

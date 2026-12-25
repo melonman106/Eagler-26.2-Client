@@ -144,11 +144,16 @@ public final class WebSocketPacketBridge {
 	}
 
 	public static WebSocketPacketBridge connect(String uri, int timeoutMillis) {
-		return connect(uri, timeoutMillis, null, EaglerXHandshake.nativeGameProtocol());
+		return connect(uri, timeoutMillis, null, EaglerXHandshake.nativeGameProtocol(), 0);
 	}
 
 	public static WebSocketPacketBridge connect(String uri, int timeoutMillis, int gameProtocol) {
-		return connect(uri, timeoutMillis, null, gameProtocol);
+		return connect(uri, timeoutMillis, null, gameProtocol, 0);
+	}
+
+	/** VBV ViaVersion: connect with the game's protocol and, when {@code viaProtocol} is not the game's own, translate to it. */
+	public static WebSocketPacketBridge connect(String uri, int timeoutMillis, int gameProtocol, int viaProtocol) {
+		return connect(uri, timeoutMillis, null, gameProtocol, viaProtocol);
 	}
 
 	public static WebSocketPacketBridge connectEaglerX(String uri, int timeoutMillis, String username, int gameProtocol) {
@@ -159,7 +164,7 @@ public final class WebSocketPacketBridge {
 		for (int i = 0; i < attempts; ++i) {
 			String candidate = candidates.get(i % candidates.size());
 			try {
-				return connect(candidate, attemptTimeout, username, gameProtocol);
+				return connect(candidate, attemptTimeout, username, gameProtocol, 0);
 			} catch (RuntimeException failure) {
 				lastFailure = failure;
 				System.err.println("[EaglerX] endpoint " + (i + 1) + "/" + attempts
@@ -182,10 +187,15 @@ public final class WebSocketPacketBridge {
 	}
 
 	public static WebSocketPacketBridge connectDirectTCP(String host, int port, int timeoutMillis, int gameProtocol) {
-		return connectSocket(PlatformNetworking.openDirectTCP(host, port), timeoutMillis, null, true, gameProtocol);
+		return connectDirectTCP(host, port, timeoutMillis, gameProtocol, 0);
 	}
 
-	private static WebSocketPacketBridge connect(String uri, int timeoutMillis, String eaglerUsername, int gameProtocol) {
+	/** VBV ViaVersion: direct TCP connect with a server protocol for Via to translate to. */
+	public static WebSocketPacketBridge connectDirectTCP(String host, int port, int timeoutMillis, int gameProtocol, int viaProtocol) {
+		return connectSocket(PlatformNetworking.openDirectTCP(host, port), timeoutMillis, null, true, gameProtocol, viaProtocol);
+	}
+
+	private static WebSocketPacketBridge connect(String uri, int timeoutMillis, String eaglerUsername, int gameProtocol, int viaProtocol) {
 		if (AddressResolver.isWispURI(uri)) {
 			if (eaglerUsername != null) throw new IllegalArgumentException("Wisp uses Java server protocol");
 			net.minecraft.client.multiplayer.resolver.ServerAddress target =
@@ -196,7 +206,7 @@ public final class WebSocketPacketBridge {
 					"Could not open Wisp relay").getString());
 			try {
 				return connectSocket(new WispSocketClient(uri, relay, target.getHost(), target.getPort()),
-					timeoutMillis, null, false, gameProtocol);
+					timeoutMillis, null, false, gameProtocol, viaProtocol);
 			} catch (RuntimeException | Error failure) {
 				relay.close();
 				throw failure;
@@ -205,9 +215,9 @@ public final class WebSocketPacketBridge {
 		if (eaglerUsername != null) {
 			// Direct EaglerX already has endpoint failover in connectEaglerX().
 			// Do not add another retry layer around the protocol handshake.
-			return connectSocket(PlatformNetworking.openWebSocket(uri), timeoutMillis, eaglerUsername, false, gameProtocol);
+			return connectSocket(PlatformNetworking.openWebSocket(uri), timeoutMillis, eaglerUsername, false, gameProtocol, 0);
 		}
-		return connectRelayWithPreLoginRetry(uri, timeoutMillis, gameProtocol);
+		return connectRelayWithPreLoginRetry(uri, timeoutMillis, gameProtocol, viaProtocol);
 	}
 
 	/**
@@ -220,14 +230,14 @@ public final class WebSocketPacketBridge {
 	 * already emitted by the retained Netty channel; after that boundary normal
 	 * protocol disconnect handling is used and no reconnect is attempted.
 	 */
-	private static WebSocketPacketBridge connectRelayWithPreLoginRetry(String uri, int timeoutMillis, int gameProtocol) {
+	private static WebSocketPacketBridge connectRelayWithPreLoginRetry(String uri, int timeoutMillis, int gameProtocol, int viaProtocol) {
 		long deadline = SYSTEM_RETRY_CLOCK.now() + Math.max(1L, timeoutMillis);
 		RelaySocketFactory opener = () -> PlatformNetworking.openWebSocket(uri);
-		return connectRelayWithPreLoginRetry(opener, SYSTEM_RETRY_CLOCK, deadline, gameProtocol);
+		return connectRelayWithPreLoginRetry(opener, SYSTEM_RETRY_CLOCK, deadline, gameProtocol, viaProtocol);
 	}
 
 	private static WebSocketPacketBridge connectRelayWithPreLoginRetry(RelaySocketFactory opener,
-			RetryClock clock, long deadline, int gameProtocol) {
+			RetryClock clock, long deadline, int gameProtocol, int viaProtocol) {
 		RuntimeException lastFailure = null;
 		for (int attempt = 0; attempt < PRE_LOGIN_RELAY_ATTEMPTS; ++attempt) {
 			long remaining = deadline - clock.now();
@@ -237,7 +247,7 @@ public final class WebSocketPacketBridge {
 			try {
 				IWebSocketClient candidate = opener.open();
 				return connectSocket(candidate, timeoutForRemaining(remaining), null, false,
-					opener, deadline, clock, attempt + 1, gameProtocol);
+					opener, deadline, clock, attempt + 1, gameProtocol, viaProtocol);
 			} catch (RuntimeException failure) {
 				lastFailure = failure;
 				if (!isRetryablePreLoginFailure(failure) || attempt + 1 >= PRE_LOGIN_RELAY_ATTEMPTS) {
@@ -257,7 +267,7 @@ public final class WebSocketPacketBridge {
 	static WebSocketPacketBridge connectRelayWithPreLoginRetryForTest(RelaySocketFactory opener, int timeoutMillis,
 			RetryClock clock) {
 		long deadline = clock.now() + Math.max(1L, timeoutMillis);
-		return connectRelayWithPreLoginRetry(opener, clock, deadline, EaglerXHandshake.nativeGameProtocol());
+		return connectRelayWithPreLoginRetry(opener, clock, deadline, EaglerXHandshake.nativeGameProtocol(), 0);
 	}
 
 	private static int timeoutForRemaining(long remaining) {
@@ -266,12 +276,17 @@ public final class WebSocketPacketBridge {
 
 	static WebSocketPacketBridge connectSocket(IWebSocketClient socket, int timeoutMillis,
 			String eaglerUsername, boolean directTCP, int gameProtocol) {
-		return connectSocket(socket, timeoutMillis, eaglerUsername, directTCP, null, 0L, null, 0, gameProtocol);
+		return connectSocket(socket, timeoutMillis, eaglerUsername, directTCP, null, 0L, null, 0, gameProtocol, 0);
+	}
+
+	static WebSocketPacketBridge connectSocket(IWebSocketClient socket, int timeoutMillis,
+			String eaglerUsername, boolean directTCP, int gameProtocol, int viaProtocol) {
+		return connectSocket(socket, timeoutMillis, eaglerUsername, directTCP, null, 0L, null, 0, gameProtocol, viaProtocol);
 	}
 
 	private static WebSocketPacketBridge connectSocket(IWebSocketClient socket, int timeoutMillis,
 			String eaglerUsername, boolean directTCP, RelaySocketFactory preLoginRelaySocketFactory,
-			long preLoginRetryDeadlineMillis, RetryClock preLoginRetryClock, int preLoginRelayOpens, int gameProtocol) {
+			long preLoginRetryDeadlineMillis, RetryClock preLoginRetryClock, int preLoginRelayOpens, int gameProtocol, int viaProtocol) {
 		if (socket == null || !socket.connectBlocking(timeoutMillis)) {
 			String detail = socket != null ? socketCloseDetail(socket) : null;
 			if (socket != null) {
@@ -284,11 +299,19 @@ public final class WebSocketPacketBridge {
 		}
 		try {
 			boolean eaglerFrames = eaglerUsername != null;
+			// VBV ViaVersion: a plain Minecraft server (relay, WISP, direct TCP) speaking another version. The
+			// game always talks its own protocol to Via; the EaglerX handshake path keeps its own protocols.
+			final int via = eaglerFrames || viaProtocol <= 0 || viaProtocol == EaglerXHandshake.nativeGameProtocol()
+					? 0 : viaProtocol;
+			final int clientProtocol = via > 0 ? EaglerXHandshake.nativeGameProtocol() : gameProtocol;
 			EaglerXHandshake.Result eaglerProfile = eaglerFrames
-				? EaglerXHandshake.perform(socket, timeoutMillis, eaglerUsername, gameProtocol)
+				? EaglerXHandshake.perform(socket, timeoutMillis, eaglerUsername, clientProtocol)
 				: null;
 
 			final Connection connection = new Connection(PacketFlow.CLIENTBOUND);
+			if (via > 0) {
+				connection.setVbvViaProtocol(via);
+			}
 			EmbeddedChannel channel = new EmbeddedChannel(new ChannelInitializer<Channel>() {
 				@Override
 				protected void initChannel(Channel channel) {
@@ -300,7 +323,8 @@ public final class WebSocketPacketBridge {
 			if (eaglerProfile != null) {
 				connection.setEaglerProfileUUID(eaglerProfile.uuid());
 			}
-			connection.setEaglerGameProtocol(eaglerProfile != null ? eaglerProfile.gameProtocol() : gameProtocol);
+			connection.setEaglerGameProtocol(via > 0 ? EaglerXHandshake.nativeGameProtocol()
+					: eaglerProfile != null ? eaglerProfile.gameProtocol() : gameProtocol);
 			return new WebSocketPacketBridge(socket, channel, connection, eaglerFrames, directTCP, eaglerProfile,
 				preLoginRelaySocketFactory, preLoginRetryClock, preLoginRetryDeadlineMillis, preLoginRelayOpens);
 		} catch (RuntimeException | Error failure) {

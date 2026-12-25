@@ -1,0 +1,172 @@
+name: "update 26.4 source"
+
+run-name: "update 26.4 source"
+
+# One-click refresh of the ready-to-compile source snapshot in VBV/26-4-SOURCE.
+# Start it from the Actions tab ("Run workflow" on the branch to update). It
+# rebuilds the 26.4.1 project from the patcher repo (26.4-SRC, at the commit
+# pinned in compile-26.4.1.yml),
+# injects the current VBV sources and patches with apply_vbv_patch_26_4.py,
+# checks the injection, compiles the game Java, copies the pruned project into
+# VBV/26-4-SOURCE with VBV/tools/update-26-4-source.sh, checks the snapshot
+# again and commits and pushes only VBV/26-4-SOURCE to the branch the run
+# started from. Run it after changing VBV/src-26.4, VBV/ModsPack, VBV/PackIcons
+# or the 26.4.1 injection runner, before "compile 26.4.1 fast".
+# See README, "Eaglercraft 26.4.1 Build".
+
+on:
+  workflow_dispatch:
+    inputs:
+      client_version:
+        description: "Client version stamped into the snapshot (e.g. 2.0.0)"
+        required: false
+        default: "2.0.0"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-26-4-source
+  cancel-in-progress: false
+
+jobs:
+  update-26-4-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Checkout this mod project
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 1
+
+      - name: Checkout the 26.4.1 patcher repo (26.4-SRC)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # One owner for the patcher pin: read SRC_26_4_REPO and SRC_26_4_COMMIT
+          # from compile-26.4.1.yml, so bump the patcher commit there only.
+          workflow=.github/workflows/compile-26.4.1.yml
+          repo=$(sed -n 's/^  SRC_26_4_REPO: "\([^"]*\)".*/\1/p' "$workflow" | head -n 1)
+          commit=$(sed -n 's/^  SRC_26_4_COMMIT: "\([0-9a-f]\{40\}\)".*/\1/p' "$workflow" | head -n 1)
+          if [ -z "$repo" ] || [ -z "$commit" ]; then
+            echo "::error::Could not read SRC_26_4_REPO / SRC_26_4_COMMIT from $workflow"
+            exit 1
+          fi
+          git clone --no-tags --filter=blob:none "$repo" eagler-26.4-src
+          cd eagler-26.4-src
+          git fetch --no-tags --depth 1 origin "$commit"
+          git checkout --detach "$commit"
+          test -f .github/workflows/build-26.4-src.yml
+          test -f patcher/java-cli/build.sh
+          echo "Using 26.4-SRC commit: $(git rev-parse HEAD)"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Make the Eaglercraft 26.4.1 source with the 26.4-SRC patcher
+        shell: bash
+        run: bash VBV/tools/build-26.4-src.sh "$PWD/eagler-26.4-src" "$PWD/eaglercraft-26.4"
+
+      - name: Install FFmpeg for image asset normalization
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+          command -v ffmpeg
+          ffmpeg -version | head -n 1
+
+      # Keep the build date the snapshot already shows, so a run with no source
+      # changes makes no date-only diff. "compile 26.4.1 fast" stamps the real date.
+      - name: Keep the snapshot build date steady
+        id: build_date
+        shell: bash
+        run: |
+          set -euo pipefail
+          built=$(sed -n 's/^  var BUILT = "\([0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}\)";$/\1/p' \
+            VBV/26-4-SOURCE/target_teavm/src/web/index.html | head -n 1)
+          built=${built:-$(date -u +%F)}
+          echo "date=$built" >> "$GITHUB_OUTPUT"
+          echo "Snapshot build date: $built"
+
+      # VBV_BUILD_COMMIT is not set here: the snapshot keeps the local "+dev" build
+      # stamp, and "compile 26.4.1 fast" stamps its own version and commit at build time.
+      - name: Inject VBV mods, launcher and embedded resource packs
+        shell: bash
+        env:
+          VBV_CLIENT_VERSION: ${{ inputs.client_version }}
+          VBV_BUILD_DATE: ${{ steps.build_date.outputs.date }}
+        run: |
+          set -Eeuo pipefail
+          trap 'status=$?; echo "::error::Injection step failed at line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
+          python3 -m pip install --disable-pip-version-check Pillow
+          python3 VBV/patch/apply_vbv_patch_26_4.py "$PWD/eaglercraft-26.4"
+          VBV_CLIENT_VERSION="${VBV_CLIENT_VERSION:-2.0.0}" \
+            python3 VBV/test/check_26_4_injection.py "$PWD/eaglercraft-26.4"
+          echo "Client version: v${VBV_CLIENT_VERSION:-2.0.0}"
+
+      # Compile before the snapshot is replaced, so a broken patcher edit never
+      # reaches VBV/26-4-SOURCE.
+      - name: Compile the generated 26.4.1 project Java
+        working-directory: eaglercraft-26.4
+        env:
+          JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
+        run: ./gradlew :game:compileJava -PeaglerJavaRelease=25 --console=plain --no-daemon
+
+      - name: Update VBV/26-4-SOURCE from the generated project
+        shell: bash
+        run: bash VBV/tools/update-26-4-source.sh "$PWD/eaglercraft-26.4" "$PWD/VBV/26-4-SOURCE"
+
+      - name: Check the updated snapshot
+        shell: bash
+        env:
+          VBV_CLIENT_VERSION: ${{ inputs.client_version }}
+        run: |
+          set -euo pipefail
+          VBV_CLIENT_VERSION="${VBV_CLIENT_VERSION:-2.0.0}" \
+            python3 VBV/test/check_26_4_injection.py "$PWD/VBV/26-4-SOURCE"
+
+      - name: Commit and push VBV/26-4-SOURCE
+        shell: bash
+        run: |
+          set -euo pipefail
+          for unwanted in .gradle build node_modules game/build teavm-compat/build platform/build platform-teavm/build; do
+            if [ -e "VBV/26-4-SOURCE/$unwanted" ]; then
+              echo "::error::Build output is inside the snapshot: VBV/26-4-SOURCE/$unwanted"
+              exit 1
+            fi
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A VBV/26-4-SOURCE
+          if git diff --cached --quiet; then
+            echo "VBV/26-4-SOURCE is already up to date; nothing to commit."
+            exit 0
+          fi
+          echo "Changed paths in VBV/26-4-SOURCE:"
+          git diff --cached --stat | tail -n 20
+          git commit -m "Update VBV/26-4-SOURCE from the 26.4.1 patcher"
+          # Pick up commits pushed while this run was building, then push the snapshot.
+          git fetch origin "${GITHUB_REF_NAME}"
+          if ! git rebase FETCH_HEAD; then
+            echo "::error::Rebase onto ${GITHUB_REF_NAME} failed; merge that branch into the snapshot change and push by hand."
+            exit 1
+          fi
+          git push origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
+          echo "Pushed VBV/26-4-SOURCE to ${GITHUB_REF_NAME}."

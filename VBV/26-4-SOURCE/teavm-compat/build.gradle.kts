@@ -16,6 +16,12 @@ plugins {
 // reachable from the generated JS/wasm, so nothing of TeaVM ships.
 dependencies {
 	compileOnly("org.teavm:teavm-core:0.13.1")
+	// VBV ViaVersion: the browser replacements of Via's PipelineUtil and LongArrayType (same-FQN
+	// classes in this module shadow the viaversion-common jar on the TeaVM program classpath).
+	compileOnly("com.viaversion:viaversion-common:5.13.2")
+	compileOnly("io.netty:netty-buffer:4.2.19.Final")
+	compileOnly("io.netty:netty-codec-base:4.2.19.Final")
+	compileOnly("io.netty:netty-transport:4.2.19.Final")
 	compileOnly("org.teavm:teavm-classlib:0.13.1")
 	compileOnly("com.mojang:datafixerupper:10.0.21")
 	compileOnly("com.google.guava:guava:33.6.0-jre")

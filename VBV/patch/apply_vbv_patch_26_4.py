@@ -10,7 +10,9 @@ Fabric compatibility shims, installs the VBV resources, icons, panorama and
 the ModsPack resource-pack layers, installs the core 26.4.1 Java hooks
 (credit line, HUD callbacks, BetterF3, Gamma Utils lightmap, title/pause
 Mods buttons, V/M hotkeys and keybind dispatch, VBV startup/tick/close), and
-then runs the same ordered patch stages as the 26.2 pipeline.
+then runs the same ordered patch stages as the 26.2 pipeline. Finally it runs
+via_hooks_26_4.py (ViaVersion dependency, teavm-compat replacements and the
+per-server protocol hooks).
 
 Set VBV_PATCH_KEEP_GOING=1 to log failing stages and continue instead of
 stopping at the first failure (development aid).
@@ -749,6 +751,23 @@ for script_name, fixed_arg in STAGES:
             failed.append(script_name)
             continue
         raise SystemExit("::error::" + message)
+
+# --- ViaVersion hooks (per-server protocol translation, ported from Incari's client Via) ---
+via_hooks = PATCH_DIR / "via_hooks_26_4.py"
+if not via_hooks.is_file():
+    message = f"ViaVersion hooks module is missing: {via_hooks}"
+    if KEEP_GOING:
+        print("::warning::" + message)
+        failed.append("via_hooks_26_4.py")
+    else:
+        raise SystemExit("::error::" + message)
+else:
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("via_hooks_26_4", via_hooks)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.apply(ROOT)
+    print("[VBV 26.4] ViaVersion hooks module applied")
 
 # Scan VBV sources and the patched workspace for long JS boundaries.
 js_long_checker = PATCH_DIR / "check_js_long_boundary.py"
