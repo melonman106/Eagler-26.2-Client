@@ -47,12 +47,20 @@ public final class ModStore {
     /** One stored mod. {@code pkg} is null when the stored zip could not be read any more. */
     public record Installed(String id, ModPackage pkg, boolean enabled, List<String> problems) {}
 
-    /** The mods that will load, why the others will not, and what the faked Fabric pieces mean for each. */
+    /**
+     * The mods that will load, why the others will not, which enabled mods are a type this client keeps but cannot run
+     * (Lua mods), and what the faked Fabric pieces mean for each.
+     */
     public record Plan(List<ModPackage> active, Map<String, List<String>> blocked, Map<String, FabricFaker.Resolution> resolutions,
-                       boolean safeMode, String safeModeReason) {
+                       Set<String> unsupported, boolean safeMode, String safeModeReason) {
         public boolean isActive(String id) {
             for (ModPackage pkg : active) if (pkg.manifest.id.equals(id)) return true;
             return false;
+        }
+
+        /** True when the mod is kept and enabled, but its mod type is not run by this client version (Lua mods). */
+        public boolean isUnsupported(String id) {
+            return unsupported.contains(id);
         }
     }
 
@@ -679,8 +687,9 @@ public final class ModStore {
     /**
      * Works out which stored mods will load. Mods are ordered by id so every realm registers them identically.
      * A mod is blocked when it is turned off, unreadable, or needs something that is not there; blocking one can
-     * block the mods that need it, so this repeats until nothing changes. The faked Fabric Loader and Fabric API
-     * satisfy everything that asks for them.
+     * block the mods that need it, so this repeats until nothing changes. An enabled Lua mod is not blocked: it goes in
+     * {@code unsupported}, because this client keeps Lua mods but does not run their scripts yet. The faked Fabric
+     * Loader and Fabric API satisfy everything that asks for them.
      */
     public Plan plan() {
         return plan(null);
@@ -692,22 +701,26 @@ public final class ModStore {
      */
     public Plan plan(String sessionSafeReason) {
         if (sessionSafeReason != null) {
-            return new Plan(new ArrayList<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), true, sessionSafeReason);
+            return new Plan(new ArrayList<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), new java.util.LinkedHashSet<>(), true, sessionSafeReason);
         }
         List<Installed> all = installed();
         JsonObject state = state();
         if (safeModeFrom(state)) {
             String reason = state.has("safe_reason") && state.get("safe_reason").isJsonPrimitive() ? state.get("safe_reason").getAsString() : "Safe mode is on.";
-            return new Plan(new ArrayList<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), true, reason);
+            return new Plan(new ArrayList<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), new java.util.LinkedHashSet<>(), true, reason);
         }
 
         Map<String, List<String>> blocked = new LinkedHashMap<>();
+        Set<String> unsupported = new java.util.LinkedHashSet<>();
         Map<String, ModPackage> candidates = new TreeMap<>();
         for (Installed mod : all) {
             if (mod.pkg() == null || !mod.problems().isEmpty()) {
                 blocked.put(mod.id(), new ArrayList<>(mod.problems()));
             } else if (!mod.enabled()) {
                 blocked.put(mod.id(), new ArrayList<>(List.of("Turned off.")));
+            } else if (mod.pkg().type() == ModType.LUA) {
+                // Lua mods are imported, kept and listed like any other mod, but this client has no Lua VM to run them.
+                unsupported.add(mod.id());
             } else {
                 candidates.put(mod.id(), mod.pkg());
             }
@@ -734,6 +747,6 @@ public final class ModStore {
                 }
             }
         }
-        return new Plan(new ArrayList<>(candidates.values()), blocked, resolutions, false, "");
+        return new Plan(new ArrayList<>(candidates.values()), blocked, resolutions, unsupported, false, "");
     }
 }

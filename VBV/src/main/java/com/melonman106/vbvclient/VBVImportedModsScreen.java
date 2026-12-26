@@ -11,6 +11,7 @@ import com.melonman106.vbvclient.mods.ModPackage;
 import com.melonman106.vbvclient.mods.ModPlatform;
 import com.melonman106.vbvclient.mods.ModServers;
 import com.melonman106.vbvclient.mods.ModStore;
+import com.melonman106.vbvclient.mods.ModType;
 import com.melonman106.vbvclient.mods.ModView;
 import com.melonman106.vbvclient.mods.RequiredMods;
 import java.util.ArrayList;
@@ -148,6 +149,7 @@ public final class VBVImportedModsScreen extends Screen {
             case WILL_LOAD:
             case WILL_UPDATE:
             case WILL_UNLOAD:
+            case UNSUPPORTED:
             case SAFE_MODE: return WARN;
             case DISABLED: return DIM;
             default: return ERROR;
@@ -168,7 +170,8 @@ public final class VBVImportedModsScreen extends Screen {
                 mod.pkg() != null && store.commandsAllowed(mod.pkg()), ModBootstrap.commandsApplied(mod.id())));
             if (mod.pkg() != null) {
                 ModServers.Rule stored = store.storedServerRule(mod.id());
-                lines.addAll(ModView.serverLines(stored != null ? stored : ModServers.defaultFor(mod.pkg().manifest.multiplayer), stored != null));
+                lines.addAll(ModView.serverLines(stored != null ? stored : ModServers.defaultFor(mod.pkg().manifest.multiplayer), stored != null,
+                    mod.pkg().type() == ModType.LUA));
             }
             ModBootstrap.Report report = ModBootstrap.reports().get(mod.id());
             if (report != null && !report.failures.isEmpty()) {
@@ -176,7 +179,7 @@ public final class VBVImportedModsScreen extends Screen {
                 for (String failure : report.failures) lines.add(new ModView.Line(failure, ModView.Tone.ERROR));
             }
         } else if (notice.isEmpty()) {
-            lines.add(new ModView.Line("Choose Import .zip to add a mod. Each mod is one .zip with an info.json (or a fabric.mod.json), items.json and/or content.json, and an assets folder.", ModView.Tone.NORMAL));
+            lines.add(new ModView.Line("Choose Import .zip to add a mod. A VBV mod is one .zip with info.json (or fabric.mod.json), items.json and/or content.json, and an assets folder. A Lua mod (Zeus) is one .zip with metadata.json, main.lua and its lib folder.", ModView.Tone.NORMAL));
         }
         JsModFolderSource folder = new JsModFolderSource();
         lines.addAll(ModView.folderLines(folder.state(), folder.folderName(), folder.count(), folder.error()));

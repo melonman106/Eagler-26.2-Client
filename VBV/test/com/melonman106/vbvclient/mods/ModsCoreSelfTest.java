@@ -26,6 +26,7 @@ public final class ModsCoreSelfTest {
         ServerTests.run();
         RequiredModsTests.run();
         ExampleTests.run();
+        LuaModTests.run();
         String criticalStrike = System.getProperty("vbv.criticalstrike");
         if (criticalStrike != null && !criticalStrike.isBlank()) CriticalStrikeTests.run(criticalStrike);
         System.out.println(TestKit.checks + " checks, " + TestKit.failures + " failed");

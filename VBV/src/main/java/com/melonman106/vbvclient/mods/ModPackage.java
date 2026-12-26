@@ -23,9 +23,12 @@ import java.util.zip.ZipInputStream;
  * A mod {@code .zip}, read and checked in memory. Nothing in a zip is ever executed or written outside the mod's
  * own store: paths are cleaned, sizes are capped, and only known kinds of file are kept.
  *
- * <p>Kept files: {@code info.json} / {@code fabric.mod.json}, the icon, {@code items.json}, {@code content.json},
- * {@code events.json} (and the other content lists so they can be reported), and everything under {@code assets/} whose path is a valid resource path. A zip
- * made by zipping a folder (so everything sits inside one top-level folder) is accepted too.</p>
+ * <p>A zip is one of two mod types. A VBV mod (including one with a Fabric manifest) keeps {@code info.json} /
+ * {@code fabric.mod.json}, the icon, {@code items.json}, {@code content.json}, {@code events.json} (and the other content
+ * lists so they can be reported), and everything under {@code assets/} whose path is a valid resource path. A Lua mod
+ * (Eaglercraft's Zeus mod system) keeps {@code metadata.json}, every {@code .lua} script, the icon and an optional
+ * texture pack in {@code pack/}; its details are read by {@link ModLua}. A zip made by zipping a folder (so everything
+ * sits inside one top-level folder) is accepted for both types.</p>
  */
 public final class ModPackage {
     public static final int MAX_ZIP_BYTES = 24 * 1024 * 1024;
@@ -65,6 +68,8 @@ public final class ModPackage {
     public final List<ModEntities.Def> entities;
     /** Ore and plant rules from worldgen.json, or null when the mod has none; ores are placed, plants are read only. */
     public final ModWorldgen.Def worldgen;
+    /** Lua-mod details (Zeus metadata, scripts, bundled pack), or null for a VBV or Fabric-format mod. */
+    public final ModLua lua;
     /** Every kept file by its cleaned path inside the zip (for example {@code assets/ruby/textures/item/ruby.png}). */
     public final Map<String, byte[]> files;
     public final byte[] icon;
@@ -82,7 +87,7 @@ public final class ModPackage {
     private ModPackage(ModManifest manifest, List<ModItems.ItemDef> items, ModContent content, List<ModEvents.Binding> events,
                        List<ModModels.Rule> models, List<ModProjectiles.Def> projectiles, ModTags.Declared tags,
                        ModInterop.Def interop, List<ModLoot.Pool> loot, List<ModSpawns.Rule> spawns, ModRender.Def render,
-                       List<ModEntities.Def> entities, ModWorldgen.Def worldgen,
+                       List<ModEntities.Def> entities, ModWorldgen.Def worldgen, ModLua lua,
                        Map<String, byte[]> files, byte[] icon, List<String> problems, List<String> warnings, List<String> kinds, List<String> ignoredLists, int totalBytes, byte[] source) {
         this.manifest = manifest;
         this.items = Collections.unmodifiableList(items);
@@ -97,6 +102,7 @@ public final class ModPackage {
         this.render = render;
         this.entities = Collections.unmodifiableList(entities);
         this.worldgen = worldgen;
+        this.lua = lua;
         this.files = Collections.unmodifiableMap(files);
         this.icon = icon;
         this.problems = Collections.unmodifiableList(problems);
@@ -109,6 +115,9 @@ public final class ModPackage {
     }
 
     public boolean ok() { return manifest != null && problems.isEmpty(); }
+
+    /** The mod type: {@link ModType#LUA} for a Zeus Lua mod, {@link ModType#VBV} for a VBV or Fabric-format mod. */
+    public ModType type() { return manifest == null ? null : ModType.of(manifest.format); }
 
     /** Root files Respackopts reads without the assets/ prefix: respackopts.json5 and the root .rpo rule. */
     public Map<String, byte[]> rootFiles() {
@@ -131,7 +140,7 @@ public final class ModPackage {
 
     private static ModPackage failed(List<String> problems, List<String> warnings, int total, byte[] source) {
         return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null,
-            null, new ArrayList<>(), new ArrayList<>(), null, new ArrayList<>(), null, new LinkedHashMap<>(), null,
+            null, new ArrayList<>(), new ArrayList<>(), null, new ArrayList<>(), null, null, new LinkedHashMap<>(), null,
             problems, warnings, new ArrayList<>(), new ArrayList<>(), total, source);
     }
 
@@ -207,9 +216,12 @@ public final class ModPackage {
 
         // A zip made by zipping a folder keeps everything inside one top-level folder: look inside it.
         String prefix = wrapperPrefix(raw);
+        boolean hasLuaManifest = raw.containsKey(prefix + "metadata.json");
+        boolean luaZip = hasLuaManifest && !raw.containsKey(prefix + "info.json") && !raw.containsKey(prefix + "fabric.mod.json");
         Map<String, byte[]> files = new LinkedHashMap<>();
         int classFiles = 0;
         int skippedPaths = 0;
+        int ignoredFiles = 0;
         for (Map.Entry<String, byte[]> entry : raw.entrySet()) {
             String path = entry.getKey();
             if (!prefix.isEmpty()) {
@@ -220,12 +232,15 @@ public final class ModPackage {
                 classFiles++;
                 continue;
             }
-            if (keep(path)) {
+            boolean keepFile = luaZip ? keepLua(path) : keep(path);
+            if (keepFile) {
                 if (path.startsWith("assets/") && !ASSET_PATH.matcher(path).matches()) {
                     skippedPaths++;
                     continue;
                 }
                 files.put(path, entry.getValue());
+            } else if (luaZip) {
+                ignoredFiles++;
             }
         }
         if (classFiles > 0) warnings.add(classFiles + " Java file(s) in the zip were ignored; Java code cannot run in the browser.");
@@ -238,8 +253,10 @@ public final class ModPackage {
             if (files.containsKey("fabric.mod.json")) warnings.add("Both info.json and fabric.mod.json are present; info.json is used.");
         } else if (files.containsKey("fabric.mod.json")) {
             read = ModManifest.parse(ModManifest.Format.FABRIC, text(files.get("fabric.mod.json")));
+        } else if (files.containsKey("metadata.json")) {
+            read = ModManifest.parse(ModManifest.Format.LUA, text(files.get("metadata.json")));
         } else {
-            problems.add("There is no info.json (or fabric.mod.json) at the top of the zip.");
+            problems.add("There is no info.json, fabric.mod.json or metadata.json at the top of the zip.");
             return failed(problems, warnings, total, zip);
         }
         warnings.addAll(read.warnings());
@@ -248,6 +265,10 @@ public final class ModPackage {
             return failed(problems, warnings, total, zip);
         }
         ModManifest manifest = read.manifest();
+        if (manifest.format != ModManifest.Format.LUA && hasLuaManifest) {
+            warnings.add("Both metadata.json (a Lua mod) and " + (manifest.format == ModManifest.Format.FABRIC ? "fabric.mod.json" : "info.json")
+                + " are present; the " + (manifest.format == ModManifest.Format.FABRIC ? "Fabric" : "VBV") + " manifest is used.");
+        }
 
         // Icon.
         byte[] icon = null;
@@ -262,6 +283,19 @@ public final class ModPackage {
             } else {
                 icon = bytes;
             }
+        }
+
+        // Lua mod (Eaglercraft's Zeus mod system): metadata details, scripts and an optional bundled pack.
+        if (manifest.format == ModManifest.Format.LUA) {
+            ModLua.Result luaRead = ModLua.read(text(files.get("metadata.json")), files, ignoredFiles);
+            problems.addAll(luaRead.problems());
+            warnings.addAll(luaRead.warnings());
+            if (!problems.isEmpty()) return failed(problems, warnings, total, zip);
+            List<String> luaKinds = new ArrayList<>();
+            luaKinds.add("lua");
+            return new ModPackage(manifest, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null,
+                null, new ArrayList<>(), new ArrayList<>(), null, new ArrayList<>(), null, luaRead.lua(), files, icon, problems, warnings,
+                luaKinds, new ArrayList<>(), total, zip);
         }
 
         // Items.
@@ -492,9 +526,9 @@ public final class ModPackage {
                 + "and it has no data this client can load. Nothing was installed." + builtIn);
         }
 
-        if (!problems.isEmpty()) return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null, null, new ArrayList<>(), new ArrayList<>(), null, new ArrayList<>(), null, new LinkedHashMap<>(), null, problems, warnings, new ArrayList<>(), ignored, total, zip);
+        if (!problems.isEmpty()) return new ModPackage(null, new ArrayList<>(), null, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null, null, new ArrayList<>(), new ArrayList<>(), null, new ArrayList<>(), null, null, new LinkedHashMap<>(), null, problems, warnings, new ArrayList<>(), ignored, total, zip);
         return new ModPackage(manifest, items, content, events, models, projectiles, tags, interop, loot, spawns, render,
-            entities, worldgen, files, icon, problems, warnings, kinds, ignored, total, zip);
+            entities, worldgen, null, files, icon, problems, warnings, kinds, ignored, total, zip);
     }
 
     // ---- textures ----
@@ -635,6 +669,13 @@ public final class ModPackage {
         return path.startsWith("__MACOSX/") || path.contains("/__MACOSX/") || path.endsWith(".DS_Store") || path.endsWith("Thumbs.db");
     }
 
+    /** The files a Lua (Zeus) mod keeps: metadata.json, every .lua script, root icons and pack/<name>.zip. */
+    private static boolean keepLua(String path) {
+        if (path.equals("metadata.json") || path.endsWith(".lua")) return true;
+        if (path.endsWith(".png") && !path.contains("/")) return true;
+        return path.startsWith("pack/") && path.endsWith(".zip") && path.indexOf('/', "pack/".length()) < 0;
+    }
+
     private static boolean keep(String path) {
         if (path.startsWith("assets/")) return true;
         return path.equals("info.json") || path.equals("fabric.mod.json") || path.equals("items.json") || path.equals("content.json")
@@ -647,7 +688,7 @@ public final class ModPackage {
 
     /** "my_mod/" when every file sits inside one folder that holds the manifest, else "". */
     private static String wrapperPrefix(Map<String, byte[]> raw) {
-        if (raw.containsKey("info.json") || raw.containsKey("fabric.mod.json")) return "";
+        if (raw.containsKey("info.json") || raw.containsKey("fabric.mod.json") || raw.containsKey("metadata.json")) return "";
         String common = null;
         for (String path : raw.keySet()) {
             int slash = path.indexOf('/');
@@ -656,7 +697,8 @@ public final class ModPackage {
             if (common == null) common = first;
             else if (!common.equals(first)) return "";
         }
-        if (common != null && (raw.containsKey(common + "info.json") || raw.containsKey(common + "fabric.mod.json"))) return common;
+        if (common != null && (raw.containsKey(common + "info.json") || raw.containsKey(common + "fabric.mod.json")
+                || raw.containsKey(common + "metadata.json"))) return common;
         return "";
     }
 

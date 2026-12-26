@@ -1,16 +1,19 @@
 package com.melonman106.vbvclient.mods;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Read-only views over an imported mod that the Mods screen and the mod checker both use.
  *
- * <p>{@link #permissions(ModPackage)} compares what a mod <em>declares</em> in info.json with what it actually
- * <em>uses</em>. Declaring is never enforced: it exists so a player can see "this mod draws a HUD panel and talks in
+ * <p>{@link #permissions(ModPackage)} compares what a mod <em>declares</em> in its manifest (info.json,
+ * fabric.mod.json or metadata.json) with what it actually <em>uses</em> (for a Lua mod: literal {@code gl.*} and
+ * {@code commands.*} calls in its kept scripts). Declaring is never enforced: it exists so a player can see "this mod draws a HUD panel and talks in
  * chat" before trusting it, and so a mod that quietly grows a capability shows up as undeclared instead of silently
  * gaining one. Commands stay behind the separate Allow switch whatever a manifest says.</p>
  *
@@ -19,6 +22,10 @@ import java.util.Set;
  * name items the mod does not have, an icon that is not square, how close it sits to the import limits).</p>
  */
 public final class ModAudit {
+    /** A Lua script drawing in the game window ({@code gl.*}) or registering commands ({@code commands.*}). */
+    private static final Pattern LUA_GL = Pattern.compile("\\bgl\\s*[.\\[]");
+    private static final Pattern LUA_COMMANDS = Pattern.compile("\\bcommands\\s*[.\\[]");
+
     private ModAudit() {}
 
     /** What a mod declares, what it uses, and the difference (used but not declared). */
@@ -39,15 +46,25 @@ public final class ModAudit {
         if (pkg.manifest == null) return new Permissions(List.of(), List.of(), List.of());
         List<String> declared = pkg.manifest.permissions;
         Set<String> used = new LinkedHashSet<>();
-        if (pkg.content != null && !pkg.content.buttons.isEmpty()) used.add("hud");
-        if (pkg.kinds.contains("hud") || pkg.manifest.declaredKinds.contains("hud")
-            || pkg.manifest.declaredKinds.contains("button")) used.add("hud");
-        if (!pkg.manifest.serverKinds.isEmpty()) used.add("server");
-        if (pkg.manifest.serverKinds.contains("map")) used.add("world_map");
-        for (ModEvents.Binding binding : pkg.allEvents()) {
-            for (ModEvents.Action action : binding.actions()) {
-                if (action.kind() == ModEvents.Kind.MESSAGE || action.kind() == ModEvents.Kind.TITLE) used.add("chat");
-                else if (action.kind() == ModEvents.Kind.COMMAND) used.add("commands");
+        if (pkg.type() == ModType.LUA) {
+            // The Zeus permissions a Lua script can declare are gl and commands; both are easy to spot in the kept scripts.
+            for (Map.Entry<String, byte[]> file : pkg.files.entrySet()) {
+                if (!file.getKey().endsWith(".lua")) continue;
+                String source = new String(file.getValue(), StandardCharsets.UTF_8);
+                if (LUA_GL.matcher(source).find()) used.add("gl");
+                if (LUA_COMMANDS.matcher(source).find()) used.add("commands");
+            }
+        } else {
+            if (pkg.content != null && !pkg.content.buttons.isEmpty()) used.add("hud");
+            if (pkg.kinds.contains("hud") || pkg.manifest.declaredKinds.contains("hud")
+                || pkg.manifest.declaredKinds.contains("button")) used.add("hud");
+            if (!pkg.manifest.serverKinds.isEmpty()) used.add("server");
+            if (pkg.manifest.serverKinds.contains("map")) used.add("world_map");
+            for (ModEvents.Binding binding : pkg.allEvents()) {
+                for (ModEvents.Action action : binding.actions()) {
+                    if (action.kind() == ModEvents.Kind.MESSAGE || action.kind() == ModEvents.Kind.TITLE) used.add("chat");
+                    else if (action.kind() == ModEvents.Kind.COMMAND) used.add("commands");
+                }
             }
         }
         List<String> undeclared = new ArrayList<>();
@@ -57,13 +74,14 @@ public final class ModAudit {
 
     /** The result of checking one mod zip. {@code ok} is false when the game would refuse to load it. */
     public record Check(boolean ok, String id, String name, String version,
-                        List<String> errors, List<String> warnings, List<String> notes) {
+                        List<String> errors, List<String> warnings, List<String> notes, boolean lua) {
         public String text() {
             StringBuilder out = new StringBuilder();
             out.append(id.isEmpty() ? "(no id)" : id).append(" ").append(version.isEmpty() ? "" : version).append(' ')
                 .append(name.isEmpty() ? "" : "- " + name).append('\n');
-            out.append(ok ? "OK: this client would load it." : "NOT LOADABLE: " + errors.size()
-                + (errors.size() == 1 ? " problem." : " problems.")).append('\n');
+            String bad = "NOT LOADABLE: " + errors.size() + (errors.size() == 1 ? " problem." : " problems.");
+            if (lua) out.append(ok ? "OK: this client accepts and keeps it, but does not run Lua mods yet." : bad).append('\n');
+            else out.append(ok ? "OK: this client would load it." : bad).append('\n');
             if (!errors.isEmpty()) {
                 out.append("Problems\n");
                 for (String error : errors) out.append("  - ").append(error).append('\n');
@@ -87,7 +105,7 @@ public final class ModAudit {
         List<String> warnings = new ArrayList<>(pkg.warnings);
         List<String> notes = new ArrayList<>();
         if (pkg.manifest == null) {
-            return new Check(false, "", "", "", errors, warnings, notes);
+            return new Check(false, "", "", "", errors, warnings, notes, false);
         }
         String id = pkg.manifest.id;
 
@@ -134,26 +152,40 @@ public final class ModAudit {
                 + " rule(s); this version does not change new chunks yet.");
         }
 
+        boolean luaMod = pkg.type() == ModType.LUA;
+        String iconName = luaMod ? "icon.png" : "pack.png";
         if (pkg.icon == null) {
-            warnings.add("No usable pack.png; the Mods screen shows a letter instead.");
+            // ModPackage already warned that the icon file is missing or unusable; do not say it twice.
+            boolean said = false;
+            for (String warning : warnings) if (warning.contains("icon")) said = true;
+            if (!said) warnings.add("No usable " + iconName + "; the Mods screen shows a letter instead.");
         } else {
             int[] size = ModPackage.pngSize(pkg.icon);
             if (size != null && size[0] != size[1]) {
-                warnings.add("pack.png is " + size[0] + "x" + size[1] + "; a square image fits the Mods list best.");
+                warnings.add(iconName + " is " + size[0] + "x" + size[1] + "; a square image fits the Mods list best.");
             }
+        }
+        if (luaMod && pkg.lua != null) {
+            ModLua lua = pkg.lua;
+            notes.add("Type: Lua mod (Zeus), API " + lua.api + ", main script " + lua.main + ", " + lua.scripts.size()
+                + (lua.scripts.size() == 1 ? " Lua file" : " Lua files") + " (" + kb(lua.scriptBytes) + ")"
+                + (lua.packs.isEmpty() ? "" : ", " + lua.packs.size() + " bundled pack(s)") + ".");
+            if (lua.ignoredFiles > 0) notes.add("Left out " + lua.ignoredFiles + " file(s) that are not part of a Lua mod (docs, pictures).");
+            warnings.add(ModLua.NOT_RUN);
         }
 
         Permissions permissions = permissions(pkg);
         if (!permissions.declaresEverything()) {
             warnings.add("Uses " + join(permissions.undeclared()) + " but does not declare \"permissions\". Adding them "
-                + "lets players see what it does; the mod still loads either way.");
+                + (luaMod ? "lets players see what it does." : "lets players see what it does; the mod still loads either way."));
         }
-        notes.add("Content: " + (pkg.kinds.isEmpty() ? "none (assets only)" : join(pkg.kinds)) + ".");
+        notes.add(luaMod ? "Content: Lua scripts (kept, not run yet)."
+            : "Content: " + (pkg.kinds.isEmpty() ? "none (assets only)" : join(pkg.kinds)) + ".");
         notes.add("Permissions: " + permissions.line());
         notes.add("Zip: " + kb(pkg.totalBytes) + " of " + kb(ModPackage.MAX_TOTAL_BYTES) + ", " + pkg.files.size()
             + " files of " + ModPackage.MAX_ENTRIES + " allowed.");
         return new Check(errors.isEmpty(), id, pkg.manifest.name, pkg.manifest.version,
-            List.copyOf(errors), List.copyOf(warnings), List.copyOf(notes));
+            List.copyOf(errors), List.copyOf(warnings), List.copyOf(notes), luaMod);
     }
 
     private static String join(List<String> values) {
