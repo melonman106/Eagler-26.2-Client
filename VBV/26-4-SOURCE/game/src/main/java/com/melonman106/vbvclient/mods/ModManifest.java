@@ -30,12 +30,13 @@ public final class ModManifest {
     public static final List<String> SERVER_KINDS = List.of("hud", "message", "channel", "map");
     /**
      * What a mod may ask to touch, in words a player can check: panels on the HUD, chat lines, commands (which stay
-     * behind the separate Allow switch), the explored world map, and server messages. Declaring them is optional and
-     * never grants anything: it makes what the mod uses visible before it is trusted.
+     * behind the separate Allow switch), the explored world map, server messages, and drawing in the game window
+     * (Lua mods, the Zeus permission "gl"). Declaring them is optional and never grants anything: it makes what the
+     * mod uses visible before it is trusted.
      */
-    public static final List<String> PERMISSIONS = List.of("hud", "chat", "commands", "world_map", "server");
+    public static final List<String> PERMISSIONS = List.of("hud", "chat", "commands", "world_map", "server", "gl");
 
-    public enum Format { VBV, FABRIC }
+    public enum Format { VBV, FABRIC, LUA }
 
     public final Format format;
     public final String id;
@@ -93,6 +94,7 @@ public final class ModManifest {
     }
 
     public static Result parse(Format format, String json) {
+        if (format == Format.LUA) return parseLua(json);
         String file = format == Format.FABRIC ? "fabric.mod.json" : "info.json";
         List<String> problems = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
@@ -179,25 +181,7 @@ public final class ModManifest {
             }
         }
 
-        List<String> permissions = new ArrayList<>();
-        if (root.has("permissions")) {
-            JsonElement declared = root.get("permissions");
-            if (!declared.isJsonArray()) {
-                problems.add(file + ": \"permissions\" must be a list such as [\"hud\", \"chat\"]. Use: "
-                    + String.join(", ", PERMISSIONS) + ".");
-            } else {
-                for (JsonElement entry : declared.getAsJsonArray()) {
-                    String permission = entry.isJsonPrimitive() ? entry.getAsString().trim().toLowerCase(Locale.ROOT) : "";
-                    if (!PERMISSIONS.contains(permission)) {
-                        // Not a problem: a later client may understand more, and begging for less never breaks the mod.
-                        warnings.add(file + ": unknown permission \"" + entry + "\" was ignored. Known: "
-                            + String.join(", ", PERMISSIONS) + ".");
-                    } else if (!permissions.contains(permission)) {
-                        permissions.add(permission);
-                    }
-                }
-            }
-        }
+        List<String> permissions = permissions(root.get("permissions"), file, problems, warnings);
 
         List<FabricFaker.Dependency> dependencies = new ArrayList<>();
         if (format == Format.VBV) {
@@ -246,6 +230,84 @@ public final class ModManifest {
     /** The permission level this mod's commands run at: what info.json asked for, else {@link CommandGuard#MAX_LEVEL}. */
     public int effectiveCommandLevel() {
         return commandLevel < 0 ? CommandGuard.MAX_LEVEL : commandLevel;
+    }
+
+    /**
+     * Reads a Lua (Zeus) mod's {@code metadata.json}: the fields every mod type shares (id, name, version, description,
+     * authors, icon, permissions). The Lua-only fields (api, main, minecraft, scripts) are read by {@link ModLua}.
+     */
+    private static Result parseLua(String json) {
+        String file = "metadata.json";
+        List<String> problems = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        JsonObject root;
+        try {
+            JsonElement parsed = JsonParser.parseString(json);
+            if (!parsed.isJsonObject()) {
+                problems.add(file + " must be a JSON object ({ ... }).");
+                return new Result(null, problems, warnings);
+            }
+            root = parsed.getAsJsonObject();
+        } catch (JsonParseException | IllegalStateException ex) {
+            problems.add(file + " is not valid JSON: " + firstLine(ex.getMessage()));
+            return new Result(null, problems, warnings);
+        }
+
+        String id = string(root, "id", file, problems, true);
+        if (id != null) {
+            if (!ID.matcher(id).matches()) {
+                problems.add(file + ": id \"" + id + "\" must be 2-64 characters: start with a lowercase letter, then lowercase letters, digits, _ or -.");
+            } else if (FabricFaker.isReserved(id)) {
+                problems.add(file + ": id \"" + id + "\" is reserved (it names the game, this client or a Fabric API module). Pick another id.");
+            }
+        }
+        String version = string(root, "version", file, problems, true);
+        String name = string(root, "name", file, problems, true);
+        if (name == null || name.isBlank()) name = id == null ? "" : id;
+        if (name.length() > 48) {
+            warnings.add(file + ": the name is longer than 48 characters and was shortened.");
+            name = name.substring(0, 48);
+        }
+        String description = string(root, "description", file, problems, false);
+        if (description == null) description = "";
+        if (description.length() > 400) {
+            warnings.add(file + ": the description is longer than 400 characters and was shortened.");
+            description = description.substring(0, 400);
+        }
+        List<String> authors = authors(root.get("authors"));
+        // metadata.json rarely says how a mod behaves on servers; like info.json the safe default is singleplayer only.
+        boolean survival = bool(root, "survival", true, file, problems);
+        boolean multiplayer = bool(root, "multiplayer", false, file, problems);
+        List<String> permissions = permissions(root.get("permissions"), file, problems, warnings);
+        String icon = icon(root.get("icon"));
+        if (icon == null) icon = "icon.png";
+
+        if (!problems.isEmpty()) return new Result(null, problems, warnings);
+        ModManifest manifest = new ModManifest(Format.LUA, id, name, version, description, authors, survival, multiplayer,
+            "*", new ArrayList<>(), new ArrayList<>(), permissions, icon, false, -1, new ArrayList<>());
+        return new Result(manifest, problems, warnings);
+    }
+
+    /** Reads an optional {@code "permissions"} list, trimming and lower-casing each entry. Unknown entries only warn. */
+    private static List<String> permissions(JsonElement declared, String file, List<String> problems, List<String> warnings) {
+        List<String> permissions = new ArrayList<>();
+        if (declared == null) return permissions;
+        if (!declared.isJsonArray()) {
+            problems.add(file + ": \"permissions\" must be a list such as [\"hud\", \"chat\"]. Use: "
+                + String.join(", ", PERMISSIONS) + ".");
+            return permissions;
+        }
+        for (JsonElement entry : declared.getAsJsonArray()) {
+            String permission = entry.isJsonPrimitive() ? entry.getAsString().trim().toLowerCase(Locale.ROOT) : "";
+            if (!PERMISSIONS.contains(permission)) {
+                // Not a problem: a later client may understand more, and begging for less never breaks the mod.
+                warnings.add(file + ": unknown permission \"" + entry + "\" was ignored. Known: "
+                    + String.join(", ", PERMISSIONS) + ".");
+            } else if (!permissions.contains(permission)) {
+                permissions.add(permission);
+            }
+        }
+        return permissions;
     }
 
     // ---- helpers ----
