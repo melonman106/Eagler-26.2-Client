@@ -11,9 +11,9 @@ import org.teavm.jso.JSBody;
  * them beside the built-in switches.
  *
  * <p>The launcher runs before Java, so it cannot ask the mod store. It reads this small cache
- * instead. The cache carries the ids and display names; the launcher keeps the on/off choice in
- * its own instance record. It is refreshed at every client start, so an import or removal appears
- * on the next launcher visit.</p>
+ * instead. The cache carries the ids, display names and mod types (VBV mod or Lua mod); the launcher
+ * keeps the on/off choice in its own instance record. It is refreshed at every client start, so an
+ * import or removal appears on the next launcher visit.</p>
  */
 public final class VBVLauncherMods {
     private static boolean published;
@@ -32,6 +32,7 @@ public final class VBVLauncherMods {
                 entry.addProperty("id", mod.id());
                 entry.addProperty("name", mod.pkg() != null ? mod.pkg().manifest.name : mod.id());
                 entry.addProperty("enabled", mod.enabled());
+                entry.addProperty("type", mod.pkg() != null && mod.pkg().type() != null ? mod.pkg().type().label : "");
                 list.add(entry);
             }
             setCacheJS(list.toString());

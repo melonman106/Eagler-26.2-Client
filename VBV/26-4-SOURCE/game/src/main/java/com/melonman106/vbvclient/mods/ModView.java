@@ -20,6 +20,8 @@ public final class ModView {
         /** Registered in this session, but will not be after a restart (turned off, removed dependency, safe mode). */
         WILL_UNLOAD("Turns off after restart"),
         DISABLED("Turned off"),
+        /** A Lua mod: imported and kept, but this client version has no Lua VM to run its scripts. */
+        UNSUPPORTED("Not run in this version"),
         /** Enabled, but something it needs is missing. */
         BLOCKED("Not loaded"),
         SAFE_MODE("Not loaded (safe mode)"),
@@ -52,6 +54,7 @@ public final class ModView {
         }
         if (planned) return Status.WILL_LOAD;
         if (plan.safeMode() && mod.enabled()) return Status.SAFE_MODE;
+        if (mod.enabled() && plan.isUnsupported(mod.id())) return Status.UNSUPPORTED;
         return mod.enabled() ? Status.BLOCKED : Status.DISABLED;
     }
 
@@ -120,9 +123,86 @@ public final class ModView {
         out.add(new Line("Mod", Tone.HEADING));
         out.add(new Line("ID: " + m.id + "   Version: " + m.version, Tone.NORMAL));
         if (!m.authors.isEmpty()) out.add(new Line("By " + String.join(", ", m.authors), Tone.NORMAL));
-        out.add(new Line("Made as a " + (m.format == ModManifest.Format.FABRIC ? "Fabric mod (fabric.mod.json)" : "VBV mod (info.json)"), Tone.NORMAL));
-        out.add(new Line("Survival: " + (m.survival ? "yes" : "no") + "   Multiplayer: " + (m.multiplayer ? "yes" : "no") + " (the author's setting)", Tone.NORMAL));
+        boolean lua = pkg.type() == ModType.LUA;
+        if (lua) {
+            out.add(new Line("Type: " + ModType.LUA.label, Tone.NORMAL));
+        } else {
+            out.add(new Line("Made as a " + (m.format == ModManifest.Format.FABRIC ? "Fabric mod (fabric.mod.json)" : "VBV mod (info.json)"), Tone.NORMAL));
+        }
+        out.add(new Line("Survival: " + (m.survival ? "yes" : "no") + "   Multiplayer: " + (m.multiplayer ? "yes" : "no")
+            + (lua ? " (defaults; metadata.json may set these)" : " (the author's setting)"), Tone.NORMAL));
 
+        if (lua && pkg.lua != null) {
+            addLuaLines(out, pkg.lua, status);
+        } else {
+            addContentLines(out, pkg);
+        }
+
+        ModAudit.Permissions permissions = ModAudit.permissions(pkg);
+        out.add(new Line("Permissions", Tone.HEADING));
+        out.add(new Line(permissions.line(), permissions.declaresEverything() ? Tone.NORMAL : Tone.WARN));
+        if (!permissions.declaresEverything()) {
+            out.add(new Line("Undeclared: " + String.join(", ", permissions.undeclared())
+                + (lua ? ". Declaring them only makes this visible before it is trusted."
+                    : ". The mod still loads; declaring them only makes this visible before it is trusted."), Tone.WARN));
+        }
+
+        if (!pkg.events.isEmpty()) {
+            out.add(new Line("Events", Tone.HEADING));
+            java.util.Set<String> names = new java.util.TreeSet<>();
+            for (ModEvents.Binding binding : pkg.events) names.add(binding.event().id);
+            out.add(new Line(pkg.events.size() + (pkg.events.size() == 1 ? " rule reacts to: " : " rules react to: ") + String.join(", ", names) + ".", Tone.NORMAL));
+            CommandState commands = commandState(pkg, commandsApproved, commandsApplied);
+            int count = ModEvents.commandCount(pkg.events);
+            if (commands != CommandState.NONE) {
+                out.add(new Line("Runs commands: " + count + (count == 1 ? " command action" : " command actions") + " at permission level "
+                    + m.effectiveCommandLevel() + ".", Tone.WARN));
+                switch (commands) {
+                    case ALLOWED: out.add(new Line("Commands are allowed.", Tone.GOOD)); break;
+                    case NOT_ALLOWED: out.add(new Line("Commands are not allowed, so its command actions are skipped (its other actions still work). Use Allow cmds to turn them on.", Tone.WARN)); break;
+                    case ALLOWED_AFTER_RESTART: out.add(new Line("Commands are allowed from the next time the game starts.", Tone.NORMAL)); break;
+                    default: out.add(new Line("Commands stop being allowed from the next time the game starts.", Tone.NORMAL)); break;
+                }
+            }
+        }
+
+        List<FabricFaker.Dependency> deps = m.dependencies;
+        if (!deps.isEmpty()) {
+            out.add(new Line("Needs", Tone.HEADING));
+            for (FabricFaker.Dependency dep : deps) {
+                FabricFaker.Provided virtual = FabricFaker.find(dep.id());
+                String kind = dep.kind() == FabricFaker.Kind.REQUIRES ? "" : " (" + dep.kind().name().toLowerCase(java.util.Locale.ROOT) + ")";
+                String range = dep.range().toString();
+                if (virtual != null) {
+                    out.add(new Line(virtual.name() + " " + range + kind + ": " + backing(virtual.backing()) + ", reports " + virtual.version()
+                        + (virtual.note().isEmpty() ? "" : ". " + virtual.note()), Tone.NORMAL));
+                } else {
+                    out.add(new Line(dep.id() + " " + range + kind, Tone.NORMAL));
+                }
+            }
+        }
+
+        List<String> problems = new ArrayList<>();
+        List<String> why = plan.blocked().get(mod.id());
+        if (why != null && status != Status.DISABLED) problems.addAll(why);
+        FabricFaker.Resolution resolution = plan.resolutions().get(mod.id());
+        List<String> warnings = new ArrayList<>();
+        if (resolution != null) warnings.addAll(resolution.warnings());
+        warnings.addAll(pkg.warnings);
+
+        if (!problems.isEmpty()) {
+            out.add(new Line("Why it is not loaded", Tone.HEADING));
+            for (String line : problems) out.add(new Line(line, Tone.ERROR));
+        }
+        if (!warnings.isEmpty()) {
+            out.add(new Line("Notes", Tone.HEADING));
+            for (String line : warnings) out.add(new Line(line, Tone.WARN));
+        }
+        return out;
+    }
+
+    /** The "Adds" section of a VBV or Fabric-format mod. */
+    private static void addContentLines(List<Line> out, ModPackage pkg) {
         out.add(new Line("Adds", Tone.HEADING));
         if (pkg.items.isEmpty()) {
             out.add(new Line(pkg.content != null && pkg.content.hasContent()
@@ -191,67 +271,30 @@ public final class ModView {
         if (!pkg.ignoredLists.isEmpty()) {
             out.add(new Line("Not supported yet, so left out: " + String.join(", ", pkg.ignoredLists), Tone.WARN));
         }
+    }
 
-        ModAudit.Permissions permissions = ModAudit.permissions(pkg);
-        out.add(new Line("Permissions", Tone.HEADING));
-        out.add(new Line(permissions.line(), permissions.declaresEverything() ? Tone.NORMAL : Tone.WARN));
-        if (!permissions.declaresEverything()) {
-            out.add(new Line("Undeclared: " + String.join(", ", permissions.undeclared())
-                + ". The mod still loads; declaring them only makes this visible before it is trusted.", Tone.WARN));
+    /** What a Lua (Zeus) mod keeps: its scripts and optional texture pack, and that they do not run yet. */
+    private static void addLuaLines(List<Line> out, ModLua lua, Status status) {
+        out.add(new Line("Lua mod", Tone.HEADING));
+        out.add(new Line("Zeus mod API: " + lua.api + "   Main script: " + lua.main, Tone.NORMAL));
+        out.add(new Line("Scripts: " + lua.scripts.size() + (lua.scripts.size() == 1 ? " Lua file" : " Lua files")
+            + " (" + kb(lua.scriptBytes) + ").", Tone.NORMAL));
+        if (!lua.minecraft.isEmpty()) out.add(new Line("For Minecraft: " + String.join(", ", lua.minecraft), Tone.NORMAL));
+        if (!lua.license.isEmpty()) out.add(new Line("License: " + lua.license, Tone.NORMAL));
+        if (!lua.packs.isEmpty()) {
+            out.add(new Line("Bundled texture pack: " + String.join(", ", lua.packs) + " (" + kb(lua.packBytes) + ").", Tone.NORMAL));
         }
+        if (lua.ignoredFiles > 0) {
+            out.add(new Line("Left out: " + lua.ignoredFiles + (lua.ignoredFiles == 1 ? " file" : " files")
+                + " that are not part of a Lua mod (docs, pictures).", Tone.NORMAL));
+        }
+        // The status sentence already says it when the mod is enabled; a turned-off or safe-mode Lua mod needs the line.
+        if (status != Status.UNSUPPORTED) out.add(new Line(ModLua.NOT_RUN, Tone.WARN));
+    }
 
-        if (!pkg.events.isEmpty()) {
-            out.add(new Line("Events", Tone.HEADING));
-            java.util.Set<String> names = new java.util.TreeSet<>();
-            for (ModEvents.Binding binding : pkg.events) names.add(binding.event().id);
-            out.add(new Line(pkg.events.size() + (pkg.events.size() == 1 ? " rule reacts to: " : " rules react to: ") + String.join(", ", names) + ".", Tone.NORMAL));
-            CommandState commands = commandState(pkg, commandsApproved, commandsApplied);
-            int count = ModEvents.commandCount(pkg.events);
-            if (commands != CommandState.NONE) {
-                out.add(new Line("Runs commands: " + count + (count == 1 ? " command action" : " command actions") + " at permission level "
-                    + m.effectiveCommandLevel() + ".", Tone.WARN));
-                switch (commands) {
-                    case ALLOWED: out.add(new Line("Commands are allowed.", Tone.GOOD)); break;
-                    case NOT_ALLOWED: out.add(new Line("Commands are not allowed, so its command actions are skipped (its other actions still work). Use Allow cmds to turn them on.", Tone.WARN)); break;
-                    case ALLOWED_AFTER_RESTART: out.add(new Line("Commands are allowed from the next time the game starts.", Tone.NORMAL)); break;
-                    default: out.add(new Line("Commands stop being allowed from the next time the game starts.", Tone.NORMAL)); break;
-                }
-            }
-        }
-
-        List<FabricFaker.Dependency> deps = m.dependencies;
-        if (!deps.isEmpty()) {
-            out.add(new Line("Needs", Tone.HEADING));
-            for (FabricFaker.Dependency dep : deps) {
-                FabricFaker.Provided virtual = FabricFaker.find(dep.id());
-                String kind = dep.kind() == FabricFaker.Kind.REQUIRES ? "" : " (" + dep.kind().name().toLowerCase(java.util.Locale.ROOT) + ")";
-                String range = dep.range().toString();
-                if (virtual != null) {
-                    out.add(new Line(virtual.name() + " " + range + kind + ": " + backing(virtual.backing()) + ", reports " + virtual.version()
-                        + (virtual.note().isEmpty() ? "" : ". " + virtual.note()), Tone.NORMAL));
-                } else {
-                    out.add(new Line(dep.id() + " " + range + kind, Tone.NORMAL));
-                }
-            }
-        }
-
-        List<String> problems = new ArrayList<>();
-        List<String> why = plan.blocked().get(mod.id());
-        if (why != null && status != Status.DISABLED) problems.addAll(why);
-        FabricFaker.Resolution resolution = plan.resolutions().get(mod.id());
-        List<String> warnings = new ArrayList<>();
-        if (resolution != null) warnings.addAll(resolution.warnings());
-        warnings.addAll(pkg.warnings);
-
-        if (!problems.isEmpty()) {
-            out.add(new Line("Why it is not loaded", Tone.HEADING));
-            for (String line : problems) out.add(new Line(line, Tone.ERROR));
-        }
-        if (!warnings.isEmpty()) {
-            out.add(new Line("Notes", Tone.HEADING));
-            for (String line : warnings) out.add(new Line(line, Tone.WARN));
-        }
-        return out;
+    private static String kb(long bytes) {
+        if (bytes >= 1024 * 1024) return String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
+        return Math.max(1, bytes / 1024) + " KB";
     }
 
     private static String statusSentence(Status status) {
@@ -261,6 +304,7 @@ public final class ModView {
             case WILL_UPDATE: return "A newer copy is stored. It loads the next time the game starts; this session keeps the old one.";
             case WILL_UNLOAD: return "Is loaded now, but will not load the next time the game starts.";
             case DISABLED: return "Turned off. It will not load.";
+            case UNSUPPORTED: return "This is a Lua mod. It is imported and kept, but its scripts do not run in this client version yet.";
             case SAFE_MODE: return "Safe mode is on, so no imported mod loads.";
             case INVALID: return "This mod is not valid and will not load.";
             default: return "This mod will not load.";
@@ -275,6 +319,7 @@ public final class ModView {
             case WILL_UNLOAD:
             case DISABLED:
             case SAFE_MODE: return Tone.NORMAL;
+            case UNSUPPORTED: return Tone.WARN;
             default: return Tone.ERROR;
         }
     }
@@ -285,12 +330,23 @@ public final class ModView {
      * @param custom true when the player set the rule, false when it is the author's multiplayer setting
      */
     public static List<Line> serverLines(ModServers.Rule rule, boolean custom) {
+        return serverLines(rule, custom, false);
+    }
+
+    /** As {@link #serverLines(ModServers.Rule, boolean)}, with Lua-mod wording for a Lua mod. */
+    public static List<Line> serverLines(ModServers.Rule rule, boolean custom, boolean lua) {
         List<Line> lines = new ArrayList<>();
         lines.add(new Line("Servers", Tone.HEADING));
-        lines.add(new Line(ModServers.describe(rule) + (custom ? " (your setting)" : " (the author's setting)"),
+        String source = custom ? " (your setting)" : lua ? " (the mod's default)" : " (the author's setting)";
+        lines.add(new Line(ModServers.describe(rule) + source,
             rule.mode() == ModServers.Mode.LISTED && rule.servers().isEmpty() ? Tone.WARN : Tone.NORMAL));
-        lines.add(new Line("Items and blocks are added when the game starts, so this cannot switch them per server. It decides whether this mod is named "
-            + "in the mods list sent to a server, and whether its HUD panels show there. In singleplayer the mod is always used.", Tone.NORMAL));
+        if (lua) {
+            lines.add(new Line("This decides whether this mod is named in the mods list sent to a server, and which of its panels show there. "
+                + "In singleplayer it is always used.", Tone.NORMAL));
+        } else {
+            lines.add(new Line("Items and blocks are added when the game starts, so this cannot switch them per server. It decides whether this mod is named "
+                + "in the mods list sent to a server, and whether its HUD panels show there. In singleplayer the mod is always used.", Tone.NORMAL));
+        }
         return lines;
     }
 
