@@ -486,6 +486,8 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
       com.melonman106.vbvclient.mods.ModsListSender.send(this.connection, this.serverData);
       // VBV_MODS_NET_HOOK: reset-server-push
       com.melonman106.vbvclient.mods.ModServerHandler.reset();
+      // VBV_ERV_NET_HOOK: play-login
+      com.melonman106.vbvclient.VBVErvVoice.onJoin(this.connection);
       this.minecraft.gameMode = new MultiPlayerGameMode(this.minecraft, this);
       CommonPlayerSpawnInfo spawnInfo = packet.commonPlayerSpawnInfo();
       List<ResourceKey<Level>> levels = new ArrayList<>(packet.levels());

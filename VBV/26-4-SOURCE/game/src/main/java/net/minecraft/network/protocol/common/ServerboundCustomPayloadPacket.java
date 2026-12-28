@@ -21,6 +21,8 @@ public record ServerboundCustomPayloadPacket(CustomPacketPayload payload) implem
             types.add(new CustomPacketPayload.TypeAndCodec<>(LANPlayerSkinPayload26.TYPE, LANPlayerSkinPayload26.STREAM_CODEC));
             // VBV_MODS_NET_HOOK: payload
             types.add(new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.mods.ModsListPayload.TYPE, com.melonman106.vbvclient.mods.ModsListPayload.STREAM_CODEC));
+            // VBV_ERV_NET_HOOK: payload
+            types.add(new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.ErvPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.ErvPayload.STREAM_CODEC));
          })
       )
       .map(ServerboundCustomPayloadPacket::new, ServerboundCustomPayloadPacket::payload);

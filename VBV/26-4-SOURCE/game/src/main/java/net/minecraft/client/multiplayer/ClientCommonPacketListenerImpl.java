@@ -176,6 +176,9 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
          } else if (payload instanceof com.melonman106.vbvclient.mods.ModServerPayload modData) {
             // VBV_MODS_NET_HOOK: mod-data-handler
             com.melonman106.vbvclient.mods.ModServerHandler.receive(modData);
+         } else if (payload instanceof com.melonman106.vbvclient.VBVErvVoice.ErvPayload erv) {
+            // VBV_ERV_NET_HOOK: handler
+            com.melonman106.vbvclient.VBVErvVoice.receive(erv.data());
          } else {
             this.handleCustomPayload(payload);
          }

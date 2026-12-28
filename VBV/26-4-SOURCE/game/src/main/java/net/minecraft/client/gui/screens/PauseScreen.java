@@ -118,6 +118,14 @@ public class PauseScreen extends Screen {
             .build(),
          2
       );
+      // VBV_ERV_VOICE: Voice opens the ERV voice and groups screen.
+      helper.addChild(
+         Button.builder(Component.literal("Voice"), button -> this.minecraft.gui.setScreen(
+            new com.melonman106.vbvclient.VBVErvVoiceScreen(this)))
+            .width(204)
+            .build(),
+         2
+      );
       LinearLayout iconButtonRow = LinearLayout.horizontal().spacing(4);
       this.friends = CommonButtons.friends(
          20,

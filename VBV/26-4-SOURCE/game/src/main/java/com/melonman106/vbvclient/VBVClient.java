@@ -18,7 +18,7 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 /** Native Eagler client mod registry and shared Fabric-shaped event wiring. */
 public final class VBVClient {
     public static final String MOD_ID = "viabackportvisuals-client";
-    public static final String VERSION = "3.2.0";
+    public static final String VERSION = "2.0.0";
     private static final Map<String, VBVModInfo> MODS = new LinkedHashMap<>();
     private static boolean callbacksRegistered;
     /** Opens the overlay in which imported mods' on-screen buttons can be clicked. */
@@ -162,7 +162,8 @@ public final class VBVClient {
             com.melonman106.vbvclient.mods.ModHud.render(graphics);
             VBVCrosshair.render(graphics);
             VBVPerf.render(graphics);
-            VBVVoice.render(graphics);
+            if (VBVErvVoice.showing()) VBVErvVoice.render(graphics);
+            else VBVVoice.render(graphics);
         });
 
         // The explored map records the local player's current chunk at end tick.
@@ -173,6 +174,7 @@ public final class VBVClient {
             VBVExtraFeatures.tick(client);
             VBVFriends.tick(client);
             VBVVoice.tick();
+            VBVErvVoice.tick();
             VBVInventorySorter.tick(client);
             VBVShieldState.tick();
             VBVPolytone.tick();

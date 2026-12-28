@@ -24,6 +24,8 @@ public record ClientboundCustomPayloadPacket(CustomPacketPayload payload) implem
             types.add(new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.mods.RequiredModsPayload.TYPE, com.melonman106.vbvclient.mods.RequiredModsPayload.STREAM_CODEC));
             // VBV_MODS_NET_HOOK: mod-data-codec
             types.add(new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.mods.ModServerPayload.TYPE, com.melonman106.vbvclient.mods.ModServerPayload.STREAM_CODEC));
+            // VBV_ERV_NET_HOOK: clientbound-codec
+            types.add(new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.ErvPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.ErvPayload.STREAM_CODEC));
          })
       )
       .map(ClientboundCustomPayloadPacket::new, ClientboundCustomPayloadPacket::payload);
