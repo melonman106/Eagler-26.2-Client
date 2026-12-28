@@ -511,6 +511,20 @@ html = read(ROOT / js_shell)
 for token in ('VBV_BOOT_SPLASH', 'VBV_PREGAME_LAUNCHER', 'id="launch_countdown_screen"',
               'id="vbv-build"', 'window.__vbvBeginLoad'):
     check(token in html, f"{js_shell} does not contain {token!r}")
+# The inline Wasm payload must stay available until the main module has loaded, so the
+# shell fallback (TeaVM.wasmGC.load) still has it when instantiation fails. Release only
+# on the successful load path, right before window.__loaded = true.
+packager_src = read(ROOT / "wasm-toolchain" / "build-single-html.js")
+check(re.search(r"window\.__eaglerWasmModule = module;\\n(?:\\t)+window\.__eagReleaseInlineWasm\(\);", packager_src) is None,
+      "wasm-toolchain/build-single-html.js releases the inline WASM payload before instantiation")
+check(packager_src.count("__eagReleaseInlineWasm();") == 1,
+      "wasm-toolchain/build-single-html.js must keep exactly one guarded inline WASM release call")
+wasm_shell_src = read(ROOT / wasm_shell)
+release_at = wasm_shell_src.find("window.__eagReleaseInlineWasm();")
+loaded_at = wasm_shell_src.find("window.__loaded = true;")
+check(wasm_shell_src.count("window.__eagReleaseInlineWasm();") == 1
+      and wasm_shell_src.count("window.__loaded = true;") == 1 and 0 <= release_at < loaded_at,
+      f"{wasm_shell} must release the inline WASM payload once, before window.__loaded = true")
 
 # --- fonts, atlases, language ---
 font_path = RES / "assets/minecraft/font/default.json"

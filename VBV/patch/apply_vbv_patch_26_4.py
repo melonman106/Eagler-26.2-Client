@@ -680,6 +680,7 @@ STAGES = [
     ("patch_keybind_dispatch.py", None),
     ("restore_upstream_sleep.py", None),
     ("patch_wasm_runtime.py", None),
+    ("patch_wasm_release.py", None),
     ("patch_wasm_i64_guard.py", None),
     ("patch_teavm_version.py", None),
     ("patch_final_runtime_resolver.py", None),

@@ -218,6 +218,17 @@ jobs:
           for marker in 'serverWorker: window.location.search.indexOf("singlethread") < 0' 'VBV low-memory worker bootstrap' 'VBV_WASM_GC_ASYNC_I64_BRIDGE' 'VBV_WASM_I64_EXPORT_GUARD_V1' 'VBV_BOOT_SPLASH' 'VBV_PREGAME_LAUNCHER' 'id="launch_countdown_screen"' 'window.__vbvBeginLoad' 'window.__vbvPregameWait' 'const vbvStartServerModule = () => (' 'window.__vbvStartServerModule' 'window.__vbvSafeMode' 'id="vbv-diag-script"'; do
             require_marker "$marker"
           done
+          # Keep the inline Wasm payload until the main module has loaded, so the shell
+          # fallback (TeaVM.wasmGC.load) still has it when instantiation fails.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("eaglercraft-26.4.html").read_text(encoding="utf-8", errors="ignore")
+          if re.search(r"window\.__eaglerWasmModule = module;\s*window\.__eagReleaseInlineWasm\(\);", html):
+              raise SystemExit("::error::The standalone 26.4.1 HTML releases the inline WASM payload before instantiation")
+          if not re.search(r"window\.__eagReleaseInlineWasm\(\);\s*window\.__loaded = true;", html):
+              raise SystemExit("::error::The standalone 26.4.1 HTML does not release the inline WASM payload before window.__loaded = true")
+          PY
           if grep -Fq 'new Function("return " + name + ";")' "$html"; then
             echo "::error::Unsafe TeaVM global resolver remains in final HTML"
             exit 1
