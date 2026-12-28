@@ -565,6 +565,7 @@
 					tv = await TeaVM.wasmGC.load("classes.wasm?v=__EAGLER_BUILD_ID__", { installImports(i) {} });
 					window.__log.push("L:[shell] wasm compileStreaming path OK");
 				}
+				if (typeof window.__eagReleaseInlineWasm === "function") window.__eagReleaseInlineWasm();
 				window.__loaded = true;
 				window.__eaglerCrashJournal.stage("wasm-instantiated");
 				window.__tv = tv; // Exposes Wasm memory to diagnostics.

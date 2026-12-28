@@ -364,8 +364,12 @@ public final class VBVErvVoice {
 
     // ------------------------------------------------------------------------ browser bridge
 
+    // Keep the leading assignment: TeaVM's wasm-gc AST printer removes the parentheses
+    // around a bare leading "(function () { ... })();" statement, and new Function() then
+    // fails with "Function statements require a function name". Assigning the IIFE prints
+    // as a valid function expression.
     @JSBody(script = """
-        (function () {
+        var vbvErvVoiceInit = (function () {
           if (window.VBVErvVoiceBridge && window.VBVErvVoiceBridge.initialized) return;
           var TAB = String.fromCharCode(9);
           var NL = String.fromCharCode(10);

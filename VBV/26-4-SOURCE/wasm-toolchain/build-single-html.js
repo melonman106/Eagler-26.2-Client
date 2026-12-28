@@ -1198,10 +1198,6 @@ html = html.replace(
   /new URL\("worker-bootstrap\.js(?:\?v=[^"]+)?", location\.href\)\.href/g,
   '(window.__eaglerInlineWorkerBlobURL || new URL("worker-bootstrap.js", location.href).href)'
 );
-html = html.replace(
-  "window.__eaglerWasmModule = module;",
-  "window.__eaglerWasmModule = module;\n\t\t\t\t\twindow.__eagReleaseInlineWasm();"
-);
 
 fs.mkdirSync(path.dirname(output), { recursive: true });
 fs.writeFileSync(output, html);
