@@ -71,8 +71,8 @@ public final class VBVExtraFeatures {
             return;
         }
 
-        // Mute or unmute the voice-chat microphone (does nothing outside a call).
-        while (VOICE_KEY.consumeClick()) VBVVoice.toggleMute();
+        // Mute or unmute the active voice-chat microphone (ERV when active, otherwise Friends).
+        while (VOICE_KEY.consumeClick()) VBVErvVoice.onVoiceKey();
 
         if (GAMMA_KEY.consumeClick() && gammaFeatureEnabled) toggleGamma(minecraft);
 

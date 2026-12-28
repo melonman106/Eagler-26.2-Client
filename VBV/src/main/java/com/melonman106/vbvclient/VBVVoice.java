@@ -37,12 +37,14 @@ public final class VBVVoice {
     /** Starts a new voice room that friends can join from their Friends screen. */
     public static void start() {
         initialize();
+        if (VBVErvVoice.isLive() || "connecting".equals(VBVErvVoice.phase())) VBVErvVoice.leave();
         callJS("join", "");
     }
 
     /** Joins the voice room a friend is in. */
     public static void join(String friendId) {
         initialize();
+        if (VBVErvVoice.isLive() || "connecting".equals(VBVErvVoice.phase())) VBVErvVoice.leave();
         callJS("join", friendId == null ? "" : friendId);
     }
 
@@ -92,11 +94,16 @@ public final class VBVVoice {
      */
     public static void render(GuiGraphicsExtractor graphics) {
         if (!initialized) return;
+        drawHudIcon(graphics, live, live && muted, notice);
+    }
+
+    /** Shared 16x16 voice HUD icon: the microphone while in a call, or the error icon with a notice. */
+    static void drawHudIcon(GuiGraphicsExtractor graphics, boolean live, boolean muted, String notice) {
         Identifier icon;
         String text = "";
         if (live) {
             icon = muted ? MIC_MUTED : MIC_ON;
-        } else if (!notice.isEmpty()) {
+        } else if (notice != null && !notice.isEmpty()) {
             icon = VOICE_ERROR;
             text = notice;
         } else {

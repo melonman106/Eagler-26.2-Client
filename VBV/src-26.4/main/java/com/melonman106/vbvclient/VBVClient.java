@@ -162,7 +162,8 @@ public final class VBVClient {
             com.melonman106.vbvclient.mods.ModHud.render(graphics);
             VBVCrosshair.render(graphics);
             VBVPerf.render(graphics);
-            VBVVoice.render(graphics);
+            if (VBVErvVoice.showing()) VBVErvVoice.render(graphics);
+            else VBVVoice.render(graphics);
         });
 
         // The explored map records the local player's current chunk at end tick.
@@ -173,6 +174,7 @@ public final class VBVClient {
             VBVExtraFeatures.tick(client);
             VBVFriends.tick(client);
             VBVVoice.tick();
+            VBVErvVoice.tick();
             VBVInventorySorter.tick(client);
             VBVShieldState.tick();
             VBVPolytone.tick();

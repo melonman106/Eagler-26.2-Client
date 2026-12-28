@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Wire the importable mods' networking into the generated Eagler 26.2 sources.
 
-Nine small additions:
+Thirteen small additions (mods networking and the ERV voice channel):
 
 * ServerboundCustomPayloadPacket: the client may send the custom payload "vbvclient:mods" (ModsListPayload). Without
   this entry the packet could not be written at all.
@@ -17,6 +17,8 @@ Nine small additions:
   normal play-phase server / plugin can read; the configuration copy above is not seen by one. The same place clears
   what a previous server pushed on vbvclient:mod_data (ModServerHandler.reset), so a HUD panel or map palette cannot
   leak from one world into the next.
+* ERV voice (erv:voice): the payload type is registered for both directions, the handler passes it to
+  VBVErvVoice.receive, and ClientPacketListener.handleLogin calls VBVErvVoice.onJoin.
 
 The client brand and everything else in the handshake stay exactly as they were. Each edit has its own exact marker,
 so a re-run never applies one twice. Fail closed: every anchor must match exactly once, and nothing is written unless
@@ -40,6 +42,17 @@ EDITS = [
         "               new CustomPacketPayload.TypeAndCodec<>(LANPlayerSkinPayload26.TYPE, LANPlayerSkinPayload26.STREAM_CODEC),\n"
         "               // VBV_MODS_NET_HOOK: payload\n"
         f"               new CustomPacketPayload.TypeAndCodec<>({MODS}.ModsListPayload.TYPE, {MODS}.ModsListPayload.STREAM_CODEC)\n",
+    ),
+    (
+        "net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket.java",
+        "erv-payload",
+        "// VBV_ERV_NET_HOOK: payload",
+        "               // VBV_MODS_NET_HOOK: payload\n"
+        f"               new CustomPacketPayload.TypeAndCodec<>({MODS}.ModsListPayload.TYPE, {MODS}.ModsListPayload.STREAM_CODEC)\n",
+        "               // VBV_MODS_NET_HOOK: payload\n"
+        f"               new CustomPacketPayload.TypeAndCodec<>({MODS}.ModsListPayload.TYPE, {MODS}.ModsListPayload.STREAM_CODEC),\n"
+        "               // VBV_ERV_NET_HOOK: payload\n"
+        "               new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.ErvPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.ErvPayload.STREAM_CODEC)\n",
     ),
     (
         "net/minecraft/client/multiplayer/ClientHandshakePacketListenerImpl.java",
@@ -78,6 +91,17 @@ EDITS = [
         f"               new CustomPacketPayload.TypeAndCodec<>({MODS}.ModServerPayload.TYPE, {MODS}.ModServerPayload.STREAM_CODEC)\n",
     ),
     (
+        "net/minecraft/network/protocol/common/ClientboundCustomPayloadPacket.java",
+        "erv-codec",
+        "// VBV_ERV_NET_HOOK: clientbound-codec",
+        "               // VBV_MODS_NET_HOOK: mod-data-codec\n"
+        f"               new CustomPacketPayload.TypeAndCodec<>({MODS}.ModServerPayload.TYPE, {MODS}.ModServerPayload.STREAM_CODEC)\n",
+        "               // VBV_MODS_NET_HOOK: mod-data-codec\n"
+        f"               new CustomPacketPayload.TypeAndCodec<>({MODS}.ModServerPayload.TYPE, {MODS}.ModServerPayload.STREAM_CODEC),\n"
+        "               // VBV_ERV_NET_HOOK: clientbound-codec\n"
+        "               new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.ErvPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.ErvPayload.STREAM_CODEC)\n",
+    ),
+    (
         "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java",
         "required-mods-handler",
         "// VBV_MODS_NET_HOOK: required-mods-handler",
@@ -108,6 +132,22 @@ EDITS = [
         "         } else {\n",
     ),
     (
+        "net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java",
+        "erv-handler",
+        "// VBV_ERV_NET_HOOK: handler",
+        f"         }} else if (payload instanceof {MODS}.ModServerPayload modData) {{\n"
+        "            // VBV_MODS_NET_HOOK: mod-data-handler\n"
+        f"            {MODS}.ModServerHandler.receive(modData);\n"
+        "         } else {\n",
+        f"         }} else if (payload instanceof {MODS}.ModServerPayload modData) {{\n"
+        "            // VBV_MODS_NET_HOOK: mod-data-handler\n"
+        f"            {MODS}.ModServerHandler.receive(modData);\n"
+        "         } else if (payload instanceof com.melonman106.vbvclient.VBVErvVoice.ErvPayload erv) {\n"
+        "            // VBV_ERV_NET_HOOK: handler\n"
+        "            com.melonman106.vbvclient.VBVErvVoice.receive(erv.data());\n"
+        "         } else {\n",
+    ),
+    (
         "net/minecraft/client/multiplayer/ClientPacketListener.java",
         "play-login",
         "// VBV_MODS_NET_HOOK: play-login",
@@ -128,6 +168,17 @@ EDITS = [
         f"      {MODS}.ModsListSender.send(this.connection, this.serverData);\n"
         "      // VBV_MODS_NET_HOOK: reset-server-push\n"
         f"      {MODS}.ModServerHandler.reset();\n",
+    ),
+    (
+        "net/minecraft/client/multiplayer/ClientPacketListener.java",
+        "erv-login",
+        "// VBV_ERV_NET_HOOK: play-login",
+        "      // VBV_MODS_NET_HOOK: reset-server-push\n"
+        f"      {MODS}.ModServerHandler.reset();\n",
+        "      // VBV_MODS_NET_HOOK: reset-server-push\n"
+        f"      {MODS}.ModServerHandler.reset();\n"
+        "      // VBV_ERV_NET_HOOK: play-login\n"
+        "      com.melonman106.vbvclient.VBVErvVoice.onJoin(this.connection);\n",
     ),
 ]
 
@@ -155,6 +206,22 @@ if IS_26_4:
             _REQUIRED_ADD
             + "            // VBV_MODS_NET_HOOK: mod-data-codec\n"
             + f"            types.add(new CustomPacketPayload.TypeAndCodec<>({MODS}.ModServerPayload.TYPE, {MODS}.ModServerPayload.STREAM_CODEC));\n",
+        ),
+        "erv-payload": (
+            "            // VBV_MODS_NET_HOOK: payload\n"
+            + f"            types.add(new CustomPacketPayload.TypeAndCodec<>({MODS}.ModsListPayload.TYPE, {MODS}.ModsListPayload.STREAM_CODEC));\n",
+            "            // VBV_MODS_NET_HOOK: payload\n"
+            + f"            types.add(new CustomPacketPayload.TypeAndCodec<>({MODS}.ModsListPayload.TYPE, {MODS}.ModsListPayload.STREAM_CODEC));\n"
+            + "            // VBV_ERV_NET_HOOK: payload\n"
+            + "            types.add(new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.ErvPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.ErvPayload.STREAM_CODEC));\n",
+        ),
+        "erv-codec": (
+            "            // VBV_MODS_NET_HOOK: mod-data-codec\n"
+            + f"            types.add(new CustomPacketPayload.TypeAndCodec<>({MODS}.ModServerPayload.TYPE, {MODS}.ModServerPayload.STREAM_CODEC));\n",
+            "            // VBV_MODS_NET_HOOK: mod-data-codec\n"
+            + f"            types.add(new CustomPacketPayload.TypeAndCodec<>({MODS}.ModServerPayload.TYPE, {MODS}.ModServerPayload.STREAM_CODEC));\n"
+            + "            // VBV_ERV_NET_HOOK: clientbound-codec\n"
+            + "            types.add(new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.ErvPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.ErvPayload.STREAM_CODEC));\n",
         ),
     }
     EDITS = [

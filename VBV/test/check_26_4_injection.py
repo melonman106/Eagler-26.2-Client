@@ -80,7 +80,8 @@ for rel in (
     "VBVMapPainter.java", "VBVWorldMapScreen.java", "VBVEntityCulling.java", "VBVPerf.java", "VBVAdaptive.java",
     "VBVMemory.java", "VBVDiagnosticsScreen.java", "VBVCem.java", "VBVCemJem.java", "VBVCemExpr.java",
     "VBVCemRig.java", "VBVCemNames.java", "VBVCemNbt.java", "VBVCtm.java", "VBVCtmCore.java", "VBVFriends.java",
-    "VBVFriendsScreen.java", "VBVVoice.java", "VBVBetterF3.java", "VBVBoot.java", "VBVLoadingTheme.java",
+    "VBVFriendsScreen.java", "VBVVoice.java", "VBVErvVoice.java", "VBVErvVoiceScreen.java",
+    "VBVBetterF3.java", "VBVBoot.java", "VBVLoadingTheme.java",
     "VBVPanoramaOverlay.java", "VBVSplashScreen.java", "VBVModrinthScreen.java", "VBVBootScreen.java",
     "VBVDungeonsTitleScreen.java", "VBVNotifications.java", "VBVPotionHud.java", "VBVInventorySorter.java",
     "VBVScreenshots.java", "VBVScreenshotsScreen.java", "VBVModrinthUpdatesScreen.java", "VBVEmbeddedPack.java",
@@ -132,6 +133,10 @@ source("VBVClient.java", "VBVVisualityClient.tick(client)")
 source("VBVVisualityClient.java", "class VBVVisualityClient implements VBVVisuality.ClientHooks")
 check("net.minecraft.client." not in read(V / "VBVVisuality.java"),
       "VBVVisuality must not reference client classes; keep them in VBVVisualityClient")
+source("VBVClient.java", "VBVErvVoice.render")
+source("VBVClient.java", "VBVErvVoice.tick()")
+source("VBVExtraFeatures.java", "VBVErvVoice.onVoiceKey()")
+source("VBVErvVoice.java", "window.VBVErvVoiceBridge")
 source("VBVClient.java", "VBVPotionHud.render")
 source("VBVClient.java", "VBVInventorySorter.tick")
 source("VBVExtraFeatures.java", "KeyBindingHelper.registerKeyBinding")
@@ -312,8 +317,8 @@ check("VBVKeybinds.sdlScancode(82)" in read(V / "VBVAdvancementsScreen.java"),
 # because the client version is stamped into it.
 for rel in ("VBVKeybinds.java", "VBVExtraFeatures.java", "VBVKeybindConfigScreen.java", "VBVInventorySorter.java",
             "VBVLitematica.java", "VBVModsScreen.java", "VBVAdvancementsScreen.java", "VBVModrinthScreen.java",
-            "VBVModServersScreen.java", "VBVFriendsScreen.java", "VBVDungeonsTitleScreen.java",
-            "VBVBedrockTitleScreen.java"):
+            "VBVModServersScreen.java", "VBVFriendsScreen.java", "VBVErvVoice.java", "VBVErvVoiceScreen.java",
+            "VBVDungeonsTitleScreen.java", "VBVBedrockTitleScreen.java"):
     check(read(V / rel) == read(REPO / "VBV" / "src-26.4" / "main" / "java" / "com" / "melonman106"
                                / "vbvclient" / rel),
           f"{rel} in the project does not match VBV/src-26.4; refresh the injected project")
@@ -411,6 +416,14 @@ for rel, token in (
     ("net/minecraft/world/item/ItemStack.java", "VBV_ENCHDESC_HINT"),
     ("net/minecraft/client/gui/screens/PauseScreen.java", "VBV_SOCIAL"),
     ("net/minecraft/client/gui/screens/PauseScreen.java", "VBVFriendsScreen"),
+    ("net/minecraft/client/gui/screens/PauseScreen.java", "VBV_ERV_VOICE"),
+    ("net/minecraft/client/gui/screens/PauseScreen.java", "VBVErvVoiceScreen"),
+    ("net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket.java", "VBV_ERV_NET_HOOK: payload"),
+    ("net/minecraft/network/protocol/common/ClientboundCustomPayloadPacket.java", "VBV_ERV_NET_HOOK: clientbound-codec"),
+    ("net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java", "VBV_ERV_NET_HOOK: handler"),
+    ("net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java", "VBVErvVoice.receive(erv.data())"),
+    ("net/minecraft/client/multiplayer/ClientPacketListener.java", "VBV_ERV_NET_HOOK: play-login"),
+    ("net/minecraft/client/multiplayer/ClientPacketListener.java", "VBVErvVoice.onJoin(this.connection)"),
     ("net/minecraft/client/gui/screens/TitleScreen.java", "VBV_MODS_BUTTON"),
     ("net/minecraft/client/gui/screens/TitleScreen.java", "VBV_DUNGEONS_SUPPRESS_VANILLA_BRANDING"),
     ("net/minecraft/client/gui/screens/options/OptionsScreen.java", "VBV_LOD_OPTIONS_BUTTON"),
