@@ -95,39 +95,6 @@ jobs:
             python3 VBV/test/check_26_4_injection.py "$PWD/eaglercraft-26.4"
           echo "Client version: v${VBV_CLIENT_VERSION:-2.0.0}"
 
-      - name: Stamp the shell build stamp
-        shell: bash
-        env:
-          VBV_CLIENT_VERSION: ${{ inputs.client_version }}
-          VBV_BUILD_COMMIT: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          version="${VBV_CLIENT_VERSION:-2.0.0}"
-          stamp="${version}+${VBV_BUILD_COMMIT:0:8}"
-          python3 - "$PWD/eaglercraft-26.4" "$stamp" <<'PY'
-          from datetime import datetime, timezone
-          from pathlib import Path
-          import re
-          import sys
-
-          root = Path(sys.argv[1])
-          stamp = sys.argv[2]
-          built = datetime.now(timezone.utc).date().isoformat()
-          for rel in ("target_teavm/src/web/index.html", "target_teavm_wasm_gc/src/web/index.html"):
-              path = root / rel
-              text = path.read_text(encoding="utf-8")
-              for name, value in (("BUILD", stamp), ("BUILT", built)):
-                  pattern = re.compile(r'(?m)^(\s*var ' + name + r' = ")[^"]*(";)$')
-                  if len(pattern.findall(text)) != 1:
-                      raise SystemExit(f"{rel}: var {name} matched {len(pattern.findall(text))} time(s); expected 1")
-                  text = pattern.sub(lambda m, v=value: m.group(1) + v + m.group(2), text, count=1)
-              path.write_text(text, encoding="utf-8")
-              if f'var BUILD = "{stamp}";' not in text:
-                  raise SystemExit(f"{rel}: the new build stamp was not written")
-          print(f"Build stamp: {stamp} (built {built})")
-          PY
-          echo "Client version: v${version}"
-
       - name: Upload the 26.4.1 source project
         uses: actions/upload-artifact@v4
         with:
