@@ -137,6 +137,7 @@ source("VBVClient.java", "VBVErvVoice.render")
 source("VBVClient.java", "VBVErvVoice.tick()")
 source("VBVExtraFeatures.java", "VBVErvVoice.onVoiceKey()")
 source("VBVErvVoice.java", "window.VBVErvVoiceBridge")
+source("VBVErvVoice.java", "minecraft:register")
 source("VBVClient.java", "VBVPotionHud.render")
 source("VBVClient.java", "VBVInventorySorter.tick")
 source("VBVExtraFeatures.java", "KeyBindingHelper.registerKeyBinding")
@@ -419,6 +420,7 @@ for rel, token in (
     ("net/minecraft/client/gui/screens/PauseScreen.java", "VBV_ERV_VOICE"),
     ("net/minecraft/client/gui/screens/PauseScreen.java", "VBVErvVoiceScreen"),
     ("net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket.java", "VBV_ERV_NET_HOOK: payload"),
+    ("net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket.java", "VBV_ERV_NET_HOOK: register-payload"),
     ("net/minecraft/network/protocol/common/ClientboundCustomPayloadPacket.java", "VBV_ERV_NET_HOOK: clientbound-codec"),
     ("net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java", "VBV_ERV_NET_HOOK: handler"),
     ("net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java", "VBVErvVoice.receive(erv.data())"),

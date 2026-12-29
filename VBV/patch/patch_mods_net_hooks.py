@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Wire the importable mods' networking into the generated Eagler 26.2 sources.
 
-Thirteen small additions (mods networking and the ERV voice channel):
+Fourteen small additions (mods networking and the ERV voice channel):
 
 * ServerboundCustomPayloadPacket: the client may send the custom payload "vbvclient:mods" (ModsListPayload). Without
   this entry the packet could not be written at all.
@@ -18,7 +18,9 @@ Thirteen small additions (mods networking and the ERV voice channel):
   what a previous server pushed on vbvclient:mod_data (ModServerHandler.reset), so a HUD panel or map palette cannot
   leak from one world into the next.
 * ERV voice (erv:voice): the payload type is registered for both directions, the handler passes it to
-  VBVErvVoice.receive, and ClientPacketListener.handleLogin calls VBVErvVoice.onJoin.
+  VBVErvVoice.receive, and ClientPacketListener.handleLogin calls VBVErvVoice.onJoin. The client also sends a
+  minecraft:register payload (RegisterPayload) on each connection: Paper only sends a plugin message back on a
+  channel the client registered.
 
 The client brand and everything else in the handshake stay exactly as they were. Each edit has its own exact marker,
 so a re-run never applies one twice. Fail closed: every anchor must match exactly once, and nothing is written unless
@@ -53,6 +55,17 @@ EDITS = [
         f"               new CustomPacketPayload.TypeAndCodec<>({MODS}.ModsListPayload.TYPE, {MODS}.ModsListPayload.STREAM_CODEC),\n"
         "               // VBV_ERV_NET_HOOK: payload\n"
         "               new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.ErvPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.ErvPayload.STREAM_CODEC)\n",
+    ),
+    (
+        "net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket.java",
+        "erv-register-payload",
+        "// VBV_ERV_NET_HOOK: register-payload",
+        "               // VBV_ERV_NET_HOOK: payload\n"
+        "               new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.ErvPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.ErvPayload.STREAM_CODEC)\n",
+        "               // VBV_ERV_NET_HOOK: payload\n"
+        "               new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.ErvPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.ErvPayload.STREAM_CODEC),\n"
+        "               // VBV_ERV_NET_HOOK: register-payload\n"
+        "               new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.RegisterPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.RegisterPayload.STREAM_CODEC)\n",
     ),
     (
         "net/minecraft/client/multiplayer/ClientHandshakePacketListenerImpl.java",
@@ -214,6 +227,14 @@ if IS_26_4:
             + f"            types.add(new CustomPacketPayload.TypeAndCodec<>({MODS}.ModsListPayload.TYPE, {MODS}.ModsListPayload.STREAM_CODEC));\n"
             + "            // VBV_ERV_NET_HOOK: payload\n"
             + "            types.add(new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.ErvPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.ErvPayload.STREAM_CODEC));\n",
+        ),
+        "erv-register-payload": (
+            "            // VBV_ERV_NET_HOOK: payload\n"
+            + "            types.add(new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.ErvPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.ErvPayload.STREAM_CODEC));\n",
+            "            // VBV_ERV_NET_HOOK: payload\n"
+            + "            types.add(new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.ErvPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.ErvPayload.STREAM_CODEC));\n"
+            + "            // VBV_ERV_NET_HOOK: register-payload\n"
+            + "            types.add(new CustomPacketPayload.TypeAndCodec<>(com.melonman106.vbvclient.VBVErvVoice.RegisterPayload.TYPE, com.melonman106.vbvclient.VBVErvVoice.RegisterPayload.STREAM_CODEC));\n",
         ),
         "erv-codec": (
             "            // VBV_MODS_NET_HOOK: mod-data-codec\n"

@@ -441,6 +441,7 @@ jobs:
           grep -q 'VBV_ERV_VOICE' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/PauseScreen.java
           grep -q 'VBVErvVoiceScreen' eaglercraft-u2/game/src/main/java/net/minecraft/client/gui/screens/PauseScreen.java
           grep -q 'VBV_ERV_NET_HOOK: payload' eaglercraft-u2/game/src/main/java/net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket.java
+          grep -q 'VBV_ERV_NET_HOOK: register-payload' eaglercraft-u2/game/src/main/java/net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket.java
           grep -q 'VBV_ERV_NET_HOOK: clientbound-codec' eaglercraft-u2/game/src/main/java/net/minecraft/network/protocol/common/ClientboundCustomPayloadPacket.java
           grep -q 'VBV_ERV_NET_HOOK: handler' eaglercraft-u2/game/src/main/java/net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java
           grep -q 'VBV_ERV_NET_HOOK: play-login' eaglercraft-u2/game/src/main/java/net/minecraft/client/multiplayer/ClientPacketListener.java

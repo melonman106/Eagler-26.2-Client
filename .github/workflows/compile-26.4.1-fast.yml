@@ -8,8 +8,9 @@ run-name: "compile 26.4.1 fast"
 # (mods, launcher, menus, HUD and the embedded ModsPack resource packs) with
 # VBV/patch/apply_vbv_patch_26_4.py, compiles it with Java 25, checks the
 # 26.4.1 content, builds one lean standalone HTML client (no music resource
-# pack) and injects the VBV runtime console. See README,
-# "Eaglercraft 26.4.1 Build".
+# pack) and injects the VBV runtime console. It also prepares the split web
+# build (index.html with the runtime, Wasm and EPK files) and uploads it for
+# the "publish to pages" workflow. See README, "Eaglercraft 26.4.1 Build".
 
 on:
   workflow_dispatch:
@@ -280,6 +281,73 @@ jobs:
         with:
           name: Eaglercraft-26.4-Single-HTML-${{ github.run_id }}
           path: eaglercraft-26.4.html
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Prepare the split 26.4.1 web build for GitHub Pages
+        shell: bash
+        env:
+          VBV_CLIENT_VERSION: ${{ inputs.client_version }}
+          VBV_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          web_root="$GITHUB_WORKSPACE/eaglercraft-26.4/target_teavm_wasm_gc/build/web"
+          test -s "$web_root/index.html"
+          for file in classes.wasm mesh-worker.wasm server-worker.wasm classes.wasm-runtime.js worker-bootstrap.js assets.epk sounds.epk; do
+            if [ ! -s "$web_root/$file" ]; then
+              echo "::error::The split 26.4.1 web build is missing $file"
+              exit 1
+            fi
+          done
+          if [ -e "$web_root/DIAGNOSTIC_BUILD_DO_NOT_DEPLOY" ]; then
+            echo "::error::The split 26.4.1 web build is a diagnostic build and must not be published"
+            exit 1
+          fi
+          # Version and build stamp: the pre-game launcher reads vbv-build.txt from the host
+          # and offers Reload when the page stamp does not match.
+          printf '%s\n' "${VBV_CLIENT_VERSION:-2.0.0}" > "$web_root/vbv-version.txt"
+          test -s "$web_root/vbv-version.txt"
+          python3 VBV/patch/write_build_stamp.py "$web_root"
+          test -s "$web_root/vbv-build.txt"
+          grep -Fq "${VBV_CLIENT_VERSION:-2.0.0}+" "$web_root/vbv-build.txt"
+          # GitHub Pages cannot set COOP/COEP headers. The service worker adds them, and the
+          # runtime console registers it; without it the page is not cross-origin isolated.
+          cp VBV/patch/vbv-coi-sw.js "$web_root/vbv-sw.js"
+          test -s "$web_root/vbv-sw.js"
+          # The single-file packager injects the runtime console, safe mode, crash journal,
+          # pack index and cross-origin isolation bootstrap. The split page is copied by
+          # deploy_wasm_web.sh and never passes through that packager, so inject them here.
+          node VBV/patch/inject_error_overlay.js "$web_root/index.html" "$web_root/index.html" --pack-index VBV/patch/.vbv_pack_index.txt
+          # Give the split page the same runtime fixes as the single HTML: storage tools,
+          # i64 guards, the low-memory worker bootstrap (mesh workers opt-in, server Wasm
+          # compiled on the first world launch), the Mods and launcher waits, and the
+          # TeaVM async i64 bridge in classes.wasm-runtime.js.
+          node VBV/patch/patch_split_web.js "$web_root"
+          grep -Fq 'VBV_WASM_GC_ASYNC_I64_BRIDGE' "$web_root/classes.wasm-runtime.js"
+          for marker in 'id="vbv-diag-script"' 'id="vbv-coi-bootstrap"' 'id="vbv-pack-index"' 'VBV_STORAGE_MANAGER_V1' 'VBV_WASM_I64_EXPORT_GUARD_V1' 'VBV low-memory worker bootstrap' 'window.__vbvStartServerModule' '/* VBV mods folder ready */' '/* VBV launcher packs ready */' 'VBV_PREGAME_LAUNCHER' 'id="vbv-build"' 'id="launch_countdown_screen"'; do
+            if ! grep -Fq "$marker" "$web_root/index.html"; then
+              echo "::error::The split 26.4.1 web page is missing required marker: $marker"
+              exit 1
+            fi
+          done
+          # Stage the files that GitHub Pages serves. Resolve the build symlinks and leave
+          # out the precompressed .br/.gz files: Pages serves the raw files.
+          clean="$GITHUB_WORKSPACE/eaglercraft-26.4-web"
+          rm -rf "$clean"
+          mkdir -p "$clean"
+          cp -RL "$web_root"/. "$clean"/
+          find "$clean" -type f \( -name '*.br' -o -name '*.gz' -o -name '*.sha256' -o -name '*.meta' \) -delete
+          test -s "$clean/index.html"
+          test -s "$clean/classes.wasm"
+          test -s "$clean/vbv-sw.js"
+          echo "Split web build ready: $(du -sh "$clean" | cut -f1)"
+
+      - name: Upload split 26.4.1 web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eaglercraft-26.4-Web-${{ github.run_id }}
+          path: eaglercraft-26.4-web/**
           if-no-files-found: error
           retention-days: 14
           compression-level: 0

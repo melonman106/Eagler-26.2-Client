@@ -639,6 +639,11 @@ The build workflows can be started by hand and use the branch they are started f
 automatically after a successful 02 run, or can be run manually against the latest
 successful 02 build on the selected branch (or a specific build run ID).
 
+The repository also has the `publish to pages` workflow. It does not build the
+client. After a successful `compile 26.4.1 fast` run on `main`, it publishes the
+split web build to GitHub Pages. You can also start it by hand; see
+[Eaglercraft 26.4.1 Build](#eaglercraft-2641-build).
+
 ### Step 1: Compile the Client
 
 1. Open the repository's **Actions** tab.
@@ -736,6 +741,29 @@ eaglercraft-26.4.html
 
 The workflow does not make or upload the optional music resource-pack ZIP. The
 artifact holds only the HTML file.
+
+The workflow also prepares the split web build of the same client (`index.html`
+with the runtime, Wasm and EPK files) and uploads it as the
+`Eaglercraft-26.4-Web-<run id>` artifact. The split page gets the same VBV
+runtime fixes as the single HTML file: the runtime console, the storage tools,
+the low-memory worker bootstrap (the server Wasm compiles on the first world
+launch, mesh workers use `?workers`), the i64 guards, the Mods and launcher
+waits, and the TeaVM async i64 bridge in `classes.wasm-runtime.js`. The
+`publish to pages` workflow (`.github/workflows/publish-to-pages.yml`) runs after
+every successful `compile 26.4.1 fast` build on `main` and publishes that split
+build to GitHub Pages. It can also be started by hand with a build run id. Set
+its `build` input to `single` to publish the
+`Eaglercraft-26.4-Single-HTML-<run id>` file as `index.html` instead, or leave it
+on `auto` to use the split build and fall back to the single HTML file when the
+run has no split web artifact. Older successful runs (made before the split build
+was added to the workflow) have only the single HTML artifact, so `auto`
+publishes that file until a new `compile 26.4.1 fast` run finishes. Both
+published pages carry `vbv-sw.js` beside
+`index.html`: the service worker adds the cross-origin isolation headers that
+GitHub Pages cannot set. The split site leaves out the precompressed `.br` and
+`.gz` copies because Pages serves the raw files. Set **Settings > Pages > Build
+and deployment > Source** to **GitHub Actions** once before the first
+deployment.
 
 The `Eaglercraft-26.4-Src-<run id>` artifact holds the generated 26.4.1 source
 project and its port report.
@@ -868,7 +896,7 @@ Build caching is enabled where supported, and Java compilation is kept separate 
 ```text
 Eagler-26.2-Client/
 │
-├── .github/workflows/        02 compile, 03 signed web bundle (.swbn), 06 deploy Friends, 07 plain-JVM checks, 08 server mod, compile 26.4.1 fast
+├── .github/workflows/        02 compile, 03 signed web bundle (.swbn), 06 deploy Friends, 07 plain-JVM checks, 08 server mod, compile 26.4.1 fast, publish to pages
 │
 ├── VBV/
 │   ├── src/main/java/        native client code (com.melonman106.vbvclient)

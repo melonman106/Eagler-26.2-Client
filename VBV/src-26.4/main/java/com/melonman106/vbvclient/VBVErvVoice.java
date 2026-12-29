@@ -29,6 +29,8 @@ public final class VBVErvVoice {
     private static boolean initialized;
     private static Connection connection;
     private static boolean sessionStarted;
+    private static boolean channelRegistered;
+    private static final byte[] REGISTER_CHANNEL = "erv:voice".getBytes(StandardCharsets.US_ASCII);
     private static long lastErrorAt;
 
     // Read once per client tick, not per frame, so drawing costs no interop calls.
@@ -84,6 +86,35 @@ public final class VBVErvVoice {
         }
     }
 
+    /** Legacy channel registration on {@code minecraft:register}: Paper only sends a plugin message back when the
+     *  client has registered that channel. The bytes are the channel name, US-ASCII. */
+    public record RegisterPayload(byte[] data) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<RegisterPayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.parse("minecraft:register"));
+        public static final StreamCodec<FriendlyByteBuf, RegisterPayload> STREAM_CODEC =
+            CustomPacketPayload.codec(RegisterPayload::write, RegisterPayload::new);
+
+        private RegisterPayload(final FriendlyByteBuf input) {
+            this(readAll(input));
+        }
+
+        private static byte[] readAll(final FriendlyByteBuf input) {
+            int length = Math.min(input.readableBytes(), 4096);
+            byte[] data = new byte[length];
+            input.readBytes(data);
+            return data;
+        }
+
+        private void write(final FriendlyByteBuf output) {
+            output.writeBytes(this.data);
+        }
+
+        @Override
+        public CustomPacketPayload.Type<RegisterPayload> type() {
+            return TYPE;
+        }
+    }
+
     // ------------------------------------------------------------------------ lifecycle
 
     /** Safe to call often; the browser bridge is created once. */
@@ -104,6 +135,7 @@ public final class VBVErvVoice {
         if (!initialized) return;
         connection = newConnection;
         sessionStarted = newConnection != null;
+        channelRegistered = false;
         try {
             clearCached();
             if (newConnection != null) worldJoinedJS();
@@ -128,6 +160,7 @@ public final class VBVErvVoice {
             if (sessionStarted || connection != null) {
                 connection = null;
                 sessionStarted = false;
+                channelRegistered = false;
                 try {
                     worldLeftJS();
                 } catch (Throwable ignored) {}
@@ -136,6 +169,12 @@ public final class VBVErvVoice {
             return;
         }
         try {
+            // Paper drops plugin messages to clients that did not register the channel, so tell the server once
+            // per connection that this client listens on erv:voice. It goes out before the first who request.
+            if (!channelRegistered) {
+                connection.send(new ServerboundCustomPayloadPacket(new RegisterPayload(REGISTER_CHANNEL)));
+                channelRegistered = true;
+            }
             if (mc.player != null) {
                 listenerJS(mc.player.getX(), mc.player.getEyeY(), mc.player.getZ(),
                     mc.player.getYRot(), mc.player.getXRot());

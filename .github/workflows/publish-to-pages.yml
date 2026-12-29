@@ -1,0 +1,313 @@
+name: "publish to pages"
+
+run-name: "publish to pages"
+
+# Publishes the Eaglercraft 26.4.1 client to GitHub Pages. It does not compile:
+# it takes the artifacts of a successful "compile 26.4.1 fast" run on main.
+#
+# By default it publishes the split web build (index.html with the runtime,
+# Wasm and EPK files). The browser caches each file, and the page is not one
+# 280 MB HTML file. With build = single, or when the chosen run has no split
+# web artifact, it publishes the single HTML file as index.html instead.
+# vbv-sw.js is added in both cases: it adds the COOP/COEP headers that GitHub
+# Pages cannot set, so the page is cross-origin isolated.
+#
+# One-time setup: in the repository Settings -> Pages, set Build and deployment
+# -> Source to "GitHub Actions".
+#
+# Triggers:
+#   - every successful "compile 26.4.1 fast" run on main publishes automatically
+#   - a manual run can pick a build run and the file set (auto, split or single)
+
+on:
+  workflow_run:
+    workflows: ["compile 26.4.1 fast"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Files to publish: auto (split web build, else single HTML), split, or single"
+        required: true
+        default: auto
+        type: choice
+        options:
+          - auto
+          - split
+          - single
+      run_id:
+        description: "Build run id (leave empty for the latest successful compile 26.4.1 fast run on main)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      format: ${{ steps.resolve.outputs.format }}
+      run_id: ${{ steps.resolve.outputs.run_id }}
+      artifact: ${{ steps.resolve.outputs.artifact }}
+      short_sha: ${{ steps.resolve.outputs.short_sha }}
+      site_bytes: ${{ steps.stage.outputs.site_bytes }}
+    steps:
+      - name: Resolve the build run and the files to publish
+        id: resolve
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_RUN_ID: ${{ github.event.workflow_run.id }}
+          INPUT_RUN_ID: ${{ inputs.run_id }}
+          INPUT_BUILD: ${{ inputs.build }}
+        run: |
+          set -euo pipefail
+          requested="${INPUT_BUILD:-auto}"
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            requested="auto"
+            run_id="$EVENT_RUN_ID"
+          else
+            run_id="${INPUT_RUN_ID:-}"
+          fi
+          if [ "$requested" != "auto" ] && [ "$requested" != "split" ] && [ "$requested" != "single" ]; then
+            echo "::error::Unknown build '$requested'. Use auto, split or single."
+            exit 1
+          fi
+          if [ -n "$run_id" ] && ! printf '%s' "$run_id" | grep -Eq '^[0-9]+$'; then
+            echo "::error::Run id '$run_id' is not a number."
+            exit 1
+          fi
+          if [ -z "$run_id" ]; then
+            run_id="$(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/compile-26.4.1-fast.yml/runs?branch=main&status=success&per_page=1" \
+              --jq '.workflow_runs[0].id // empty')"
+            echo "Using the latest successful compile 26.4.1 fast run on main."
+          fi
+          if [ -z "$run_id" ]; then
+            echo "::error::No successful compile 26.4.1 fast run was found on main. Run that workflow first, or pass its run id."
+            exit 1
+          fi
+          run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id")"
+          read_field() {
+            printf '%s' "$run_json" | python3 -c 'import json,sys; v=json.load(sys.stdin).get(sys.argv[1]); print("" if v is None else v)' "$1"
+          }
+          state="$(read_field conclusion)"
+          path="$(read_field path)"
+          branch="$(read_field head_branch)"
+          source_sha="$(read_field head_sha)"
+          if [ "$state" != "success" ]; then
+            echo "::error::Run $run_id finished as '$state', not success."
+            exit 1
+          fi
+          if [ "$path" != ".github/workflows/compile-26.4.1-fast.yml" ]; then
+            echo "::error::Run $run_id is not a compile 26.4.1 fast build (workflow: $path)."
+            exit 1
+          fi
+          if [ "$branch" != "main" ]; then
+            echo "::error::Run $run_id was built from '$branch'. Only builds from main can be published."
+            exit 1
+          fi
+          if [ -z "$source_sha" ]; then
+            echo "::error::Run $run_id has no head commit."
+            exit 1
+          fi
+          web_artifact="Eaglercraft-26.4-Web-$run_id"
+          single_artifact="Eaglercraft-26.4-Single-HTML-$run_id"
+          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100" --paginate \
+            --jq '.artifacts[] | select(.expired == false) | .name')"
+          has_web=0
+          has_single=0
+          if printf '%s\n' "$artifacts" | grep -Fxq "$web_artifact"; then has_web=1; fi
+          if printf '%s\n' "$artifacts" | grep -Fxq "$single_artifact"; then has_single=1; fi
+          case "$requested" in
+            split)
+              if [ "$has_web" != "1" ]; then
+                echo "::error::Run $run_id has no $web_artifact artifact. Rebuild with the current compile 26.4.1 fast workflow, or set build to single."
+                exit 1
+              fi
+              format="split"
+              ;;
+            single)
+              if [ "$has_single" != "1" ]; then
+                echo "::error::Run $run_id has no $single_artifact artifact. The single HTML artifact has expired or was not built."
+                exit 1
+              fi
+              format="single"
+              ;;
+            auto)
+              if [ "$has_web" = "1" ]; then
+                format="split"
+              elif [ "$has_single" = "1" ]; then
+                format="single"
+                echo "::notice::Run $run_id has no split web artifact; publishing the single HTML file instead."
+              else
+                echo "::error::Run $run_id has neither $web_artifact nor $single_artifact. Rebuild with compile 26.4.1 fast."
+                exit 1
+              fi
+              ;;
+          esac
+          if [ "$format" = "split" ]; then
+            artifact="$web_artifact"
+          else
+            artifact="$single_artifact"
+          fi
+          {
+            echo "format=$format"
+            echo "artifact=$artifact"
+            echo "run_id=$run_id"
+            echo "source_sha=$source_sha"
+            echo "short_sha=${source_sha:0:7}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Publishing run $run_id ($source_sha) as $format ($artifact)"
+
+      - name: Check out the build commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.resolve.outputs.source_sha }}
+          fetch-depth: 1
+
+      - name: Download the build files
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.resolve.outputs.artifact }}
+          path: ${{ runner.temp }}/download
+          run-id: ${{ steps.resolve.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Stage the GitHub Pages site
+        id: stage
+        shell: bash
+        env:
+          FORMAT: ${{ steps.resolve.outputs.format }}
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/site"
+          download="$RUNNER_TEMP/download"
+          rm -rf "$site"
+          mkdir -p "$site"
+          if [ "$FORMAT" = "split" ]; then
+            web="$download"
+            if [ ! -s "$web/index.html" ] && [ -s "$web/web/index.html" ]; then
+              web="$web/web"
+            fi
+            if [ ! -s "$web/index.html" ]; then
+              echo "::error::The split web artifact does not contain index.html."
+              exit 1
+            fi
+            if [ -e "$web/DIAGNOSTIC_BUILD_DO_NOT_DEPLOY" ]; then
+              echo "::error::The split web artifact is a diagnostic build and must not be published."
+              exit 1
+            fi
+            # -L resolves the build symlinks: a Pages artifact must hold plain files only.
+            cp -RL "$web"/. "$site"/
+            # Pages serves the raw files; the precompressed copies are dead weight on Pages.
+            find "$site" -type f \( -name '*.br' -o -name '*.gz' -o -name '*.sha256' -o -name '*.meta' \) -delete
+            if [ ! -s "$site/vbv-sw.js" ]; then
+              cp VBV/patch/vbv-coi-sw.js "$site/vbv-sw.js"
+            fi
+            for file in classes.wasm mesh-worker.wasm server-worker.wasm vbv-sw.js vbv-build.txt vbv-version.txt; do
+              if [ ! -s "$site/$file" ]; then
+                echo "::error::The split web site is missing $file."
+                exit 1
+              fi
+            done
+            for marker in 'id="vbv-diag-script"' 'id="vbv-coi-bootstrap"' 'id="vbv-pack-index"' 'VBV_STORAGE_MANAGER_V1' 'VBV_WASM_I64_EXPORT_GUARD_V1' 'VBV low-memory worker bootstrap' 'window.__vbvStartServerModule' '/* VBV mods folder ready */' '/* VBV launcher packs ready */' 'VBV_PREGAME_LAUNCHER'; do
+              if ! grep -Fq "$marker" "$site/index.html"; then
+                echo "::error::The split web page is missing required marker: $marker"
+                exit 1
+              fi
+            done
+            if ! grep -Fq 'VBV_WASM_GC_ASYNC_I64_BRIDGE' "$site/classes.wasm-runtime.js"; then
+              echo "::error::The split web runtime is missing the async i64 bridge."
+              exit 1
+            fi
+          else
+            single="$(find "$download" -maxdepth 3 -type f -name '*.html' -size +0c -print -quit)"
+            if [ ! -s "$single" ]; then
+              echo "::error::The single HTML artifact does not contain an HTML file."
+              exit 1
+            fi
+            cp "$single" "$site/index.html"
+            # The single HTML registers ./vbv-sw.js for cross-origin isolation; GitHub Pages
+            # cannot set the COOP/COEP headers itself, so the worker must sit beside it.
+            cp VBV/patch/vbv-coi-sw.js "$site/vbv-sw.js"
+            for marker in 'id="vbv-diag-script"' 'id="vbv-coi-bootstrap"' 'window.__vbvStartServerModule' 'VBV runtime console'; do
+              if ! grep -Fq "$marker" "$site/index.html"; then
+                echo "::error::The single HTML file is missing required marker: $marker"
+                exit 1
+              fi
+            done
+          fi
+          if [ -L "$site/index.html" ] || find "$site" -type l | grep -q .; then
+            echo "::error::The Pages site still contains a symbolic link."
+            exit 1
+          fi
+          if [ ! -s "$site/vbv-sw.js" ]; then
+            echo "::error::The Pages site is missing vbv-sw.js."
+            exit 1
+          fi
+          bytes="$(du -sb "$site" | cut -f1)"
+          if [ "$bytes" -gt 1073741824 ]; then
+            echo "::error::The Pages site is $bytes bytes, over the 1 GB GitHub Pages limit."
+            exit 1
+          fi
+          echo "site_bytes=$bytes" >> "$GITHUB_OUTPUT"
+          echo "Staged the $FORMAT site: $bytes bytes, $(find "$site" -type f | wc -l) files"
+          find "$site" -maxdepth 2 -type f -printf '%s %P\n' | sort -k2 | sed 's/^/  /'
+
+      - name: Set up GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload the site to GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Write the Pages summary
+        if: always()
+        shell: bash
+        env:
+          FORMAT: ${{ needs.build.outputs.format }}
+          RUN_ID: ${{ needs.build.outputs.run_id }}
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+          SHORT_SHA: ${{ needs.build.outputs.short_sha }}
+          SITE_BYTES: ${{ needs.build.outputs.site_bytes }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          {
+            echo "### Publish to Pages"
+            echo
+            echo "- Result: \`${{ job.status }}\`"
+            echo "- Files: \`${FORMAT:-unknown}\` (\`${ARTIFACT:-unknown}\`)"
+            echo "- Build run: \`${RUN_ID:-unknown}\` (commit \`${SHORT_SHA:-unknown}\`)"
+            echo "- Site size: \`${SITE_BYTES:-unknown}\` bytes"
+            if [ -n "${PAGE_URL:-}" ]; then
+              echo "- Site: ${PAGE_URL}"
+            fi
+            echo
+            echo "If the site is not live yet, set Settings -> Pages -> Build and deployment -> Source to \"GitHub Actions\"."
+          } >> "$GITHUB_STEP_SUMMARY"
