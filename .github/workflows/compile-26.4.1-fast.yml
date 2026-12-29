@@ -105,6 +105,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Compile 26.4.1 game Java
+        working-directory: eaglercraft-26.4
+        env:
+          JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
+        run: ./gradlew :game:compileJava -PeaglerJavaRelease=25 --console=plain --no-daemon
+
       - name: Verify 26.4.1 items, blocks and mobs
         working-directory: eagler-26.4-src
         env:
@@ -115,12 +121,6 @@ jobs:
             --jar build-inputs/client-26.4.jar \
             --base-jar build-inputs/client-26.2.jar \
             --project "$GITHUB_WORKSPACE/eaglercraft-26.4"
-
-      - name: Compile 26.4.1 game Java
-        working-directory: eaglercraft-26.4
-        env:
-          JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
-        run: ./gradlew :game:compileJava -PeaglerJavaRelease=25 --console=plain --no-daemon
 
       - name: Install 26.4.1 browser packaging dependency
         working-directory: eaglercraft-26.4
