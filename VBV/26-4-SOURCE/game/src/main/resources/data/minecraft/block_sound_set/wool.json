@@ -1,7 +1,0 @@
-{
-  "break_sound": "minecraft:block.wool.break",
-  "fall_sound": "minecraft:block.wool.fall",
-  "hit_sound": "minecraft:block.wool.hit",
-  "place_sound": "minecraft:block.wool.place",
-  "step_sound": "minecraft:block.wool.step"
-}

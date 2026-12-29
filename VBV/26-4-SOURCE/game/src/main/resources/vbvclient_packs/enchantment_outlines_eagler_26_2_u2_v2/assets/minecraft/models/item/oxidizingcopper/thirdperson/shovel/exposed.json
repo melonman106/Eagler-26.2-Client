@@ -1,6 +1,0 @@
-{
-  "parent": "minecraft:item/thirdperson/shovel/enchanted_shovel",
-  "textures": {
-    "0": "minecraft:item/oxidizingcopper/shovel/exposed"
-  }
-}

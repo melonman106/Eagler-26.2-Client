@@ -631,7 +631,7 @@ The repository has three client build workflows:
 | Workflow | Purpose |
 |---|---|
 | `02 - Compile HTML (Eaglercraft 26.2 VBV + Herz)` | Builds the native VBV + Herz browser client, then boots it headlessly |
-| `compile 26.4.1` | Builds the Eaglercraft 26.4.1 client from 26.4-SRC patcher source with the VBV mods, launcher and resource packs |
+| `compile 26.4.1 fast` | Builds the Eaglercraft 26.4.1 client from the 26.4-SRC patcher source with the VBV mods, launcher and resource packs |
 | `03 - Compile Signed Web Bundle (.swbn)` | Packages the browser build from workflow 02 as a signed Chrome Isolated Web App |
 
 The build workflows can be started by hand and use the branch they are started from
@@ -713,13 +713,14 @@ remain the supported clients until the shell is adapted to that policy.
 
 ### Eaglercraft 26.4.1 Build
 
-The separate `compile 26.4.1` workflow builds an Eaglercraft 26.4.1 client from
-source made by the 26.4.1 patcher ([melonman106/26.4-SRC](https://github.com/melonman106/26.4-SRC),
-pinned in the workflow). Start it from the **Actions** tab. It checks out the patcher,
-runs `VBV/tools/build-26.4-src.sh` to port the 26.2 source patches and create the
-26.4.1 source project, applies the 26.4 web overlay, and then injects the VBV client
-with `VBV/patch/apply_vbv_patch_26_4.py`: the VBV sources from `VBV/src-26.4`, the
-VBV resources, mod icons and panorama, the embedded `ModsPack` resource packs, the
+The `compile 26.4.1 fast` workflow is the only Eaglercraft 26.4.1 build workflow. It
+builds the client from source made by the 26.4.1 patcher
+([melonman106/26.4-SRC](https://github.com/melonman106/26.4-SRC), pinned in the
+workflow). Start it from the **Actions** tab. It checks out the patcher at the pinned
+commit, runs `VBV/tools/build-26.4-src.sh` to port the 26.2 source patches and create
+the 26.4.1 source project, applies the 26.4 web overlay, and then injects the VBV
+client with `VBV/patch/apply_vbv_patch_26_4.py`: the VBV sources from `VBV/src-26.4`,
+the VBV resources, mod icons and panorama, the embedded `ModsPack` resource packs, the
 boot splash, the pre-game launcher, and the 26.4.1 hooks for the HUD, menus, keyboard,
 world, rendering and container screens. `VBV/test/check_26_4_injection.py` then checks
 that every hook, source, icon, pack, font, atlas and web-shell marker is present. The
@@ -736,28 +737,10 @@ eaglercraft-26.4-music-resource-pack.zip
 The `Eaglercraft-26.4-Src-<run id>` artifact holds the generated 26.4.1 source
 project and its port report.
 
-The faster `compile 26.4.1 fast` workflow builds the same standalone HTML from the
-ready-to-compile source snapshot in `VBV/26-4-SOURCE`. That snapshot already has the
-generated 26.4.1 source and the VBV client injected; the workflow restores the audio
-from `VBV/sounds.epk` and the stored `music.epk`, stamps the `client_version` input,
-and starts compiling right away. It skips the 26.4-SRC patcher (decompile and port),
-FFmpeg, the injection stages and the 26.4.1 content check. Use it for normal builds,
-but run `compile 26.4.1` first when the 26.4.1 base source, the VBV sources in
-`VBV/src-26.4`, `VBV/ModsPack`, `VBV/PackIcons` or the 26.4.1 injection runner
-`VBV/patch/apply_vbv_patch_26_4.py` change. Then refresh `VBV/26-4-SOURCE` with the
-`update 26.4 source` workflow: start it from the **Actions** tab on the branch to
-update. It rebuilds the 26.4.1 project from the patcher, injects the current VBV
-client, checks the injection, compiles the game Java, copies the result into
-`VBV/26-4-SOURCE` with `VBV/tools/update-26-4-source.sh` and commits and pushes only
-that folder to the same branch. The helper script leaves out `source/`, `receipt.json`,
-`vineflower.log`, both `sounds.epk` copies and build output, and keeps
-`target_teavm/build/web/music.epk`. To refresh the snapshot from a project you made
-locally, generate it with `VBV_CLIENT_VERSION=2.0.0` set, run
-`VBV/tools/update-26-4-source.sh <generated project>` and commit `VBV/26-4-SOURCE`
-yourself. The workflow reads the patcher pin (`SRC_26_4_COMMIT`) from
-`compile-26.4.1.yml`, so bump it only there. The workflow pushes with the built-in
-`GITHUB_TOKEN`; if branch protection on the chosen branch blocks the push, run it on
-an unprotected branch and merge, or run the helper locally and push yourself.
+The workflow builds from the patcher every time, so there is no stored source
+snapshot to refresh. Change the patcher pin (`SRC_26_4_COMMIT`) in
+`.github/workflows/compile-26.4.1-fast.yml` to move to a new patcher commit; the
+input hashes in `VBV/tools/build-26.4-src.sh` must match that commit.
 
 The ViaVersion version list (the Via button on a server) shows the exact Java Edition
 releases for every protocol, such as `1.20.3-1.20.4` with `protocol 765` on the right.
@@ -882,7 +865,7 @@ Build caching is enabled where supported, and Java compilation is kept separate 
 ```text
 Eagler-26.2-Client/
 │
-├── .github/workflows/        02 compile, 03 signed web bundle (.swbn), 06 deploy Friends, 07 plain-JVM checks, 08 server mod
+├── .github/workflows/        02 compile, 03 signed web bundle (.swbn), 06 deploy Friends, 07 plain-JVM checks, 08 server mod, compile 26.4.1 fast
 │
 ├── VBV/
 │   ├── src/main/java/        native client code (com.melonman106.vbvclient)

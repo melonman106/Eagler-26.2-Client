@@ -1,7 +1,0 @@
-{
-  "break_sound": "minecraft:block.lantern.break",
-  "fall_sound": "minecraft:block.lantern.fall",
-  "hit_sound": "minecraft:block.lantern.hit",
-  "place_sound": "minecraft:block.lantern.place",
-  "step_sound": "minecraft:block.lantern.step"
-}

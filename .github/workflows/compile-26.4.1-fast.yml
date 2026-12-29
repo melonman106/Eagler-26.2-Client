@@ -2,14 +2,13 @@ name: "compile 26.4.1 fast"
 
 run-name: "compile 26.4.1 fast"
 
-# Builds the standalone Eaglercraft 26.4.1 VBV HTML from the ready-to-compile
-# source snapshot in VBV/26-4-SOURCE. That snapshot already has the 26.4-SRC
-# port and the VBV injection applied, so this workflow skips the patcher
-# (decompile and port), FFmpeg and the injection stages and starts compiling
-# right away. The audio is restored from VBV/sounds.epk and the stored
-# music.epk. Run the full "compile 26.4.1" workflow to rebuild the source from
-# the 26.4-SRC patcher and refresh the snapshot. See README, "Eaglercraft 26.4.1
-# Build".
+# The only Eaglercraft 26.4.1 build workflow. It clones the 26.4-SRC patcher
+# (https://github.com/melonman106/26.4-SRC, pinned below), makes the 26.4.1
+# source project with VBV/tools/build-26.4-src.sh, injects the VBV client
+# (mods, launcher, menus, HUD and the embedded ModsPack resource packs) with
+# VBV/patch/apply_vbv_patch_26_4.py, compiles it with Java 25, checks the
+# 26.4.1 content, builds one standalone HTML client and injects the VBV
+# runtime console. See README, "Eaglercraft 26.4.1 Build".
 
 on:
   workflow_dispatch:
@@ -23,10 +22,16 @@ on:
 permissions:
   contents: read
 
+env:
+  # The 26.4.1 patcher repo and the commit this workflow builds from. Bump them
+  # here only: VBV/tools/build-26.4-src.sh pins the input hashes of this commit.
+  SRC_26_4_REPO: "https://github.com/melonman106/26.4-SRC.git"
+  SRC_26_4_COMMIT: "e7f8b25588b8555931cff83df0a30c6d337a52fb"
+
 jobs:
-  compile-26-4-fast:
+  compile-26-4:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
     steps:
       - name: Checkout this mod project
         uses: actions/checkout@v4
@@ -34,36 +39,63 @@ jobs:
           ref: ${{ github.ref_name }}
           fetch-depth: 1
 
+      - name: Checkout the 26.4.1 patcher repo (26.4-SRC)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --no-tags --filter=blob:none "$SRC_26_4_REPO" eagler-26.4-src
+          cd eagler-26.4-src
+          git fetch --no-tags --depth 1 origin "$SRC_26_4_COMMIT"
+          git checkout --detach "$SRC_26_4_COMMIT"
+          test -f .github/workflows/build-26.4-src.yml
+          test -f patcher/java-cli/build.sh
+          echo "Using 26.4-SRC commit: $(git rev-parse HEAD)"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Set up Java 25
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
-          cache: gradle
 
       - name: Set up Node 24
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: VBV/26-4-SOURCE/package-lock.json
 
-      - name: Copy the ready 26.4.1 source and restore the build audio
+      - name: Make the Eaglercraft 26.4.1 source with the 26.4-SRC patcher
+        shell: bash
+        run: bash VBV/tools/build-26.4-src.sh "$PWD/eagler-26.4-src" "$PWD/eaglercraft-26.4"
+
+      - name: Install FFmpeg for image asset normalization
         shell: bash
         run: |
           set -euo pipefail
-          test -d VBV/26-4-SOURCE/game/src/main/java
-          test -f VBV/26-4-SOURCE/target_teavm/build/web/music.epk
-          test -s VBV/sounds.epk
-          cp -a VBV/26-4-SOURCE eaglercraft-26.4
-          mkdir -p eaglercraft-26.4/target_teavm_wasm_gc/build/web
-          cp VBV/sounds.epk eaglercraft-26.4/target_teavm/build/web/sounds.epk
-          cp VBV/sounds.epk eaglercraft-26.4/target_teavm_wasm_gc/build/web/sounds.epk
-          test -s eaglercraft-26.4/target_teavm/build/web/sounds.epk
-          test -s eaglercraft-26.4/target_teavm_wasm_gc/build/web/sounds.epk
-          echo "Ready 26.4.1 source copied: $(find eaglercraft-26.4/game/src/main/java -name '*.java' | wc -l) Java files"
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+          command -v ffmpeg
+          ffmpeg -version | head -n 1
 
-      - name: Stamp the client version and build stamp
+      - name: Inject VBV mods, launcher and embedded resource packs
+        shell: bash
+        env:
+          VBV_CLIENT_VERSION: ${{ inputs.client_version }}
+          VBV_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+          trap 'status=$?; echo "::error::Injection step failed at line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
+          python3 -m pip install --disable-pip-version-check Pillow
+          python3 VBV/patch/apply_vbv_patch_26_4.py "$PWD/eaglercraft-26.4"
+          VBV_CLIENT_VERSION="${VBV_CLIENT_VERSION:-2.0.0}" \
+            python3 VBV/test/check_26_4_injection.py "$PWD/eaglercraft-26.4"
+          echo "Client version: v${VBV_CLIENT_VERSION:-2.0.0}"
+
+      - name: Stamp the shell build stamp
         shell: bash
         env:
           VBV_CLIENT_VERSION: ${{ inputs.client_version }}
@@ -72,7 +104,6 @@ jobs:
           set -euo pipefail
           version="${VBV_CLIENT_VERSION:-2.0.0}"
           stamp="${version}+${VBV_BUILD_COMMIT:0:8}"
-          python3 VBV/patch/patch_client_version.py "$PWD/eaglercraft-26.4"
           python3 - "$PWD/eaglercraft-26.4" "$stamp" <<'PY'
           from datetime import datetime, timezone
           from pathlib import Path
@@ -97,14 +128,26 @@ jobs:
           PY
           echo "Client version: v${version}"
 
-      - name: Check the stored 26.4.1 VBV source
-        shell: bash
+      - name: Upload the 26.4.1 source project
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eaglercraft-26.4-Src-${{ github.run_id }}
+          path: |
+            eaglercraft-26.4/
+            eagler-26.4-src/build/port/port-report.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Verify 26.4.1 items, blocks and mobs
+        working-directory: eagler-26.4-src
         env:
-          VBV_CLIENT_VERSION: ${{ inputs.client_version }}
+          JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
         run: |
           set -euo pipefail
-          VBV_CLIENT_VERSION="${VBV_CLIENT_VERSION:-2.0.0}" \
-            python3 VBV/test/check_26_4_injection.py "$PWD/eaglercraft-26.4"
+          python3 tools/verify_26_4_content.py \
+            --jar build-inputs/client-26.4.jar \
+            --base-jar build-inputs/client-26.2.jar \
+            --project "$GITHUB_WORKSPACE/eaglercraft-26.4"
 
       - name: Compile 26.4.1 game Java
         working-directory: eaglercraft-26.4
@@ -160,13 +203,6 @@ jobs:
           node wasm-toolchain/build-single-html.js \
             --output "$GITHUB_WORKSPACE/eaglercraft-26.4.html" \
             --music-pack-output "$GITHUB_WORKSPACE/eaglercraft-26.4-music-resource-pack.zip"
-
-      - name: Refresh the resource-pack index for the runtime console
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 VBV/patch/sanitize_modpacks.py "$PWD"
-          test -s VBV/patch/.vbv_pack_index.txt
 
       - name: Inject visible runtime console into the standalone 26.4.1 HTML
         shell: bash

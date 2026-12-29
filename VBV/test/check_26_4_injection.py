@@ -312,9 +312,9 @@ check("VBVKeybinds.actionScancode(VBVKeybinds.MODS)" in read(V / "VBVModsScreen.
       "The Mods screen key prompt must use the 26.4.1 SDL scancode")
 check("VBVKeybinds.sdlScancode(82)" in read(V / "VBVAdvancementsScreen.java"),
       "The Advancements screen R key must use the 26.4.1 SDL scancode")
-# These keybind files are copied unchanged from VBV/src-26.4, so the injected project (and the
-# VBV/26-4-SOURCE snapshot) must carry the same copies as the repo; VBVClient.java is excluded
-# because the client version is stamped into it.
+# These keybind files are copied unchanged from VBV/src-26.4, so the injected project must
+# carry the same copies as the repo; VBVClient.java is excluded because the client version
+# is stamped into it.
 for rel in ("VBVKeybinds.java", "VBVExtraFeatures.java", "VBVKeybindConfigScreen.java", "VBVInventorySorter.java",
             "VBVLitematica.java", "VBVModsScreen.java", "VBVAdvancementsScreen.java", "VBVModrinthScreen.java",
             "VBVModServersScreen.java", "VBVFriendsScreen.java", "VBVErvVoice.java", "VBVErvVoiceScreen.java",
