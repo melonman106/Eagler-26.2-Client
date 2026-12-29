@@ -725,14 +725,17 @@ boot splash, the pre-game launcher, and the 26.4.1 hooks for the HUD, menus, key
 world, rendering and container screens. `VBV/test/check_26_4_injection.py` then checks
 that every hook, source, icon, pack, font, atlas and web-shell marker is present. The
 workflow compiles the game Java with Java 25, checks the 26.4.1 items, blocks and mobs,
-builds one standalone HTML client, and injects the VBV runtime console. The optional
-`client_version` input sets the version shown in the client (default `2.0.0`).
+builds one lean standalone HTML client (no background-music pack), and injects the VBV
+runtime console. The optional `client_version` input sets the version shown in the
+client (default `2.0.0`).
 Download the `Eaglercraft-26.4-Single-HTML-<run id>` artifact:
 
 ```text
 eaglercraft-26.4.html
-eaglercraft-26.4-music-resource-pack.zip
 ```
+
+The workflow does not make or upload the optional music resource-pack ZIP. The
+artifact holds only the HTML file.
 
 The `Eaglercraft-26.4-Src-<run id>` artifact holds the generated 26.4.1 source
 project and its port report.
