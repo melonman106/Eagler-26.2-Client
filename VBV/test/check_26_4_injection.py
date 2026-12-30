@@ -80,7 +80,8 @@ for rel in (
     "VBVMapPainter.java", "VBVWorldMapScreen.java", "VBVEntityCulling.java", "VBVPerf.java", "VBVAdaptive.java",
     "VBVMemory.java", "VBVDiagnosticsScreen.java", "VBVCem.java", "VBVCemJem.java", "VBVCemExpr.java",
     "VBVCemRig.java", "VBVCemNames.java", "VBVCemNbt.java", "VBVCtm.java", "VBVCtmCore.java", "VBVFriends.java",
-    "VBVFriendsScreen.java", "VBVVoice.java", "VBVErvVoice.java", "VBVErvVoiceScreen.java",
+    "VBVFriendsScreen.java", "VBVFriendsConfirmScreen.java", "VBVFriendsOptionScreen.java",
+    "VBVVoice.java", "VBVErvVoice.java", "VBVErvVoiceScreen.java",
     "VBVBetterF3.java", "VBVBoot.java", "VBVLoadingTheme.java",
     "VBVPanoramaOverlay.java", "VBVSplashScreen.java", "VBVModrinthScreen.java", "VBVBootScreen.java",
     "VBVDungeonsTitleScreen.java", "VBVNotifications.java", "VBVPotionHud.java", "VBVInventorySorter.java",
@@ -104,6 +105,13 @@ for rel in (
     "via/VBVViaSettings.java", "via/VBVProtocols.java", "via/VBVViaSelectScreen.java",
 ):
     check((V / rel).is_file(), f"Required VBV source was not injected: {rel}")
+for rel in (
+    "BetterAdvancementsScreen.java", "BetterAdvancementsResources.java", "BetterAdvancementTab.java",
+    "BetterAdvancementTabType.java", "BetterAdvancementWidget.java", "BetterDisplayInfo.java",
+    "BetterDisplayInfoRegistry.java", "AdvancementComparer.java", "CriteriaDetail.java",
+    "CriterionGrid.java", "CriterionTranslator.java", "RenderUtil.java", "ColorHelper.java",
+):
+    check((V / rel).is_file(), f"Required Better Advancements source was not injected: {rel}")
 for rel in (
     "net/fabricmc/api/ModInitializer.java", "net/fabricmc/api/EnvType.java",
     "net/fabricmc/loader/api/FabricLoader.java", "net/fabricmc/loader/api/ModContainer.java",
@@ -311,8 +319,12 @@ check("VBVKeybinds.actionScancode(VBVKeybinds.SCHEMATIC)" in litematica_src
       "The Schematics and Ghost hotkeys must use the 26.4.1 SDL scancode")
 check("VBVKeybinds.actionScancode(VBVKeybinds.MODS)" in read(V / "VBVModsScreen.java"),
       "The Mods screen key prompt must use the 26.4.1 SDL scancode")
-check("VBVKeybinds.sdlScancode(82)" in read(V / "VBVAdvancementsScreen.java"),
-      "The Advancements screen R key must use the 26.4.1 SDL scancode")
+check("extends BetterAdvancementsScreen" in read(V / "VBVAdvancementsScreen.java"),
+      "The Advancements screen must wrap the Better Advancements screen")
+adv_settings_src = read(V / "VBVAdvancements.java")
+check("CriterionGrid.detailLevel" in adv_settings_src and "CriterionGrid.requiresShift" in adv_settings_src
+      and "BetterAdvancementsScreen.orderTabsAlphabetically" in adv_settings_src,
+      "VBVAdvancements must map its settings to the Better Advancements screen")
 # These keybind files are copied unchanged from VBV/src-26.4, so the injected project must
 # carry the same copies as the repo; VBVClient.java is excluded because the client version
 # is stamped into it.
@@ -612,6 +624,10 @@ check(apple_data[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", apple_data
 for name in ("panorama_0.png", "panorama_5.png"):
     check((RES / "assets/minecraft/textures/gui/title/background" / name).is_file(),
           f"Title panorama face {name} is missing")
+ba_res = RES / "assets/betteradvancements"
+for rel in ("textures/gui/window.png", "textures/gui/tabs.png", "textures/gui/widgets.png",
+            "lang/en_us.json"):
+    check((ba_res / rel).is_file(), f"Better Advancements resource was not installed: {rel}")
 
 errors = [e for e in errors if e]
 if errors:

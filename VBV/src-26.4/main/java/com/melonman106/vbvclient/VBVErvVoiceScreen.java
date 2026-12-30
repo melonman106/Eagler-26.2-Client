@@ -3,87 +3,236 @@ package com.melonman106.vbvclient;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
 
 /**
  * Voice chat screen for servers that run the Eaglercraft Ranked Voice (ERV) plugin. Opened from the
  * Voice button in the pause menu.
  *
- * <p>The Voice tab shows the connection state, microphone state, mute/join/leave controls, the automatic
- * join setting and the players ERV has sent voice from. The Groups tab lists the server's Simple Voice
- * Chat groups and lets the player create one, join a selected group with the shared password box, or
- * leave the current group.</p>
+ * <p>The screen follows the layout of Simple Voice Chat (de.maxhenkel.voicechat) by Max Henkel:
+ * light grey container-style panels with a dark title, 20x20 icon buttons at the bottom, the
+ * Voice Chat panel (Settings / Group), Voice Chat Settings with full-width button rows, Create
+ * Group with the Group Type cycle button, Enter Group Password, and the Join or Create Group /
+ * Group Management list panels with 36 px entries and a dark inset list. All drawing code and icons
+ * here are this project's own; no Simple Voice Chat code or textures are used. The data comes from
+ * {@link VBVErvVoice}.</p>
  */
 public final class VBVErvVoiceScreen extends Screen {
-    private static final int LINKED = 0xFF63E08A;
-    private static final int WARN = 0xFFFFB86B;
-    private static final int ERROR = 0xFFFF6B6B;
-    private static final String[] TYPES = {"normal", "open", "isolated"};
+    /** Simple Voice Chat's dark title colour on the light grey panels. */
+    private static final int FONT_COLOR = -12566464;
+    private static final int TEXT_WHITE = 0xFFFFFFFF;
+    private static final int TEXT_GRAY = 0xFFA0A0A0;
+    private static final int TEXT_DARK_RED = 0xFFA01010;
+    private static final int TEXT_DARK = 0xFF404040;
+    private static final int LIST_BG = 0xFF4A4A4A;
+    private static final int LIST_BG_SELECTED = 0xFF5A5A5A;
+    private static final int INSET_BG = 0xFF373737;
+    private static final int INSET_BORDER = 0xFF1E1E1E;
 
-    private enum Tab { VOICE, GROUPS }
+    private enum Mode { HOME, SETTINGS, JOIN_CREATE, CREATE, PASSWORD, GROUP }
 
-    private record Hot(int x, int y, int w, int h, Runnable action) {}
+    private enum GroupChoice {
+        NORMAL("Normal", "Players who are not in your group can't hear you, but you can hear them."),
+        OPEN("Open", "Players who are not in your group can hear you, and you can hear them too."),
+        ISOLATED("Isolated", "Players who are not in your group can't hear you, and you can't hear them either.");
+
+        final String label;
+        final String description;
+        final String key;
+
+        GroupChoice(String label, String description) {
+            this.label = label;
+            this.description = description;
+            this.key = name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** Our own 16x16 pixel icons, drawn with rectangles (no Simple Voice Chat artwork is used). */
+    private enum Glyph { MIC, MIC_MUTED, SPEAKER, SPEAKER_OFF, VOLUMES, HIDE, LOCK, LEAVE }
+
+    private record GroupRow(String id, String name, String type, boolean hasPassword, boolean in, String members) {}
 
     private record PeerRow(String name, int level, boolean speaking) {}
 
-    private record GroupRow(String id, String name, String type, boolean hasPassword, boolean in, int count,
-                            String members) {}
+    private record Hot(int x, int y, int w, int h, Runnable action) {}
+
+    private static final int ICON_DARK = 0xFF2B2B2B;
+    private static final int ICON_WHITE = 0xFFFFFFFF;
+    private static final int ICON_RED = 0xFFD32F2F;
+
+    private static final String[] MIC_BITMAP = {
+        ".....######.....",
+        "....#WWWWWW#....",
+        "....#WWWWWW#....",
+        "....#WWWWWW#....",
+        "....#WWWWWW#....",
+        "....#WWWWWW#....",
+        "....#WWWWWW#....",
+        "....#WWWWWW#....",
+        "....#WWWWWW#....",
+        "..###WWWWWW###..",
+        ".#WWW##WW##WWW#.",
+        ".#WWW##WW##WWW#.",
+        "..####W##W####..",
+        "......#WW#......",
+        "......#WW#......",
+        "....########...."
+    };
+
+    private static final String[] SPEAKER_BITMAP = {
+        "................",
+        "......##........",
+        ".....##W#.......",
+        "....#WWWW#...#..",
+        "...#WWWWW#..#W#.",
+        "##.#WWWWW#.#W#W#",
+        "#WW##WWWW#.#W#W#",
+        "#WWW#WWWW#.#W#W#",
+        "#WWW#WWWW#.#W#W#",
+        "#WWW#WWWW#.#W#W#",
+        "##.#WWWWW#.#W#W#",
+        "...#WWWWW#..#W#.",
+        "....#WWWW#...#..",
+        ".....##W#.......",
+        "......##........",
+        "................"
+    };
+
+    private static final String[] LOCK_BITMAP = {
+        "................",
+        ".....######.....",
+        "....#WWWWWW#....",
+        "....#W####W#....",
+        "....#W#..#W#....",
+        "....#W#..#W#....",
+        "...##########...",
+        "...#WWWWWWWW#...",
+        "...#WWW##WWW#...",
+        "...#WWW##WWW#...",
+        "...#WWWWWWWW#...",
+        "...#WWWWWWWW#...",
+        "...#WWWWWWWW#...",
+        "...##########...",
+        "................",
+        "................"
+    };
+
+    private static final String[] LEAVE_BITMAP = {
+        "................",
+        "..######........",
+        "..#WWWW#........",
+        "..#WWWW#.....#..",
+        "..#WWWW#....##..",
+        "..#WWWW#...#WW#.",
+        "..#WWWW#..#WWW#.",
+        "..#WWWW#.#WWWWW#",
+        "..#WWWW#.#WWWWW#",
+        "..#WWWW#..#WWW#.",
+        "..#WWWW#...#WW#.",
+        "..#WWWW#....##..",
+        "..#WWWW#.....#..",
+        "..######........",
+        "................",
+        "................"
+    };
+
+    private static final class IconButton extends AbstractButton {
+        private Glyph glyph;
+        private final Runnable action;
+
+        private IconButton(int x, int y, Glyph glyph, String tooltip, Runnable action) {
+            super(x, y, 20, 20, Component.literal(tooltip));
+            this.glyph = glyph;
+            this.action = action;
+            setTooltip(Tooltip.create(Component.literal(tooltip)));
+        }
+
+        private void setGlyph(Glyph glyph) {
+            this.glyph = glyph;
+        }
+
+        private void setTip(String tooltip) {
+            setTooltip(Tooltip.create(Component.literal(tooltip)));
+        }
+
+        @Override
+        public void onPress(InputWithModifiers input) {
+            action.run();
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor graphics) {
+            extractDefaultSprite(graphics);
+            drawGlyph(graphics, glyph, getX() + 2, getY() + 2);
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {
+            defaultButtonNarrationText(output);
+        }
+    }
 
     private final Screen parent;
-    private final List<Hot> hots = new ArrayList<>();
-    private final List<PeerRow> peers = new ArrayList<>();
     private final List<GroupRow> groups = new ArrayList<>();
+    private final List<PeerRow> peers = new ArrayList<>();
+    private final List<Hot> hots = new ArrayList<>();
 
-    private EditBox nameBox;
-    private EditBox passBox;
-
-    private Tab tab = Tab.VOICE;
-    private int groupType;
+    private Mode mode = Mode.HOME;
+    private int groupType = 0;
     private String typedName = "";
     private String typedPass = "";
-    private String selectedGroupId = "";
-    private int cachedVersion = -1;
+    private String typedGroupPass = "";
+    private String passwordGroupId = "";
+    private String passwordGroupName = "";
+    private int joinScrollPx;
     private int groupScrollPx;
-    private int peerScrollPx;
     private int mx;
     private int my;
+    private int cachedVersion = -1;
 
-    // Layout for the current GUI size.
-    private int pageLeft;
-    private int pageW;
-    private int titleY;
-    private int tabsTop;
-    private int tabsH;
-    private int cardTop;
-    private int cardBottom;
-    private int footerY;
-    private int contentLeft;
-    private int contentW;
-    private int contentTop;
-    private int contentBottom;
-    private int peerListTop;
-    private int peerListBottom;
-    private int currentGroupY;
-    private int joinRowY;
-    private int groupListHeaderY;
-    private int groupListTop;
-    private int groupListBottom;
-    private int groupMessageY;
-    private int createRowY;
-    private int createBoxH;
-    private int createNameX;
-    private int createNameW;
-    private int createPassX;
-    private int createPassW;
-    private int createTypeX;
-    private int createTypeW;
-    private int createBtnX;
-    private int createBtnW;
+    // Panel geometry for the current mode and GUI size.
+    private int panelX;
+    private int panelY;
+    private int panelW;
+    private int panelH;
+    private int units;
+
+    // Widgets.
+    private IconButton micIcon;
+    private IconButton speakerIcon;
+    private IconButton volumesIcon;
+    private IconButton hideIcon;
+    private IconButton groupLeaveButton;
+    private Button settingsButton;
+    private Button groupButton;
+    private Button micToggleButton;
+    private Button micAccessButton;
+    private Button autoJoinButton;
+    private Button joinButton;
+    private Button leaveButton;
+    private Button backButton;
+    private Button createButton;
+    private Button joinGroupButton;
+    private EditBox nameBox;
+    private EditBox passBox;
 
     public VBVErvVoiceScreen(Screen parent) {
         super(Component.literal("Voice Chat"));
@@ -96,83 +245,78 @@ public final class VBVErvVoiceScreen extends Screen {
         super.init();
         cachedVersion = VBVErvVoice.version();
         fillGroups();
-        layout();
-        nameBox = null;
-        passBox = null;
-        if (tab == Tab.GROUPS) {
-            nameBox = new EditBox(font, createNameX, createRowY, createNameW, createBoxH, Component.literal("Group name"));
-            nameBox.setMaxLength(24);
-            nameBox.setHint(Component.literal("Group name"));
-            nameBox.setValue(typedName);
-            nameBox.setResponder(value -> typedName = value);
-            addRenderableWidget(nameBox);
-
-            passBox = new EditBox(font, createPassX, createRowY, createPassW, createBoxH, Component.literal("Group password"));
-            passBox.setMaxLength(24);
-            passBox.setHint(Component.literal("Password"));
-            passBox.setValue(typedPass);
-            passBox.setResponder(value -> typedPass = value);
-            addRenderableWidget(passBox);
+        fillPeers();
+        if (mode == Mode.GROUP && VBVErvVoice.inGroup().isEmpty()) {
+            mode = Mode.JOIN_CREATE;
         }
+        layout();
+        buildWidgets();
     }
 
     // ------------------------------------------------------------------- layout / data
 
     private void layout() {
-        boolean tiny = height < 220;
-        pageW = Math.min(width - 12, 620);
-        pageLeft = width / 2 - pageW / 2;
-        titleY = tiny ? 4 : 7;
-        tabsH = tiny ? 14 : 18;
-        tabsTop = titleY + (tiny ? 11 : 14);
-        cardTop = tabsTop + tabsH;
-        cardBottom = height - (tiny ? 22 : 26);
-        footerY = cardBottom + 4;
-        contentLeft = pageLeft + 8;
-        contentW = pageW - 16;
-        contentTop = cardTop + 5;
-        contentBottom = cardBottom - 5;
-        if (tab == Tab.GROUPS) {
-            int stripH = tiny ? 14 : 16;
-            currentGroupY = contentTop;
-            joinRowY = currentGroupY + stripH + 2;
-            groupListHeaderY = joinRowY + stripH + 2;
-            groupListTop = groupListHeaderY + 11;
-            createBoxH = tiny ? 16 : 18;
-            createRowY = contentBottom - createBoxH;
-            groupMessageY = createRowY - 11;
-            groupListBottom = groupMessageY - 3;
-            int gap = contentW >= 180 ? 4 : 2;
-            createBtnW = contentW >= 180 ? 52 : Math.max(30, contentW / 5);
-            createTypeW = contentW >= 180 ? (tiny ? 56 : 66) : Math.max(34, contentW / 4);
-            int fieldsW = Math.max(4, contentW - createBtnW - createTypeW - 3 * gap);
-            createNameW = Math.max(2, fieldsW * 52 / 100);
-            createPassW = Math.max(0, fieldsW - createNameW);
-            createNameX = contentLeft;
-            createPassX = createNameX + createNameW + gap;
-            createTypeX = createPassX + createPassW + gap;
-            createBtnX = createTypeX + createTypeW + gap;
+        switch (mode) {
+            case HOME -> {
+                panelW = 195;
+                panelH = 76;
+                panelX = (width - panelW) / 2;
+                panelY = (height - panelH) / 2;
+            }
+            case SETTINGS -> {
+                panelW = 248;
+                panelH = 219;
+                panelX = (width - panelW) / 2;
+                panelY = (height - panelH) / 2;
+            }
+            case CREATE -> {
+                panelW = 195;
+                panelH = 124;
+                panelX = (width - panelW) / 2;
+                panelY = (height - panelH) / 2;
+            }
+            case PASSWORD -> {
+                panelW = 195;
+                panelH = 74;
+                panelX = (width - panelW) / 2;
+                panelY = (height - panelH) / 2;
+            }
+            case JOIN_CREATE, GROUP -> {
+                panelW = 236;
+                panelX = (width - panelW) / 2;
+                panelY = 32;
+                int minUnits = Mth.ceil((float) (36 + 4) / 18F);
+                units = Math.max(minUnits, (height - 16 - 32 - panelY * 2) / 18);
+                panelH = 16 + units * 18 + 32;
+            }
         }
+    }
+
+    private int listLeft() {
+        return panelX + 8;
+    }
+
+    private int listTop() {
+        return panelY + 16;
+    }
+
+    private int listHeight() {
+        return units * 18;
     }
 
     private void fillGroups() {
         groups.clear();
         for (String raw : VBVErvVoice.groupRows()) {
-            String[] f = raw.split("\t", -1);
+            String[] f = raw.split("\\t", -1);
             if (f.length < 7) continue;
-            int count = 0;
-            try {
-                count = Integer.parseInt(f[5]);
-            } catch (NumberFormatException ignored) {}
-            groups.add(new GroupRow(f[0], f[1], f[2], "1".equals(f[3]), "1".equals(f[4]), count, f[6]));
+            groups.add(new GroupRow(f[0], f[1], f[2], "1".equals(f[3]), "1".equals(f[4]), f[6]));
         }
-        selectedGroupId = normalizeSelection();
     }
 
     private void fillPeers() {
         peers.clear();
         for (String raw : VBVErvVoice.peerRows()) {
-            String[] f = raw.split("\t", -1);
+            String[] f = raw.split("\\t", -1);
             if (f.length < 3) continue;
             int level = 0;
             try {
@@ -180,15 +324,6 @@ public final class VBVErvVoiceScreen extends Screen {
             } catch (NumberFormatException ignored) {}
             peers.add(new PeerRow(f[0], Math.max(0, Math.min(100, level)), "1".equals(f[2])));
         }
-    }
-
-    private String normalizeSelection() {
-        if (selectedGroupId != null && !selectedGroupId.isEmpty() && findGroup(selectedGroupId) != null) {
-            return selectedGroupId;
-        }
-        String in = VBVErvVoice.inGroup();
-        if (!in.isEmpty() && findGroup(in) != null) return in;
-        return groups.isEmpty() ? "" : groups.get(0).id();
     }
 
     private GroupRow findGroup(String id) {
@@ -205,470 +340,632 @@ public final class VBVErvVoiceScreen extends Screen {
         return "Normal";
     }
 
-    // ------------------------------------------------------------------- render
+    private String groupTitle(GroupRow g) {
+        String name = g == null ? "Group Management" : g.name();
+        if (g == null || "normal".equals(g.type())) {
+            return name;
+        }
+        return name + " (" + typeLabel(g.type()) + ")";
+    }
+
+    // -------------------------------------------------------------------- widgets
+
+    private void buildWidgets() {
+        micIcon = null;
+        speakerIcon = null;
+        volumesIcon = null;
+        hideIcon = null;
+        groupLeaveButton = null;
+        settingsButton = null;
+        groupButton = null;
+        micToggleButton = null;
+        micAccessButton = null;
+        autoJoinButton = null;
+        joinButton = null;
+        leaveButton = null;
+        backButton = null;
+        createButton = null;
+        joinGroupButton = null;
+        nameBox = null;
+        passBox = null;
+
+        switch (mode) {
+            case HOME -> {
+                int ix = panelX + 6;
+                int iy = panelY + panelH - 6 - 20;
+                micIcon = new IconButton(ix, iy, Glyph.MIC, "Mute microphone", VBVErvVoice::toggleMute);
+                addRenderableWidget(micIcon);
+                speakerIcon = new IconButton(ix + 22, iy, Glyph.SPEAKER, "Join voice chat", () -> {
+                    if (VBVErvVoice.isLive() || "connecting".equals(VBVErvVoice.phase())) {
+                        VBVErvVoice.leave();
+                    } else {
+                        VBVErvVoice.join();
+                    }
+                });
+                addRenderableWidget(speakerIcon);
+                volumesIcon = new IconButton(ix + 44, iy, Glyph.VOLUMES, "Voice Chat Settings",
+                    () -> setMode(Mode.SETTINGS));
+                addRenderableWidget(volumesIcon);
+                hideIcon = new IconButton(panelX + panelW - 6 - 20, iy, Glyph.HIDE, "Close", this::onClose);
+                addRenderableWidget(hideIcon);
+
+                settingsButton = Button.builder(Component.literal("Settings"), b -> setMode(Mode.SETTINGS))
+                    .bounds(panelX + 6, panelY + 21, 75, 20).build();
+                addRenderableWidget(settingsButton);
+                groupButton = Button.builder(Component.literal("Group"), b -> {
+                    if (!VBVErvVoice.inGroup().isEmpty()) {
+                        setMode(Mode.GROUP);
+                    } else {
+                        setMode(Mode.JOIN_CREATE);
+                    }
+                }).bounds(panelX + panelW - 6 - 75 + 1, panelY + 21, 75, 20).build();
+                addRenderableWidget(groupButton);
+            }
+            case SETTINGS -> {
+                int x = panelX + 10;
+                int y = panelY + 20;
+                int w = panelW - 20;
+                micToggleButton = Button.builder(Component.literal("Microphone"), b -> VBVErvVoice.toggleMute())
+                    .bounds(x, y, w, 20).build();
+                addRenderableWidget(micToggleButton);
+                micAccessButton = Button.builder(Component.literal("Microphone Access"), b -> VBVErvVoice.retryMic())
+                    .bounds(x, y + 21, w, 20).build();
+                addRenderableWidget(micAccessButton);
+                autoJoinButton = Button.builder(Component.literal("Automatic Join"), b -> VBVErvVoice.toggleAutoJoin())
+                    .bounds(x, y + 42, w, 20).build();
+                addRenderableWidget(autoJoinButton);
+                joinButton = Button.builder(Component.literal("Join Voice Chat"), b -> VBVErvVoice.join())
+                    .bounds(x, y + 63, (w / 2) - 1, 20).build();
+                addRenderableWidget(joinButton);
+                leaveButton = Button.builder(Component.literal("Leave Voice Chat"), b -> VBVErvVoice.leave())
+                    .bounds(panelX + panelW / 2 + 1, y + 63, (w / 2) - 1, 20).build();
+                addRenderableWidget(leaveButton);
+                backButton = Button.builder(Component.literal("Back"), b -> setMode(Mode.HOME))
+                    .bounds(x, y + 84, w, 20).build();
+                addRenderableWidget(backButton);
+            }
+            case CREATE -> {
+                nameBox = new EditBox(font, panelX + 7, panelY + 30, panelW - 14, 14, Component.literal("Group Name"));
+                nameBox.setMaxLength(24);
+                nameBox.setValue(typedName);
+                nameBox.setResponder(value -> typedName = value);
+                addRenderableWidget(nameBox);
+
+                passBox = new EditBox(font, panelX + 7, panelY + 56, panelW - 14, 14,
+                    Component.literal("Password (Optional)"));
+                passBox.setMaxLength(24);
+                passBox.setValue(typedPass);
+                passBox.setResponder(value -> typedPass = value);
+                addRenderableWidget(passBox);
+
+                addRenderableWidget(CycleButton.builder((GroupChoice choice) -> Component.literal(choice.label),
+                        GroupChoice.values()[groupType])
+                    .withValues(GroupChoice.values())
+                    .withTooltip(choice -> Tooltip.create(Component.literal(choice.description)))
+                    .create(panelX + 6, panelY + 74, panelW - 12, 20, Component.literal("Group Type"),
+                        (button, choice) -> groupType = choice.ordinal()));
+
+                createButton = Button.builder(Component.literal("Create"), b -> createGroup())
+                    .bounds(panelX + 6, panelY + panelH - 27, panelW - 12, 20).build();
+                addRenderableWidget(createButton);
+            }
+            case PASSWORD -> {
+                passBox = new EditBox(font, panelX + 7, panelY + 30, panelW - 14, 14, Component.literal("Password"));
+                passBox.setMaxLength(24);
+                passBox.setValue(typedGroupPass);
+                passBox.setResponder(value -> typedGroupPass = value);
+                addRenderableWidget(passBox);
+
+                joinGroupButton = Button.builder(Component.literal("Join Group"), b -> enterPasswordAndJoin())
+                    .bounds(panelX + 7, panelY + panelH - 27, panelW - 14, 20).build();
+                addRenderableWidget(joinGroupButton);
+            }
+            case JOIN_CREATE -> {
+                createButton = Button.builder(Component.literal("Create Group"), b -> setMode(Mode.CREATE))
+                    .bounds(panelX + 7, panelY + panelH - 27, panelW - 14, 20).build();
+                addRenderableWidget(createButton);
+            }
+            case GROUP -> {
+                int by = panelY + panelH - 27;
+                micIcon = new IconButton(panelX + 7, by, Glyph.MIC, "Mute microphone", VBVErvVoice::toggleMute);
+                addRenderableWidget(micIcon);
+                groupLeaveButton = new IconButton(panelX + panelW - 7 - 20, by, Glyph.LEAVE, "Press to leave the group.",
+                    VBVErvVoice::groupLeave);
+                addRenderableWidget(groupLeaveButton);
+            }
+        }
+    }
+
+    private void setMode(Mode next) {
+        if (mode == next) return;
+        mode = next;
+        joinScrollPx = 0;
+        groupScrollPx = 0;
+        rebuildWidgets();
+    }
+
+    // -------------------------------------------------------------------- actions
+
+    private void createGroup() {
+        if (nameBox == null) return;
+        String name = nameBox.getValue().strip();
+        if (name.isEmpty()) return;
+        String pass = passBox == null ? "" : passBox.getValue();
+        VBVErvVoice.groupNew(name, pass.isEmpty() ? "" : pass, GroupChoice.values()[groupType].key);
+        typedName = "";
+        typedPass = "";
+        setMode(Mode.HOME);
+    }
+
+    private void enterPasswordAndJoin() {
+        VBVErvVoice.groupJoin(passwordGroupId, typedGroupPass);
+        typedGroupPass = "";
+        passwordGroupId = "";
+        setMode(Mode.HOME);
+    }
+
+    private void joinGroup(GroupRow group) {
+        if (group.hasPassword()) {
+            passwordGroupId = group.id();
+            passwordGroupName = group.name();
+            typedGroupPass = "";
+            setMode(Mode.PASSWORD);
+        } else {
+            VBVErvVoice.groupJoin(group.id(), "");
+            setMode(Mode.HOME);
+        }
+    }
+
+    private void back() {
+        switch (mode) {
+            case SETTINGS, JOIN_CREATE, GROUP -> setMode(Mode.HOME);
+            case CREATE, PASSWORD -> setMode(Mode.JOIN_CREATE);
+            default -> onClose();
+        }
+    }
+
+    // --------------------------------------------------------------------- render
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
-        int mouseX = graphics.mouseX();
-        int mouseY = graphics.mouseY();
-        float partialTick = graphics.partialTicks();
-        mx = mouseX;
-        my = mouseY;
+        mx = graphics.mouseX();
+        my = graphics.mouseY();
         hots.clear();
+        fillGroups();
         fillPeers();
-        layout();
+        updateWidgets();
 
-        String title = "VOICE CHAT";
-        graphics.text(font, title, pageLeft, titleY, 0xFFFFFFFF, true);
-        graphics.fill(pageLeft, titleY + 11, pageLeft + font.width(title) + 2, titleY + 12, VBVTheme.accent());
-        String sub = tab == Tab.VOICE ? "ERV proximity voice" : "ERV groups";
-        String shownSub = VBVUi.fit(font, sub, pageW - font.width(title) - 16);
-        graphics.text(font, shownSub, pageLeft + pageW - font.width(shownSub), titleY, VBVUi.TEXT_DIM, false);
-
-        graphics.fill(pageLeft, cardTop, pageLeft + pageW, cardBottom, VBVTheme.panel(0xDC));
-        graphics.fill(pageLeft, cardTop, pageLeft + pageW, cardTop + 1, VBVTheme.accentAlpha(0x88));
-        graphics.outline(pageLeft, cardTop, pageW, cardBottom - cardTop, 0x33FFFFFF);
-
-        renderTabs(graphics);
-        if (tab == Tab.VOICE) renderVoiceTab(graphics);
-        else renderGroupsTab(graphics);
-        renderFooter(graphics);
+        drawPanel(graphics, panelX, panelY, panelW, panelH);
+        switch (mode) {
+            case HOME -> drawHome(graphics);
+            case SETTINGS -> drawSettings(graphics);
+            case JOIN_CREATE -> drawJoinCreate(graphics);
+            case CREATE -> drawCreate(graphics);
+            case PASSWORD -> drawPassword(graphics);
+            case GROUP -> drawGroup(graphics);
+        }
 
         super.extractRenderState(graphics);
     }
 
-    private void renderTabs(GuiGraphicsExtractor graphics) {
-        Tab[] tabs = Tab.values();
-        int gap = 2;
-        int tabW = Math.max(24, (pageW - gap * (tabs.length - 1)) / tabs.length);
-        int x = pageLeft;
-        for (Tab t : tabs) {
-            boolean active = t == tab;
-            boolean over = inRect(mx, my, x, tabsTop, tabW, tabsH);
-            int fill = active ? VBVTheme.panel(0xDC) : (over ? VBVTheme.panel(0x9A) : VBVTheme.panel(0x5E));
-            graphics.fill(x, tabsTop, x + tabW, tabsTop + tabsH, fill);
-            graphics.outline(x, tabsTop, tabW, tabsH, active ? 0x55FFFFFF : 0x2AFFFFFF);
-            if (active) {
-                graphics.fill(x, tabsTop, x + tabW, tabsTop + 1, VBVTheme.accent());
-                graphics.fill(x + 1, cardTop, x + tabW - 1, cardTop + 1, fill);
+    private void updateWidgets() {
+        boolean live = VBVErvVoice.isLive();
+        boolean connecting = "connecting".equals(VBVErvVoice.phase());
+        boolean muted = VBVErvVoice.isMuted();
+        String mic = VBVErvVoice.mic();
+        if (mode == Mode.HOME) {
+            if (micIcon != null) {
+                micIcon.active = live;
+                micIcon.setGlyph(muted ? Glyph.MIC_MUTED : Glyph.MIC);
+                micIcon.setTip(muted ? "Press to unmute your microphone." : "Press to mute your microphone.");
             }
-            String label = t == Tab.VOICE ? "VOICE" : (groups.isEmpty() ? "GROUPS" : "GROUPS " + groups.size());
-            float scale = Math.min(1.0F, (tabW - 6) / (float) Math.max(1, font.width(label)));
-            int lw = Math.round(font.width(label) * scale);
-            int lh = Math.round(font.lineHeight * scale);
-            graphics.pose().pushMatrix();
-            graphics.pose().translate(x + (tabW - lw) / 2, tabsTop + (tabsH - lh) / 2);
-            graphics.pose().scale(scale, scale);
-            graphics.text(font, label, 0, 0, active || over ? 0xFFFFFFFF : VBVUi.TEXT_DIM, true);
-            graphics.pose().popMatrix();
-            final Tab target = t;
-            hots.add(new Hot(x, tabsTop, tabW, tabsH, () -> switchTab(target)));
-            x += tabW + gap;
+            if (speakerIcon != null) {
+                boolean inVoice = live || connecting;
+                speakerIcon.setGlyph(inVoice ? Glyph.SPEAKER_OFF : Glyph.SPEAKER);
+                speakerIcon.setTip(inVoice ? "Press to leave voice chat." : "Press to join voice chat.");
+                speakerIcon.active = inVoice || (!connecting && VBVErvVoice.available());
+            }
+            if (groupButton != null) {
+                groupButton.active = live && VBVErvVoice.groupsOn();
+            }
+        } else if (mode == Mode.SETTINGS) {
+            if (micToggleButton != null) {
+                micToggleButton.setMessage(Component.literal("Microphone: " + (muted ? "Muted" : (live ? "On" : "Off"))));
+                micToggleButton.active = live;
+            }
+            if (micAccessButton != null) {
+                micAccessButton.setMessage(Component.literal("Microphone Access: " + micLabel(mic)));
+                micAccessButton.active = live && !"on".equals(mic) && !"starting".equals(mic);
+            }
+            if (autoJoinButton != null) {
+                autoJoinButton.setMessage(Component.literal("Automatic Join: " + (VBVErvVoice.autoJoin() ? "ON" : "OFF")));
+            }
+            if (joinButton != null) {
+                joinButton.active = !live && !connecting && VBVErvVoice.available();
+            }
+            if (leaveButton != null) {
+                leaveButton.active = live || connecting;
+            }
+        } else if (mode == Mode.CREATE) {
+            if (createButton != null) {
+                createButton.active = nameBox != null && !nameBox.getValue().isBlank();
+            }
+        } else if (mode == Mode.PASSWORD) {
+            if (joinGroupButton != null) {
+                joinGroupButton.active = passBox != null && !passBox.getValue().isEmpty();
+            }
+        } else if (mode == Mode.GROUP) {
+            if (micIcon != null) {
+                micIcon.active = live;
+                micIcon.setGlyph(muted ? Glyph.MIC_MUTED : Glyph.MIC);
+                micIcon.setTip(muted ? "Press to unmute your microphone." : "Press to mute your microphone.");
+            }
         }
     }
 
-    private void switchTab(Tab next) {
-        if (next == tab) return;
-        tab = next;
-        groupScrollPx = 0;
-        peerScrollPx = 0;
-        rebuildWidgets();
+    private static String micLabel(String mic) {
+        return switch (mic) {
+            case "on" -> "On";
+            case "starting" -> "Starting...";
+            case "error" -> "Error";
+            case "blocked" -> "Blocked";
+            case "listen" -> "Listen only";
+            case "off" -> "Off";
+            default -> mic;
+        };
     }
 
-    private void renderFooter(GuiGraphicsExtractor graphics) {
-        int bw = Math.min(140, pageW - 16);
-        drawButton(graphics, pageLeft + pageW / 2 - bw / 2, footerY, bw, 16, "BACK", false, true, this::onClose);
+    private int fontColor() {
+        // Simple Voice Chat only uses white titles on its settings screen outside a world.
+        if (mode == Mode.SETTINGS && (minecraft == null || minecraft.level == null)) {
+            return TEXT_WHITE;
+        }
+        return FONT_COLOR;
     }
 
-    // ------------------------------------------------------------------- voice tab
+    private void drawHome(GuiGraphicsExtractor graphics) {
+        String title = "Voice Chat";
+        graphics.text(font, title, panelX + (panelW - font.width(title)) / 2, panelY + 7, fontColor(), false);
 
-    private void renderVoiceTab(GuiGraphicsExtractor graphics) {
-        int x = contentLeft;
-        int w = contentW;
-        int y = contentTop;
-        int lineH = font.lineHeight + 2;
         boolean live = VBVErvVoice.isLive();
-        boolean available = VBVErvVoice.available();
-        boolean muted = VBVErvVoice.isMuted();
-        boolean canTalk = "on".equals(VBVErvVoice.mic()) && !muted;
-        String phase = VBVErvVoice.phase();
+        boolean connecting = "connecting".equals(VBVErvVoice.phase());
+        String status = live ? (VBVErvVoice.isMuted() ? "Muted" : "Voice connected")
+            : (connecting ? "Connecting..." : "Not connected");
+        int color = live ? (VBVErvVoice.isMuted() ? TEXT_DARK_RED : TEXT_DARK) : TEXT_DARK;
+        int statusLeft = panelX + 74;
+        int statusRight = panelX + panelW - 6 - 20 - 4;
+        String shown = VBVUi.fit(font, status, statusRight - statusLeft);
+        graphics.text(font, shown, statusLeft + (statusRight - statusLeft - font.width(shown)) / 2,
+            panelY + panelH - 6 - 20 + 6, color, false);
+    }
+
+    private void drawSettings(GuiGraphicsExtractor graphics) {
+        String title = "Voice Chat Settings";
+        graphics.text(font, title, panelX + (panelW - font.width(title)) / 2, panelY + 7, fontColor(), false);
+
+        int x = panelX + 10;
+        int y = panelY + 20 + 84 + 20 + 8;
+        int w = panelW - 20;
+        List<String> lines = new ArrayList<>();
         String notice = VBVErvVoice.notice();
         String micMessage = VBVErvVoice.micMessage();
-
-        String status;
-        int statusColor;
-        if (live) {
-            String who = VBVErvVoice.selfName().isEmpty() ? "Connected" : "Connected as " + VBVErvVoice.selfName();
-            status = who + "  -  Range " + VBVErvVoice.range() + " blocks";
-            statusColor = LINKED;
-        } else if ("connecting".equals(phase)) {
-            status = "Joining ERV voice chat...";
-            statusColor = WARN;
-        } else if (available) {
-            status = "Voice chat is available on this server.";
-            statusColor = LINKED;
-        } else {
-            status = "No ERV voice chat on this server.";
-            statusColor = VBVUi.TEXT_DIM;
+        if (!micMessage.isEmpty()) lines.add(micMessage);
+        else if (!notice.isEmpty()) lines.add(notice);
+        String groupMessage = VBVErvVoice.groupMessage();
+        if (!groupMessage.isEmpty()) lines.add(groupMessage);
+        lines.add("Microphone: " + microphoneHelp());
+        int lineY = y;
+        for (String line : lines) {
+            if (lineY + 9 > panelY + panelH - 6) break;
+            boolean error = line.equals(micMessage) || line.equals(notice);
+            graphics.text(font, VBVUi.fit(font, line, w), x, lineY, error ? TEXT_DARK_RED : TEXT_DARK, false);
+            lineY += 11;
         }
-
-        int dot = 5;
-        graphics.fill(x, y + 4, x + dot, y + 4 + dot,
-            live ? (canTalk ? LINKED : WARN) : (available ? LINKED : WARN));
-        String autoLabel = "AUTO-JOIN: " + (VBVErvVoice.autoJoin() ? "ON" : "OFF");
-        int autoW = font.width(autoLabel) + 12;
-        boolean autoOn = VBVErvVoice.autoJoin();
-        boolean autoOver = inRect(mx, my, x + w - autoW, y, autoW, 14);
-        graphics.fill(x + w - autoW, y, x + w, y + 14,
-            autoOn ? VBVTheme.accentAlpha(0x38) : (autoOver ? 0x2AFFFFFF : 0x14000000));
-        graphics.outline(x + w - autoW, y, autoW, 14, autoOn ? VBVTheme.accent() : 0x2AFFFFFF);
-        graphics.text(font, autoLabel, x + w - autoW + 6, y + 3, autoOn ? 0xFFFFFFFF : VBVUi.TEXT_DIM, false);
-        hots.add(new Hot(x + w - autoW, y, autoW, 14, VBVErvVoice::toggleAutoJoin));
-        graphics.text(font, VBVUi.fit(font, status, w - dot - autoW - 14), x + dot + 6, y, statusColor, true);
-        y += 18;
-
-        if (live) {
-            String detail = "Proximity voice via ERV. Speak to talk; "
-                + (muted ? "you are muted." : "the voice key toggles mute.");
-            graphics.text(font, VBVUi.fit(font, detail, w), x, y, VBVUi.TEXT_DIM, false);
-        } else {
-            String hint = available ? "Press Join Voice below to join." : "This server does not run the ERV voice plugin.";
-            graphics.text(font, VBVUi.fit(font, hint, w), x, y, VBVUi.TEXT_DIM, false);
-        }
-        y += lineH + 1;
-
-        int btnH = 18;
-        int gap = 4;
-        boolean canJoin = available && "idle".equals(phase);
-        boolean canLeave = live || "connecting".equals(phase);
-        int btnW = Math.max(60, (w - gap * 2) / 3);
-        int bx = x;
-        int by = y;
-        drawButton(graphics, bx, by, btnW, btnH, muted ? "UNMUTE" : "MUTE", false, live, VBVErvVoice::toggleMute);
-        bx += btnW + gap;
-        if (canLeave) {
-            drawButton(graphics, bx, by, btnW, btnH, "LEAVE VOICE", false, true, VBVErvVoice::leave);
-        } else {
-            drawButton(graphics, bx, by, btnW, btnH, "JOIN VOICE", true, canJoin, VBVErvVoice::join);
-        }
-        bx += btnW + gap;
-        int lastW = Math.max(24, x + w - bx);
-        String mic = VBVErvVoice.mic();
-        if (live && !"on".equals(mic) && !"starting".equals(mic)) {
-            drawButton(graphics, bx, by, lastW, btnH, "RETRY MIC", false, true, VBVErvVoice::retryMic);
-        } else {
-            drawChip(graphics, bx, by, lastW, btnH, "MIC: " + micStateLabel(), "on".equals(mic) && !muted);
-        }
-        y += btnH + 5;
-
-        if (!notice.isEmpty() && !notice.equals(micMessage)) {
-            graphics.text(font, VBVUi.fit(font, notice, w), x, y, ERROR, true);
-            y += lineH;
-        }
-        if (live) {
-            String micInfo;
-            int micColor;
-            if (!micMessage.isEmpty()) {
-                micInfo = micMessage;
-                micColor = ERROR;
-            } else if (muted) {
-                micInfo = "Microphone is muted. Press Unmute or the voice key to talk.";
-                micColor = WARN;
-            } else if ("on".equals(mic)) {
-                micInfo = "Microphone is on. Voice activates automatically when you speak.";
-                micColor = LINKED;
-            } else if ("starting".equals(mic)) {
-                micInfo = "Asking the browser for microphone permission...";
-                micColor = WARN;
-            } else {
-                micInfo = "Microphone is off. Use Retry Mic if it does not start.";
-                micColor = VBVUi.TEXT_DIM;
-            }
-            graphics.text(font, "MIC", x, y, VBVTheme.accentLight(), true);
-            graphics.text(font, VBVUi.fit(font, micInfo, w - 30), x + 28, y, micColor, false);
-            y += lineH + 1;
-        }
-
-        int headerY = y + 2;
-        sectionLabel(graphics, "NEARBY PLAYERS", x, headerY);
-        String count = peers.size() + (peers.size() == 1 ? " voice" : " voices");
-        graphics.text(font, count, x + w - font.width(count), headerY, VBVUi.TEXT_DIM, false);
-        peerListTop = headerY + 12;
-        peerListBottom = contentBottom;
-        renderPeers(graphics, x, peerListTop, w, peerListBottom);
     }
 
-    private String micStateLabel() {
-        String mic = VBVErvVoice.mic();
-        if ("on".equals(mic)) return VBVErvVoice.isMuted() ? "MUTED" : "ON";
-        if ("starting".equals(mic)) return "STARTING";
-        if ("off".equals(mic)) return VBVErvVoice.isLive() ? "OFF" : "IDLE";
-        return "LISTEN ONLY";
+    private String microphoneHelp() {
+        if (!VBVErvVoice.isLive()) {
+            return "Join voice chat on an ERV server to talk.";
+        }
+        return switch (VBVErvVoice.mic()) {
+            case "on" -> "Voice activates automatically when you speak.";
+            case "starting" -> "Asking the browser for microphone permission...";
+            case "error", "blocked" -> "Microphone unavailable. Press Microphone Access to retry.";
+            default -> "Microphone is off. Press Microphone Access to retry.";
+        };
     }
 
-    private void renderPeers(GuiGraphicsExtractor graphics, int x, int top, int w, int bottom) {
-        int viewport = bottom - top;
-        if (viewport <= 0) return;
-        boolean live = VBVErvVoice.isLive();
-        boolean muted = VBVErvVoice.isMuted();
-        String mic = VBVErvVoice.mic();
-        boolean canTalk = live && "on".equals(mic) && !muted;
-        int rowH = 22;
-        int count = (live ? 1 : 0) + peers.size();
-        int extra = live && peers.isEmpty() ? 16 : 0;
-        int contentH = Math.max(rowH, count * rowH + extra);
-        int maxScroll = Math.max(0, contentH - viewport);
-        peerScrollPx = Math.max(0, Math.min(maxScroll, peerScrollPx));
-        graphics.enableScissor(x, top, x + w, bottom);
-        if (!live) {
-            String note = VBVErvVoice.available()
-                ? "Join voice chat to see nearby players."
-                : "No voice chat is active on this server.";
-            graphics.text(font, VBVUi.fit(font, note, w - 8), x + 4, top + 5, VBVUi.TEXT_DIM, false);
-        } else {
-            int y = top - peerScrollPx;
-            int level = canTalk ? VBVErvVoice.localLevel() : 0;
-            String statusText = !"on".equals(mic) ? "listen only"
-                : (muted ? "muted" : (level >= 4 ? "speaking" : "listening"));
-            if (y + rowH > top && y < bottom) {
-                drawPeerRow(graphics, x, y, w, "You", level, level >= 4 && canTalk, statusText, true);
+    private void drawCreate(GuiGraphicsExtractor graphics) {
+        String title = "Create Group";
+        graphics.text(font, title, panelX + (panelW - font.width(title)) / 2, panelY + 7, fontColor(), false);
+        graphics.text(font, "Group Name", panelX + 8, panelY + 7 + font.lineHeight + 5, fontColor(), false);
+        graphics.text(font, "Password (Optional)", panelX + 8,
+            panelY + 7 + (font.lineHeight + 5) * 2 + 10 + 2, fontColor(), false);
+    }
+
+    private void drawPassword(GuiGraphicsExtractor graphics) {
+        String title = "Enter Group Password";
+        graphics.text(font, title, panelX + (panelW - font.width(title)) / 2, panelY + 7, fontColor(), false);
+        graphics.text(font, "Password", panelX + 8, panelY + 7 + font.lineHeight + 5, fontColor(), false);
+        if (!passwordGroupName.isEmpty()) {
+            String sub = VBVUi.fit(font, "Group: " + passwordGroupName, panelW - 16);
+            graphics.text(font, sub, panelX + (panelW - font.width(sub)) / 2, panelY + panelH - 27 - 11,
+                TEXT_DARK, false);
+        }
+    }
+
+    // ------------------------------------------------------------ join / create group
+
+    private void drawJoinCreate(GuiGraphicsExtractor graphics) {
+        String title = "Join or Create Group";
+        graphics.text(font, title, panelX + (panelW - font.width(title)) / 2, panelY + 5, fontColor(), false);
+        drawInset(graphics, listLeft(), listTop(), panelW - 16, listHeight());
+        if (groups.isEmpty()) {
+            String empty = "No existing groups";
+            graphics.text(font, empty, panelX + (panelW - font.width(empty)) / 2,
+                listTop() + listHeight() / 2 - font.lineHeight / 2, TEXT_WHITE, false);
+            return;
+        }
+        graphics.enableScissor(listLeft(), listTop(), listLeft() + panelW - 16, listTop() + listHeight());
+        int contentH = groups.size() * 36;
+        int maxScroll = Math.max(0, contentH - listHeight());
+        joinScrollPx = Math.max(0, Math.min(maxScroll, joinScrollPx));
+        int y = listTop() - joinScrollPx;
+        for (GroupRow group : groups) {
+            if (y + 36 > listTop() && y < listTop() + listHeight()) {
+                boolean whole = y >= listTop() && y + 36 <= listTop() + listHeight();
+                drawGroupEntry(graphics, group, y, whole);
             }
-            y += rowH;
-            if (peers.isEmpty()) {
-                if (y + 14 > top && y < bottom) {
-                    String note = "No other voices heard yet. Talk to someone nearby.";
-                    graphics.text(font, VBVUi.fit(font, note, w - 8), x + 4, y + 3, VBVUi.TEXT_DIM, false);
-                }
-            } else {
-                for (PeerRow peer : peers) {
-                    if (y + rowH > top && y < bottom) {
-                        drawPeerRow(graphics, x, y, w, peer.name(), peer.level(), peer.speaking(),
-                            peer.speaking() ? "speaking" : "in range", false);
-                    }
-                    y += rowH;
-                }
-            }
+            y += 36;
         }
         graphics.disableScissor();
-        if (maxScroll > 0) drawScrollbar(graphics, x + w - 3, top, viewport, contentH, peerScrollPx);
     }
 
-    private void drawPeerRow(GuiGraphicsExtractor graphics, int x, int y, int w, String name, int level,
-                             boolean speaking, String status, boolean self) {
-        int rowH = 22;
-        graphics.fill(x, y + 1, x + w - 4, y + rowH - 1, speaking ? 0x1C63E08A : 0x14000000);
-        int av = 16;
-        int ax = x + 3;
-        int ay = y + 3;
-        graphics.fill(ax, ay, ax + av, ay + av, self ? 0xFF2A3441 : 0xFF202024);
-        graphics.outline(ax, ay, av, av, speaking ? LINKED : 0x44FFFFFF);
-        String initial = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT);
-        graphics.text(font, initial, ax + (av - font.width(initial)) / 2, ay + (av - font.lineHeight) / 2,
-            self ? 0xFFFFFFFF : VBVUi.TEXT_DIM, false);
-        int nameX = ax + av + 6;
-        String shownStatus = VBVUi.fit(font, status, 56);
-        graphics.text(font, shownStatus, x + w - 6 - font.width(shownStatus), y + 3,
-            speaking ? LINKED : VBVUi.TEXT_DIM, false);
-        int nameRoom = Math.max(20, w - (nameX - x) - font.width(shownStatus) - 12);
-        graphics.text(font, VBVUi.fit(font, name, nameRoom), nameX, y + 3, 0xFFFFFFFF, self);
-        int barY = y + 14;
-        int barW = Math.max(20, w - (nameX - x) - 8);
-        graphics.fill(nameX, barY, nameX + barW, barY + 4, 0x33FFFFFF);
-        int fillW = (int) Math.round(barW * Math.max(0, Math.min(100, level)) / 100.0);
-        if (fillW > 0) graphics.fill(nameX, barY, nameX + fillW, barY + 4, speaking ? LINKED : VBVTheme.accent());
-    }
+    private void drawGroupEntry(GuiGraphicsExtractor graphics, GroupRow group, int y, boolean whole) {
+        int left = listLeft();
+        int width = panelW - 16;
+        boolean hover = whole && in(mx, my, left, y + 1, width, 34);
+        graphics.fill(left + 1, y + 1, left + width - 1, y + 35, hover ? LIST_BG_SELECTED : LIST_BG);
 
-    // ------------------------------------------------------------------- groups tab
-
-    private void renderGroupsTab(GuiGraphicsExtractor graphics) {
-        boolean tiny = height < 220;
-        boolean live = VBVErvVoice.isLive();
-        boolean groupsOn = VBVErvVoice.groupsOn();
-        String inGroup = VBVErvVoice.inGroup();
-        int x = contentLeft;
-        int w = contentW;
-        int rowH = tiny ? 18 : 22;
-        int stripH = tiny ? 14 : 16;
-
-        GroupRow inRow = findGroup(inGroup);
-        String curLabel = inRow != null ? "YOUR GROUP: " + inRow.name()
-            : (inGroup.isEmpty() ? "You are not in a group." : "You are in a group.");
-        graphics.fill(x, currentGroupY, x + w, currentGroupY + stripH, 0x14000000);
-        graphics.fill(x, currentGroupY, x + 2, currentGroupY + stripH,
-            inGroup.isEmpty() ? 0x55FFFFFF : VBVTheme.accent());
-        graphics.text(font, VBVUi.fit(font, curLabel, w - 92), x + 7,
-            currentGroupY + (stripH - font.lineHeight) / 2, 0xFFFFFFFF, !inGroup.isEmpty());
-        if (!inGroup.isEmpty()) {
-            drawButton(graphics, x + w - 84, currentGroupY, 84, stripH, "LEAVE GROUP", false, true,
-                VBVErvVoice::groupLeave);
+        int textX = left + 4;
+        if (group.hasPassword()) {
+            drawGlyph(graphics, Glyph.LOCK, left + 4, y + 10);
+            textX += 20;
         }
+        int textW = left + width - 8 - 4 - textX;
+        String label = VBVUi.fit(font, group.name(), Math.max(20, textW - 40));
+        graphics.text(font, label, textX, y + 18 - font.lineHeight / 2, TEXT_WHITE, false);
 
-        GroupRow sel = findGroup(selectedGroupId);
-        String selLabel;
-        if (sel == null) {
-            selLabel = "No group selected.";
-        } else {
-            String members = sel.members().isEmpty() ? "empty" : sel.members();
-            selLabel = "Selected: " + sel.name() + "  -  " + typeLabel(sel.type()) + "  -  "
-                + sel.count() + (sel.count() == 1 ? " player" : " players") + "  -  " + members;
+        // Member heads on the right: two rows of small default faces, like the SVC group list.
+        String[] members = group.members().isEmpty() ? new String[0] : group.members().split(", ");
+        int shown = Math.min(members.length, 6);
+        int headsW = shown == 0 ? 0 : (shown + 1) / 2 * 13;
+        int headX = left + width - 4 - headsW;
+        for (int i = 0; i < shown; i++) {
+            int col = i / 2;
+            int row = i % 2;
+            drawSmallHead(graphics, headX + col * 13, y + 18 - 13 + row * 13, members[i]);
         }
-        graphics.fill(x, joinRowY, x + w, joinRowY + stripH, 0x0C000000);
-        graphics.text(font, VBVUi.fit(font, selLabel, w - 92), x + 7,
-            joinRowY + (stripH - font.lineHeight) / 2, VBVUi.TEXT_DIM, false);
-        boolean canJoin = live && groupsOn && sel != null && !sel.in();
-        drawButton(graphics, x + w - 84, joinRowY, 84, stripH,
-            sel != null && sel.in() ? "IN GROUP" : "JOIN GROUP", false, canJoin, this::submitJoin);
-
-        sectionLabel(graphics, "GROUPS", x, groupListHeaderY);
-        String count = groups.size() + (groups.size() == 1 ? " group" : " groups");
-        graphics.text(font, count, x + w - font.width(count), groupListHeaderY, VBVUi.TEXT_DIM, false);
-
-        int viewport = Math.max(0, groupListBottom - groupListTop);
-        if (viewport > 4) {
-            int contentH = Math.max(rowH, groups.size() * rowH);
-            int maxScroll = Math.max(0, contentH - viewport);
-            groupScrollPx = Math.max(0, Math.min(maxScroll, groupScrollPx));
-            graphics.enableScissor(x, groupListTop, x + w, groupListBottom);
-            if (groups.isEmpty()) {
-                String note;
-                if (!live) note = "Join voice chat to see groups for this server.";
-                else if (!groupsOn) note = "Groups are disabled on this server.";
-                else note = "No groups yet. Create the first one below.";
-                graphics.text(font, VBVUi.fit(font, note, w - 8), x + 4, groupListTop + 6, VBVUi.TEXT_DIM, false);
+        if (hover) {
+            List<FormattedCharSequence> tooltip = new ArrayList<>();
+            tooltip.add(Component.literal(groupTitle(group)).getVisualOrderText());
+            if (members.length == 0) {
+                tooltip.add(Component.literal("Empty group").withStyle(ChatFormatting.GRAY).getVisualOrderText());
             } else {
-                int y = groupListTop - groupScrollPx;
-                for (GroupRow g : groups) {
-                    if (y + rowH > groupListTop && y < groupListBottom) {
-                        boolean whole = y >= groupListTop && y + rowH <= groupListBottom;
-                        drawGroupRow(graphics, x, y, w, rowH, g, g.id().equals(selectedGroupId), whole);
-                    }
-                    y += rowH;
+                tooltip.add(Component.literal("Group members:").withStyle(ChatFormatting.GRAY).getVisualOrderText());
+                for (int i = 0; i < members.length && i < 10; i++) {
+                    tooltip.add(Component.literal("  " + members[i]).withStyle(ChatFormatting.GRAY).getVisualOrderText());
+                }
+                if (members.length > 10) {
+                    tooltip.add(Component.literal("and " + (members.length - 10) + " more...")
+                        .withStyle(ChatFormatting.GRAY).getVisualOrderText());
                 }
             }
-            graphics.disableScissor();
-            if (maxScroll > 0) drawScrollbar(graphics, x + w - 3, groupListTop, viewport, contentH, groupScrollPx);
+            graphics.setTooltipForNextFrame(font, tooltip, mx, my);
         }
-
-        String msg = VBVErvVoice.groupMessage();
-        if (!msg.isEmpty()) {
-            int color = VBVErvVoice.groupTone() == 2 ? ERROR : (VBVErvVoice.groupTone() == 1 ? LINKED : VBVUi.TEXT_DIM);
-            graphics.text(font, VBVUi.fit(font, msg, w), x, groupMessageY, color, false);
-        } else {
-            String hint;
-            if (!live) hint = "Join voice chat to create or join groups.";
-            else if (!groupsOn) hint = "Groups are turned off by the server.";
-            else hint = "Select a group to join it, or type a new name and password to create one.";
-            graphics.text(font, VBVUi.fit(font, hint, w), x, groupMessageY, VBVUi.TEXT_DISABLED, false);
+        if (whole) {
+            hots.add(new Hot(left + 1, y + 1, width - 2, 34, () -> joinGroup(group)));
         }
-
-        drawButton(graphics, createTypeX, createRowY, createTypeW, createBoxH,
-            typeLabel(TYPES[groupType]).toUpperCase(Locale.ROOT), false, true, () -> {
-                groupType = (groupType + 1) % TYPES.length;
-            });
-        drawButton(graphics, createBtnX, createRowY, createBtnW, createBoxH, "CREATE", true,
-            live && groupsOn, this::submitCreate);
     }
 
-    private void drawGroupRow(GuiGraphicsExtractor graphics, int x, int y, int w, int rowH, GroupRow g,
-                              boolean selected, boolean whole) {
-        boolean over = whole && inRect(mx, my, x, y, w - 4, rowH);
-        int fill = selected ? VBVTheme.accentAlpha(0x30) : (over ? 0x24FFFFFF : 0x10000000);
-        graphics.fill(x, y + 1, x + w - 4, y + rowH - 1, fill);
-        if (selected) graphics.fill(x, y + 1, x + 2, y + rowH - 1, VBVTheme.accent());
-        int textY = y + (rowH - font.lineHeight) / 2;
-        String right = (g.in() ? "IN  " : "") + typeLabel(g.type()) + "  " + g.count()
-            + (g.count() == 1 ? " player" : " players");
-        int rightW = font.width(right) + 8;
-        String lock = g.hasPassword() ? "[PW]" : "";
-        int lockW = lock.isEmpty() ? 0 : font.width(lock) + 5;
-        graphics.text(font, VBVUi.fit(font, g.name(), w - 16 - lockW - rightW - 8), x + 9, textY,
-            0xFFFFFFFF, selected);
-        if (!lock.isEmpty()) {
-            graphics.text(font, lock, x + w - 8 - rightW - lockW, textY, WARN, false);
+    private void drawGroup(GuiGraphicsExtractor graphics) {
+        GroupRow group = findGroup(VBVErvVoice.inGroup());
+        String title = groupTitle(group);
+        graphics.text(font, VBVUi.fit(font, title, panelW - 12), panelX + (panelW - font.width(VBVUi.fit(font, title, panelW - 12))) / 2,
+            panelY + 5, fontColor(), false);
+        drawInset(graphics, listLeft(), listTop(), panelW - 16, listHeight());
+
+        // Members: yourself first, then the voices ERV hears around you.
+        String self = VBVErvVoice.selfName();
+        List<PeerRow> rows = new ArrayList<>();
+        rows.add(new PeerRow(self.isEmpty() ? "You" : self, Math.max(0, Math.min(100, VBVErvVoice.localLevel())), false));
+        rows.addAll(peers);
+        int contentH = rows.size() * 36;
+        int maxScroll = Math.max(0, contentH - listHeight());
+        groupScrollPx = Math.max(0, Math.min(maxScroll, groupScrollPx));
+
+        graphics.enableScissor(listLeft(), listTop(), listLeft() + panelW - 16, listTop() + listHeight());
+        int y = listTop() - groupScrollPx;
+        for (int i = 0; i < rows.size(); i++) {
+            if (y + 36 > listTop() && y < listTop() + listHeight()) {
+                boolean whole = y >= listTop() && y + 36 <= listTop() + listHeight();
+                drawMemberEntry(graphics, rows.get(i), i == 0, y, whole);
+            }
+            y += 36;
         }
-        graphics.text(font, right, x + w - 8 - font.width(right), textY, g.in() ? LINKED : VBVUi.TEXT_DIM, false);
-        if (whole) hots.add(new Hot(x, y, w - 4, rowH, () -> selectedGroupId = g.id()));
+        graphics.disableScissor();
     }
 
-    // ------------------------------------------------------------- small drawing
+    private void drawMemberEntry(GuiGraphicsExtractor graphics, PeerRow row, boolean self, int y, boolean whole) {
+        int left = listLeft();
+        int width = panelW - 16;
+        boolean hover = whole && !self && in(mx, my, left, y + 1, width, 34);
+        graphics.fill(left + 1, y + 1, left + width - 1, y + 35, hover ? LIST_BG_SELECTED : LIST_BG);
 
-    private void drawButton(GuiGraphicsExtractor graphics, int x, int y, int w, int h, String label,
-                            boolean primary, boolean active, Runnable action) {
-        boolean over = active && inRect(mx, my, x, y, w, h);
-        int fill = primary
-            ? (active ? (over ? VBVTheme.accentLight() : VBVTheme.accent()) : 0x55222222)
-            : (over ? 0x38FFFFFF : 0x1CFFFFFF);
-        int border = primary ? (active ? VBVTheme.accentLight() : 0x33FFFFFF)
-            : (over ? 0x66FFFFFF : 0x33FFFFFF);
-        int textColor = primary
-            ? (active ? VBVTheme.onAccent() : VBVUi.TEXT_DISABLED)
-            : (active ? (over ? 0xFFFFFFFF : VBVUi.TEXT_DIM) : VBVUi.TEXT_DISABLED);
-        graphics.fill(x, y, x + w, y + h, fill);
-        graphics.outline(x, y, w, h, border);
-        String shown = VBVUi.fit(font, label, w - 6);
-        graphics.text(font, shown, x + (w - font.width(shown)) / 2, y + (h - font.lineHeight) / 2, textColor, false);
-        if (action != null && active) hots.add(new Hot(x, y, w, h, action));
+        int headX = left + 4;
+        int headY = y + 4;
+        boolean speaking = self ? !VBVErvVoice.isMuted() && row.level() >= 4 && VBVErvVoice.isLive() : row.speaking();
+        if (speaking) {
+            graphics.fill(headX - 2, headY - 2, headX + 30, headY + 30, 0xFFE8E8E8);
+        }
+        drawHead(graphics, headX, headY, 28, self ? VBVErvVoice.selfName() : row.name(), self);
+        String label = row.name() + (self ? " (You)" : "");
+        graphics.text(font, VBVUi.fit(font, label, width - 46), left + 4 + 28 + 4, y + 18 - font.lineHeight / 2,
+            TEXT_WHITE, false);
+        if (hover) {
+            // Speaking indicator in place of the volume slider: this client has no per-player volume.
+            graphics.fill(left + width - 44, y + 12, left + width - 8, y + 24, 0xFF2E2E2E);
+            graphics.text(font, VBVUi.fit(font, row.speaking() ? "Speaking" : "Listening", 34),
+                left + width - 41, y + 15, row.speaking() ? 0xFF8CFF8C : TEXT_GRAY, false);
+        }
     }
 
-    private void drawChip(GuiGraphicsExtractor graphics, int x, int y, int w, int h, String label, boolean active) {
-        graphics.fill(x, y, x + w, y + h, active ? VBVTheme.accentAlpha(0x30) : 0x14000000);
-        graphics.outline(x, y, w, h, active ? VBVTheme.accent() : 0x2AFFFFFF);
-        String shown = VBVUi.fit(font, label, w - 6);
-        graphics.text(font, shown, x + (w - font.width(shown)) / 2, y + (h - font.lineHeight) / 2,
-            active ? 0xFFFFFFFF : VBVUi.TEXT_DIM, false);
+    // ------------------------------------------------------------- drawing helpers
+
+    /** A Simple Voice Chat style container: light grey body, black rounded edge, white/shadow bevel. */
+    private static void drawPanel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        int black = 0xFF000000;
+        int white = 0xFFFFFFFF;
+        int body = 0xFFC6C6C6;
+        int shadow = 0xFF555555;
+        // Body first so no pixel of the panel can stay transparent.
+        g.fill(x, y, x + w, y + h, body);
+        // 2 px bevel: white on the top and left, shadow on the bottom and right.
+        g.fill(x + 1, y + 1, x + w - 1, y + 3, white);
+        g.fill(x + 1, y + 1, x + 3, y + h - 1, white);
+        g.fill(x + 1, y + h - 3, x + w - 1, y + h - 1, shadow);
+        g.fill(x + w - 3, y + 1, x + w - 1, y + h - 1, shadow);
+        g.fill(x + 3, y + 3, x + w - 3, y + h - 3, body);
+        // 1 px black edge.
+        g.fill(x + 1, y, x + w - 1, y + 1, black);
+        g.fill(x + 1, y + h - 1, x + w - 1, y + h, black);
+        g.fill(x, y + 1, x + 1, y + h - 1, black);
+        g.fill(x + w - 1, y + 1, x + w, y + h - 1, black);
     }
 
-    private void sectionLabel(GuiGraphicsExtractor graphics, String text, int x, int y) {
-        graphics.text(font, text, x, y, VBVTheme.accentLight(), true);
-        graphics.fill(x, y + 10, x + font.width(text), y + 11, VBVTheme.accentAlpha(0x88));
+    /** The dark inset list area of the group screens. */
+    private static void drawInset(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        g.fill(x, y, x + w, y + h, INSET_BORDER);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, INSET_BG);
     }
 
-    private void drawScrollbar(GuiGraphicsExtractor graphics, int x, int top, int viewport, int contentH, int scrollPx) {
-        int maxScroll = Math.max(1, contentH - viewport);
-        int thumbH = Math.max(14, viewport * viewport / Math.max(1, contentH));
-        int thumbY = top + (viewport - thumbH) * scrollPx / maxScroll;
-        graphics.fill(x, top, x + 2, top + viewport, 0x33FFFFFF);
-        graphics.fill(x, thumbY, x + 2, thumbY + thumbH, VBVTheme.accent());
-    }
-
-    private static boolean inRect(double px, double py, int x, int y, int w, int h) {
+    private static boolean in(int px, int py, int x, int y, int w, int h) {
         return px >= x && px < x + w && py >= y && py < y + h;
     }
 
-    // ------------------------------------------------------------------- input
-
-    private void submitJoin() {
-        GroupRow sel = findGroup(selectedGroupId);
-        if (sel == null || sel.in() || !VBVErvVoice.isLive() || !VBVErvVoice.groupsOn()) return;
-        VBVErvVoice.groupJoin(selectedGroupId, passBox == null ? "" : passBox.getValue());
-        if (passBox != null) passBox.setValue("");
-        typedPass = "";
+    private static void drawGlyph(GuiGraphicsExtractor g, Glyph glyph, int x, int y) {
+        switch (glyph) {
+            case MIC -> drawBitmap(g, x, y, MIC_BITMAP);
+            case MIC_MUTED -> {
+                drawBitmap(g, x, y, MIC_BITMAP);
+                drawSlash(g, x, y);
+            }
+            case SPEAKER -> drawBitmap(g, x, y, SPEAKER_BITMAP);
+            case SPEAKER_OFF -> {
+                drawBitmap(g, x, y, SPEAKER_BITMAP);
+                drawSlash(g, x, y);
+            }
+            case VOLUMES -> drawVolumes(g, x, y);
+            case HIDE -> drawCross(g, x, y);
+            case LOCK -> drawBitmap(g, x, y, LOCK_BITMAP);
+            case LEAVE -> drawBitmap(g, x, y, LEAVE_BITMAP);
+        }
     }
 
-    private void submitCreate() {
-        if (!VBVErvVoice.isLive() || !VBVErvVoice.groupsOn()) return;
-        VBVErvVoice.groupNew(nameBox == null ? "" : nameBox.getValue().trim(),
-            passBox == null ? "" : passBox.getValue(), TYPES[groupType]);
-        if (nameBox != null) nameBox.setValue("");
-        if (passBox != null) passBox.setValue("");
-        typedName = "";
-        typedPass = "";
+    private static void drawBitmap(GuiGraphicsExtractor g, int x, int y, String[] bitmap) {
+        for (int row = 0; row < bitmap.length; row++) {
+            String line = bitmap[row];
+            for (int col = 0; col < line.length(); col++) {
+                int color = switch (line.charAt(col)) {
+                    case '#' -> ICON_DARK;
+                    case 'W' -> ICON_WHITE;
+                    default -> 0;
+                };
+                if (color != 0) {
+                    g.fill(x + col, y + row, x + col + 1, y + row + 1, color);
+                }
+            }
+        }
     }
+
+    private static void drawSlash(GuiGraphicsExtractor g, int x, int y) {
+        for (int i = 2; i <= 12; i++) {
+            g.fill(x + i, y + i, x + i + 2, y + i + 2, ICON_RED);
+        }
+    }
+
+    private static void drawCross(GuiGraphicsExtractor g, int x, int y) {
+        for (int i = 3; i <= 11; i++) {
+            g.fill(x + i, y + i, x + i + 2, y + i + 2, ICON_DARK);
+            g.fill(x + i, y + 13 - i, x + i + 2, y + 15 - i, ICON_DARK);
+        }
+        for (int i = 4; i <= 11; i++) {
+            g.fill(x + i, y + i, x + i + 1, y + i + 1, ICON_WHITE);
+            g.fill(x + i, y + 13 - i, x + i + 1, y + 14 - i, ICON_WHITE);
+        }
+    }
+
+    private static void drawVolumes(GuiGraphicsExtractor g, int x, int y) {
+        int[] knobs = {10, 5, 9};
+        for (int s = 0; s < 3; s++) {
+            int by = y + 2 + s * 5;
+            g.fill(x + 1, by, x + 15, by + 4, ICON_DARK);
+            g.fill(x + 2, by + 1, x + 14, by + 3, ICON_WHITE);
+            g.fill(x + knobs[s], by - 1, x + knobs[s] + 3, by + 5, ICON_DARK);
+            g.fill(x + knobs[s] + 1, by, x + knobs[s] + 2, by + 4, ICON_WHITE);
+        }
+    }
+
+    /** A 13x13 default player head drawn from the name, or the Eagler skin for yourself. */
+    private static void drawSmallHead(GuiGraphicsExtractor g, int x, int y, String name) {
+        drawHead(g, x, y, 13, name, false);
+    }
+
+    private static void drawHead(GuiGraphicsExtractor g, int x, int y, int size, String name, boolean self) {
+        if (self) {
+            EaglerProfile.readIfNeeded();
+            Identifier skin = EaglerProfile.getActiveSkinResourceLocation();
+            if (skin != null) {
+                g.blit(GuiPipeline.TEXTURED, skin, x, y, 8, 8, size, size, 8, 8, 64, 64);
+                g.blit(GuiPipeline.TEXTURED, skin, x, y, 40, 8, size, size, 8, 8, 64, 64);
+                return;
+            }
+        }
+        int hash = name == null ? 0 : Math.abs(name.hashCode());
+        int[] skins = {0xFFC69C6D, 0xFFD8A47F, 0xFFB07A4E, 0xFFE0B58A, 0xFF9C6B45, 0xFFCFA37A};
+        int[] hairs = {0xFF3B2A1A, 0xFF5A3A1E, 0xFF2A2A2A, 0xFF6B4A2B, 0xFF8A5A2B, 0xFF1E1E1E};
+        int skinColor = skins[hash % skins.length];
+        int hairColor = hairs[(hash / 7) % hairs.length];
+        int third = Math.max(1, size / 8);
+        int hairH = Math.max(1, size / 3);
+        g.fill(x, y, x + size, y + size, skinColor);
+        g.fill(x, y, x + size, y + hairH, hairColor);
+        g.fill(x, y, x + third, y + size / 2, hairColor);
+        g.fill(x + size - third, y, x + size, y + size / 2, hairColor);
+        int eyeY = y + size / 2;
+        g.fill(x + size / 4 - third / 2, eyeY, x + size / 4 + third, eyeY + third, 0xFFFFFFFF);
+        g.fill(x + size * 3 / 4 - third, eyeY, x + size * 3 / 4 + third / 2, eyeY + third, 0xFFFFFFFF);
+        g.fill(x + size / 4, eyeY + third / 3, x + size / 4 + third, eyeY + third, 0xFF2B2B2B);
+        g.fill(x + size * 3 / 4 - third, eyeY + third / 3, x + size * 3 / 4, eyeY + third, 0xFF2B2B2B);
+        g.fill(x + size * 3 / 8, y + size * 3 / 4, x + size * 5 / 8, y + size * 3 / 4 + Math.max(1, third / 2), 0xFF8A5A45);
+    }
+
+    // ---------------------------------------------------------------------- input
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (event.isConfirmation()) { // enter or keypad enter (SDL scancodes on 26.4.1)
-            if (tab == Tab.GROUPS) {
-                if (nameBox != null && nameBox.isFocused()) {
-                    submitCreate();
-                    return true;
-                }
-                if (passBox != null && passBox.isFocused()) {
-                    boolean hasName = nameBox != null && !nameBox.getValue().trim().isEmpty();
-                    if (hasName || selectedGroupId.isEmpty()) submitCreate();
-                    else submitJoin();
-                    return true;
-                }
+        if (event.isEscape()) {
+            back();
+            return true;
+        }
+        if (event.isConfirmation()) {
+            if (mode == Mode.CREATE && nameBox != null && (nameBox.isFocused() || passBox == null || !passBox.isFocused())) {
+                createGroup();
+                return true;
+            }
+            if (mode == Mode.PASSWORD && passBox != null && passBox.isFocused()) {
+                if (!passwordGroupId.isEmpty()) enterPasswordAndJoin();
+                return true;
             }
         }
         return super.keyPressed(event);
@@ -692,15 +989,15 @@ public final class VBVErvVoiceScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (scrollY != 0.0) {
-            if (tab == Tab.VOICE && inRect(mouseX, mouseY, contentLeft, peerListTop, contentW,
-                Math.max(0, peerListBottom - peerListTop))) {
-                peerScrollPx -= (int) Math.round(scrollY * 30.0);
+        boolean overList = mouseX >= listLeft() && mouseX < listLeft() + panelW - 16
+            && mouseY >= listTop() && mouseY < listTop() + listHeight();
+        if (overList && scrollY != 0.0) {
+            if (mode == Mode.JOIN_CREATE) {
+                joinScrollPx -= (int) Math.round(scrollY * 36.0);
                 return true;
             }
-            if (tab == Tab.GROUPS && inRect(mouseX, mouseY, contentLeft, groupListTop, contentW,
-                Math.max(0, groupListBottom - groupListTop))) {
-                groupScrollPx -= (int) Math.round(scrollY * 30.0);
+            if (mode == Mode.GROUP) {
+                groupScrollPx -= (int) Math.round(scrollY * 36.0);
                 return true;
             }
         }
@@ -713,6 +1010,10 @@ public final class VBVErvVoiceScreen extends Screen {
         if (VBVErvVoice.version() != cachedVersion) {
             cachedVersion = VBVErvVoice.version();
             fillGroups();
+            fillPeers();
+            if (mode == Mode.GROUP && VBVErvVoice.inGroup().isEmpty()) {
+                setMode(Mode.JOIN_CREATE);
+            }
         }
     }
 

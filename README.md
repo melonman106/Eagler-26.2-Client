@@ -127,7 +127,7 @@ The client uses Java source injection to integrate the modifications directly in
 | ShulkerBoxTooltip | Shulker box previews |
 | Litematica | Schematics as a ghost with a layer view and rotation, plus Place blocks from the hotbar |
 | BetterF3 | Expanded debug information |
-| Better Advancements | Full-window advancement tree with side tabs, zoom, drag and requirement details |
+| Better Advancements | 1:1 port of Better Advancements: full-window advancement tree with side tabs, zoom, drag, requirement details and saved scroll history |
 | Enchantment Descriptions | A short description under each enchantment name in item tooltips |
 | Armor HUD | Displays equipped armor information (hidden in Spectator mode) |
 | Simple HUD Enhanced | Additional HUD functionality |
@@ -390,9 +390,15 @@ and which server they are on. It is backed by a small Cloudflare Worker with a D
   restored in another browser with **Sign in with name + key**.
 - **Presence** is a heartbeat every 30 seconds with the server address (or "Singleplayer"). **Appear: offline**
   hides you and your server from friends. Nothing else about you, and no IP address, is stored.
-- **The screen** keeps the current call in a strip above the list so it stays reachable while scrolling, filters
-  friends with ALL / ONLINE / IN CALL, and gives each friend two lines (name, then server or call). Removing a
-  friend and signing out ask for a second click first; starting, muting and leaving a call are one click.
+- **The screen** is laid out like the official Mojang 26.4 friends menu: the *Friends* and *Requests* tabs,
+  the profile strip, the *Enter Profile Name* add row with sort and presence buttons, 29 px rows with the 26 px
+  face and presence line, Accept / Reject / Cancel on requests, the empty-list picture and the footer links
+  *Appear offline* / *Copy key* / *Sign out*. Typing in the add box filters the list and the send button sends
+  a friend request. The list is ordered the official way (people in a voice chat or on a server first, offline
+  friends last, then A-Z); the sort button switches to A-Z only. The voice chat strip under the list has
+  START / MUTE / LEAVE and shows who is in the call. Clicking a friend opens the Player Options screen with
+  *Join Voice Chat* and *Remove Friend*; removing a friend and signing out ask for confirmation on the dark
+  friends confirm screen first. A click outside the panel closes it, as in the official screen.
 - Limits: 100 friends, 50 waiting requests, and rate limits on registering and sending requests.
 
 ### Deploying the Friends service (one time)
@@ -414,10 +420,12 @@ browser bridge from `VBVFriends.java` against the Worker).
 
 ### Voice chat (Cloudflare Realtime)
 
-The top of the Friends screen is a voice chat for friends: **START** opens a room, a friend who is in one gets a
-**JOIN** button, and everyone in the room is listed with a dot that lights up while they talk. **MUTE** and
-**LEAVE** are beside the room's title. In game, a small panel on the right edge shows whether you are muted, the
-mute key (default **B**, rebindable in Options > Modded Settings > Keybinds) and who is speaking.
+Friend voice chat uses Cloudflare Realtime: a friend who is in a room shows *In a voice chat* in the list and
+gets **Join Voice Chat** on the Player Options screen, and everyone in the room is listed with a dot that lights
+up while they talk. In game, a small panel on the right edge shows whether you are muted, the mute key (default
+**B**, rebindable in Options > Modded Settings > Keybinds) and who is speaking. The pause menu's **Voice** screen
+is the in-game voice chat (joining, groups, password groups, microphone settings); it follows the layout, colours
+and controls of Simple Voice Chat, with its own code and icons.
 
 - **Who can join:** only friends of someone in the room, up to 8 people. Starting or joining needs a Friends
   account and microphone permission, and the page has to be served over `https://` (browsers refuse the

@@ -6,7 +6,11 @@ The default AppleSkin saturation overlay atlas (`assets/appleskin/textures/icons
 
 ## Better Advancements
 
-The native advancement screen follows the layout and interaction style of [Better Advancements](https://github.com/way2muchnoise/BetterAdvancements) by way2muchnoise. It is an independent implementation: no upstream code or artwork is included, and the icon was drawn for this project. Better Advancements is distributed under its author's "Don't Be a Jerk" non-commercial care-free license.
+The advancement screen is a 1:1 port of [Better Advancements](https://github.com/way2muchnoise/BetterAdvancements) by way2muchnoise. The classes `BetterAdvancementsScreen`, `BetterAdvancementTab`, `BetterAdvancementTabType`, `BetterAdvancementWidget`, `BetterDisplayInfo`, `BetterDisplayInfoRegistry`, `AdvancementComparer`, `CriteriaDetail`, `CriterionGrid`, `CriterionTranslator`, `RenderUtil` and `ColorHelper` under `com.melonman106.vbvclient` are adapted from the upstream sources, with the mod-loader event and registry glue removed. The GUI textures `assets/betteradvancements/textures/gui/window.png`, `tabs.png` and `widgets.png` and the language files under `assets/betteradvancements/lang/` are copied from the upstream mod. Better Advancements is distributed under its author's "Don't Be a Jerk" non-commercial care-free license.
+
+## Simple Voice Chat (layout reference only)
+
+The voice menu follows the layout, colours and interaction style of [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) by de.maxhenkel. Simple Voice Chat is All Rights Reserved. No upstream code, textures or icons are used: the screen, its controls and its 16x16 icons were written and drawn for this project.
 
 ## Enchantment Descriptions
 
