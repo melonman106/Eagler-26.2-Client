@@ -25,7 +25,8 @@ import net.minecraft.util.Mth;
 
 /**
  * Voice chat screen for servers that run the Eaglercraft Ranked Voice (ERV) plugin. Opened from the
- * Voice button in the pause menu.
+ * Voice chat menu keybind (J by default, rebindable in Options &gt; Modded Settings &gt; Keybinds). The
+ * pause menu has no Voice button.
  *
  * <p>The screen follows the layout of Simple Voice Chat (de.maxhenkel.voicechat) by Max Henkel:
  * light grey container-style panels with a dark title, 20x20 icon buttons at the bottom, the
@@ -973,7 +974,8 @@ public final class VBVErvVoiceScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() == 0) {
+        // 26.4.1 numbers mouse buttons like SDL: 1 is the left button (event.isLeftMouse()).
+        if (event.isLeftMouse()) {
             for (int i = hots.size() - 1; i >= 0; i--) {
                 Hot hot = hots.get(i);
                 if (event.x() >= hot.x() && event.x() < hot.x() + hot.w()

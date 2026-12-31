@@ -2,6 +2,7 @@
   "key.vbv.gamma": "Toggle Gamma Utils",
   "key.vbv.zoom": "Zoomify",
   "key.vbv.voice": "Voice chat mute",
+  "key.vbv.voice_menu": "Voice chat menu",
   "key.vbv.mod_buttons": "Mod buttons",
   "enchdesc.activate.message": "Hold Shift to show enchantment descriptions",
   "enchantment.minecraft.protection.desc": "Reduces most incoming damage.",

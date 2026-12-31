@@ -512,16 +512,17 @@ public final class VBVWorldMapScreen extends Screen {
         if (super.mouseClicked(event, doubleClick)) {
             return true;
         }
-        if (event.button() == 0 && VBVWorldMapOptions.caveMode && onCaveSlider(event.x(), event.y())) {
+        // 26.4.1 numbers mouse buttons like SDL: 1 is left, 3 is right (isLeftMouse/isRightMouse).
+        if (event.isLeftMouse() && VBVWorldMapOptions.caveMode && onCaveSlider(event.x(), event.y())) {
             draggingCaveLayer = true;
             setCaveLayerAt(event.y());
             return true;
         }
-        if (event.button() == 1) {
+        if (event.isRightMouse()) {
             openMenu((int) event.x(), (int) event.y());
             return true;
         }
-        if (event.button() == 0) {
+        if (event.isLeftMouse()) {
             if (doubleClick) {
                 recenterOnPlayer();
                 return true;

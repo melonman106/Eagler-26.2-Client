@@ -308,7 +308,8 @@ public final class VBVConfigStore {
             integer("keys.sort", VBVKeybinds.DEFAULT_SORT, VBVKeybinds.MIN_CODE, VBVKeybinds.MAX_CODE),
             integer("keys.voice", VBVKeybinds.DEFAULT_VOICE, VBVKeybinds.MIN_CODE, VBVKeybinds.MAX_CODE),
             integer("keys.schematic", VBVKeybinds.DEFAULT_SCHEMATIC, VBVKeybinds.MIN_CODE, VBVKeybinds.MAX_CODE),
-            integer("keys.ghost", VBVKeybinds.DEFAULT_GHOST, VBVKeybinds.MIN_CODE, VBVKeybinds.MAX_CODE));
+            integer("keys.ghost", VBVKeybinds.DEFAULT_GHOST, VBVKeybinds.MIN_CODE, VBVKeybinds.MAX_CODE),
+            integer("keys.voiceMenu", VBVKeybinds.DEFAULT_VOICE_MENU, VBVKeybinds.MIN_CODE, VBVKeybinds.MAX_CODE));
 
         // The stored format is versioned so a later build can migrate a key whose
         // meaning changed instead of guessing from its value. Version 2 added the
@@ -628,6 +629,7 @@ public final class VBVConfigStore {
         write("keys.voice", VBVKeybinds.code(VBVKeybinds.VOICE));
         write("keys.schematic", VBVKeybinds.code(VBVKeybinds.SCHEMATIC));
         write("keys.ghost", VBVKeybinds.code(VBVKeybinds.GHOST));
+        write("keys.voiceMenu", VBVKeybinds.code(VBVKeybinds.VOICE_MENU));
         write("mods.enabled", VBVModToggles.enabledCsv());
         flush();
     }

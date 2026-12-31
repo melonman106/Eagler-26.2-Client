@@ -914,7 +914,8 @@ public final class VBVFriendsScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() == 0) {
+        // 26.4.1 numbers mouse buttons like SDL: 1 is the left button (event.isLeftMouse()).
+        if (event.isLeftMouse()) {
             for (int i = hots.size() - 1; i >= 0; i--) {
                 Hot hot = hots.get(i);
                 if (event.x() >= hot.x() && event.x() < hot.x() + hot.w()
@@ -929,7 +930,7 @@ public final class VBVFriendsScreen extends Screen {
             return true;
         }
         // Like the official overlay: a click outside the panel (with its 8 px border) closes it.
-        if (event.button() == 0 && !in((int) event.x(), (int) event.y(),
+        if (event.isLeftMouse() && !in((int) event.x(), (int) event.y(),
             colX - 8, contentY - 8, OVERLAY_W + 16, colH + 16)) {
             onClose();
             return true;

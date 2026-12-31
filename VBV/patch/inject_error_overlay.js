@@ -265,7 +265,7 @@ const coiTag = `<script id="vbv-coi-bootstrap">(function(){
   var reloading = false;
   function reloadOnce() { if (reloading || window.crossOriginIsolated === true) return; reloading = true; location.reload(); }
   navigator.serviceWorker.addEventListener("controllerchange", reloadOnce, { once: true });
-  navigator.serviceWorker.register("./vbv-sw.js", { scope: "./" })
+  navigator.serviceWorker.register("./vbv-sw.js", { scope: "./", updateViaCache: "none" })
     .then(function() { return navigator.serviceWorker.ready; })
     .then(function() { if (navigator.serviceWorker.controller) reloadOnce(); })
     .catch(function(error) {

@@ -16,6 +16,9 @@ public final class VBVExtraFeatures {
         new KeyMapping("key.vbv.zoom", InputConstants.Type.KEYBOARD, VBVKeybinds.sdlScancode(67), KeyMapping.Category.MISC));
     private static final KeyMapping VOICE_KEY = KeyBindingHelper.registerKeyBinding(
         new KeyMapping("key.vbv.voice", InputConstants.Type.KEYBOARD, VBVKeybinds.sdlScancode(66), KeyMapping.Category.MISC));
+    private static final KeyMapping VOICE_MENU_KEY = KeyBindingHelper.registerKeyBinding(
+        new KeyMapping("key.vbv.voice_menu", InputConstants.Type.KEYBOARD,
+            VBVKeybinds.sdlScancode(VBVKeybinds.DEFAULT_VOICE_MENU), KeyMapping.Category.MISC));
     private static boolean gammaEnabled;
     private static long gammaStatusUntil;
     private static double previousGamma = 0.5D;
@@ -47,6 +50,7 @@ public final class VBVExtraFeatures {
         ZOOM_KEY.setKey(InputConstants.Type.KEYBOARD.getOrCreate(VBVKeybinds.actionScancode(VBVKeybinds.ZOOM)));
         GAMMA_KEY.setKey(InputConstants.Type.KEYBOARD.getOrCreate(VBVKeybinds.actionScancode(VBVKeybinds.GAMMA)));
         VOICE_KEY.setKey(InputConstants.Type.KEYBOARD.getOrCreate(VBVKeybinds.actionScancode(VBVKeybinds.VOICE)));
+        VOICE_MENU_KEY.setKey(InputConstants.Type.KEYBOARD.getOrCreate(VBVKeybinds.actionScancode(VBVKeybinds.VOICE_MENU)));
         KeyMapping.resetMapping();
     }
 
@@ -58,6 +62,7 @@ public final class VBVExtraFeatures {
         while (ZOOM_KEY.consumeClick()) { }
         while (GAMMA_KEY.consumeClick()) { }
         while (VOICE_KEY.consumeClick()) { }
+        while (VOICE_MENU_KEY.consumeClick()) { }
     }
 
     /** Poll registered mappings from the shared Fabric client-tick event. */
@@ -67,7 +72,14 @@ public final class VBVExtraFeatures {
             while (GAMMA_KEY.consumeClick()) { }
             while (ZOOM_KEY.consumeClick()) { }
             while (VOICE_KEY.consumeClick()) { }
+            while (VOICE_MENU_KEY.consumeClick()) { }
             if (zooming) stopZoom(minecraft);
+            return;
+        }
+
+        // Voice chat opens from its keybind: the pause menu has no Voice button.
+        if (VOICE_MENU_KEY.consumeClick()) {
+            minecraft.setScreenAndShow(new VBVErvVoiceScreen(null));
             return;
         }
 

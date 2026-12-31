@@ -435,7 +435,7 @@ public final class VBVModdedSettingsScreen extends Screen {
             case UI -> new String[] {
                 "Menu Style switches the main menu between the normal VBV menu and the Bedrock-style one.",
                 "Menu Colour sets the accent used by the VBV menus.",
-                "Keybinds rebinds the VBV hotkeys: Mods, World Map, Zoom, Gamma, Sort, Voice, Schematics and Ghost toggle."
+                "Keybinds rebinds the VBV hotkeys: Mods, World Map, Zoom, Gamma, Sort, Voice mute, Voice chat menu, Schematics and Ghost toggle."
             };
             case TOOLS -> new String[] {
                 "Mod Settings opens the mod list; its crossed-out button turns a mod on and off, and Config opens each mod's page.",

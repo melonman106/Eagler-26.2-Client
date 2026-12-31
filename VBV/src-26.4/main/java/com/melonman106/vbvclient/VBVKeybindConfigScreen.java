@@ -40,9 +40,9 @@ public final class VBVKeybindConfigScreen extends Screen {
         int footerH = height < 220 ? 18 : 20;
         footerY = height - footerH - 8;
         int available = Math.max(60, footerY - 18 - top);
-        int gap = available >= VBVKeybinds.COUNT * 24 ? 4 : 2;
-        // 11, not 14: with eight actions the rows must still end above the footer on a 180 px GUI.
-        int rowH = Math.max(11, Math.min(20, (available - gap * (VBVKeybinds.COUNT - 1)) / VBVKeybinds.COUNT));
+        int gap = available >= VBVKeybinds.COUNT * 24 ? 4 : available >= VBVKeybinds.COUNT * 15 ? 2 : 1;
+        // 9, not 14: with nine actions the rows must still end above the footer on a 180 px GUI.
+        int rowH = Math.max(9, Math.min(20, (available - gap * (VBVKeybinds.COUNT - 1)) / VBVKeybinds.COUNT));
         int y = top;
         for (int action = 0; action < VBVKeybinds.COUNT; action++) {
             final int index = action;

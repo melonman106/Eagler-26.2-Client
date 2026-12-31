@@ -380,9 +380,9 @@ Resource-pack client modifications are imported from `ModsPack/` during the buil
 
 ## Friends (Cloudflare Worker + D1)
 
-Extras > Friends opens a friends list: add players by name, accept or decline requests, and see who is online
-and which server they are on. It is backed by a small Cloudflare Worker with a D1 (SQLite) database, in
-[`cloudflare/vbv-friends`](cloudflare/vbv-friends).
+The Friends icon button on the pause menu and Extras > Friends open a friends list: add players by name, accept
+or decline requests, and see who is online and which server they are on. It is backed by a small Cloudflare
+Worker with a D1 (SQLite) database, in [`cloudflare/vbv-friends`](cloudflare/vbv-friends).
 
 - **Accounts are anonymous.** The first time, you pick a name (it defaults to your Eagler name). The browser
   creates a random account key; only a hash of it is stored. Names are first come, first served, because
@@ -423,8 +423,9 @@ browser bridge from `VBVFriends.java` against the Worker).
 Friend voice chat uses Cloudflare Realtime: a friend who is in a room shows *In a voice chat* in the list and
 gets **Join Voice Chat** on the Player Options screen, and everyone in the room is listed with a dot that lights
 up while they talk. In game, a small panel on the right edge shows whether you are muted, the mute key (default
-**B**, rebindable in Options > Modded Settings > Keybinds) and who is speaking. The pause menu's **Voice** screen
-is the in-game voice chat (joining, groups, password groups, microphone settings); it follows the layout, colours
+**B**, rebindable in Options > Modded Settings > Keybinds) and who is speaking. The **Voice chat menu** key
+(default **J**, rebindable in Options > Modded Settings > Keybinds) opens the in-game voice chat (joining, groups,
+password groups, microphone settings); the voice screen is not in the pause menu. It follows the layout, colours
 and controls of Simple Voice Chat, with its own code and icons.
 
 - **Who can join:** only friends of someone in the room, up to 8 people. Starting or joining needs a Friends
@@ -768,8 +769,12 @@ was added to the workflow) have only the single HTML artifact, so `auto`
 publishes that file until a new `compile 26.4.1 fast` run finishes. Both
 published pages carry `vbv-sw.js` beside
 `index.html`: the service worker adds the cross-origin isolation headers that
-GitHub Pages cannot set. The split site leaves out the precompressed `.br` and
-`.gz` copies because Pages serves the raw files. Set **Settings > Pages > Build
+GitHub Pages cannot set, and it keeps the site files in the browser cache so
+later visits load the Wasm, EPK and runtime files from disk instead of the
+network. The cache is named after `vbv-build.txt`, so a new build replaces the
+old cache; `index.html`, `vbv-build.txt` and `vbv-version.txt` still go to the
+network first. The split site leaves out the precompressed `.br` and `.gz`
+copies because Pages serves the raw files. Set **Settings > Pages > Build
 and deployment > Source** to **GitHub Actions** once before the first
 deployment.
 
@@ -788,6 +793,18 @@ The release names and protocol numbers are in `VBVReleases.java`; they come from
 [mcversions.net](https://mcversions.net/) (1.14 and newer) and the published numbers
 for 1.8 to 1.13.2. Run `python3 VBV/tools/mc-release-protocols.py` to check the table
 against the game files, or add `--write` to refresh it.
+
+When a server connection uses Via, the client's own suggestions follow the server's
+version: command suggestions that come from the game's registries (`/give`,
+`/setblock`, `/summon`, `/particle`, `/playsound`, selector `type=`, item components)
+use Via's protocol mappings to hide names that the server's version does not have
+(for example, the sulfur items and the sulfur cube entity are hidden on 1.21.11 and
+older) and to suggest renamed entries under the name that version knows (for
+example, `grass` instead of `short_grass` on 1.20.2). Registry tags, registries
+without Via identifier mappings and unknown versions are left unchanged.
+The attack cooldown also matches the server version: on servers older than 1.9,
+hits stay at full strength, no cooldown indicator is drawn and no sweep attack is
+predicted.
 
 The 26.2 VBV workflow (`02`) is unchanged: the 26.2 sources in `VBV/src` and the 26.2
 runner `VBV/patch/apply_vbv_patch.py` still feed that workflow, and the 26.4.1 client

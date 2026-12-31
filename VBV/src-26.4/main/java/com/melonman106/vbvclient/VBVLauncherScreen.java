@@ -643,7 +643,8 @@ public final class VBVLauncherScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() == 0) {
+        // 26.4.1 numbers mouse buttons like SDL: 1 is the left button (event.isLeftMouse()).
+        if (event.isLeftMouse()) {
             for (int i = hots.size() - 1; i >= 0; i--) {
                 Hot hot = hots.get(i);
                 if (event.x() >= hot.x() && event.x() < hot.x() + hot.w()

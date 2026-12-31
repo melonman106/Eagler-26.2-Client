@@ -663,6 +663,171 @@ def _apply_packet_listeners(java: Path) -> None:
          "         com.melonman106.vbvclient.via.VBVProtocols.onJoined(this.serverData);\n      }\n      this.localGameProfile = cookie.localGameProfile();"),
     ], "ClientPacketListener.java")
 
+    _edit(java / "net/minecraft/client/multiplayer/ClientPacketListener.java", "VBVViaSync.onJoined", [
+        ("version sync joined",
+         "         com.melonman106.vbvclient.via.VBVProtocols.onJoined(this.serverData);\n      }\n      this.localGameProfile = cookie.localGameProfile();",
+         "         com.melonman106.vbvclient.via.VBVProtocols.onJoined(this.serverData);\n      }\n"
+         "      com.melonman106.vbvclient.via.VBVViaSync.onJoined(this.serverData == null ? 0 : this.serverData.vbvActiveProtocol);\n"
+         "      this.localGameProfile = cookie.localGameProfile();"),
+    ], "ClientPacketListener.java")
+
+
+def _apply_version_sync(java: Path) -> None:
+    """Keep client-side suggestions and the attack cooldown in line with the Via server version."""
+    _edit(java / "net/minecraft/world/entity/player/Player.java", "VBVViaSync", [
+        ("attack strength scale",
+         "   public float getAttackStrengthScale(final float a) {\n"
+         "      return Math.clamp((this.attackStrengthTicker + a) / this.getCurrentItemAttackStrengthDelay(), 0.0F, 1.0F);\n"
+         "   }",
+         "   public float getAttackStrengthScale(final float a) {\n"
+         "      // VBV ViaVersion: servers before 1.9 have no attack cooldown; every hit is at full strength.\n"
+         "      if (!com.melonman106.vbvclient.via.VBVViaSync.attackCooldown()) {\n"
+         "         return 1.0F;\n"
+         "      }\n"
+         "      return Math.clamp((this.attackStrengthTicker + a) / this.getCurrentItemAttackStrengthDelay(), 0.0F, 1.0F);\n"
+         "   }"),
+        ("sweep attack",
+         "   private boolean isSweepAttack(final boolean fullStrengthAttack, final boolean criticalAttack, final boolean knockbackAttack) {\n"
+         "      if (fullStrengthAttack && !criticalAttack && !knockbackAttack && this.onGround()) {",
+         "   private boolean isSweepAttack(final boolean fullStrengthAttack, final boolean criticalAttack, final boolean knockbackAttack) {\n"
+         "      // VBV ViaVersion: sword sweep attacks came with the attack cooldown in 1.9.\n"
+         "      if (!com.melonman106.vbvclient.via.VBVViaSync.attackCooldown()) {\n"
+         "         return false;\n"
+         "      }\n"
+         "      if (fullStrengthAttack && !criticalAttack && !knockbackAttack && this.onGround()) {"),
+    ], "Player.java")
+
+    _edit(java / "net/minecraft/client/gui/Hud.java", "VBVViaSync", [
+        ("crosshair attack indicator",
+         "               if (this.minecraft.options.attackIndicator().get() == AttackIndicatorStatus.CROSSHAIR) {\n"
+         "                  float attackStrengthScale = this.minecraft.player.getAttackStrengthScale(0.0F);",
+         "               if (this.minecraft.options.attackIndicator().get() == AttackIndicatorStatus.CROSSHAIR\n"
+         "                     && com.melonman106.vbvclient.via.VBVViaSync.attackCooldown()) {\n"
+         "                  float attackStrengthScale = this.minecraft.player.getAttackStrengthScale(0.0F);"),
+        ("hotbar attack indicator",
+         "         if (this.minecraft.options.attackIndicator().get() == AttackIndicatorStatus.HOTBAR) {\n"
+         "            float attackStrengthScale = this.minecraft.player.getAttackStrengthScale(0.0F);",
+         "         if (this.minecraft.options.attackIndicator().get() == AttackIndicatorStatus.HOTBAR\n"
+         "               && com.melonman106.vbvclient.via.VBVViaSync.attackCooldown()) {\n"
+         "            float attackStrengthScale = this.minecraft.player.getAttackStrengthScale(0.0F);"),
+    ], "Hud.java")
+
+    _edit(java / "net/minecraft/client/multiplayer/ClientSuggestionContext.java", "VBVViaSync", [
+        ("registry suggestions",
+         "      return this.holderLookups().lookup(key).map(registry -> {\n"
+         "         this.suggestRegistryElements(registry, elements, builder, filter);\n"
+         "         return builder.buildFuture();\n"
+         "      }).orElseGet(() -> this.customSuggestion(context));",
+         "      return this.holderLookups().lookup(key).map(registry -> {\n"
+         "         // VBV ViaVersion: on an older server, suggest the names that version has.\n"
+         "         if (com.melonman106.vbvclient.via.VBVViaSync.active() && elements.shouldSuggestElements()) {\n"
+         "            SuggestionsBuilder vbvAll = new SuggestionsBuilder(\"\", 0);\n"
+         "            this.suggestRegistryElements(registry, elements, vbvAll, filter);\n"
+         "            String vbvTyped = builder.getRemaining().toLowerCase(java.util.Locale.ROOT);\n"
+         "            for (com.mojang.brigadier.suggestion.Suggestion suggestion : vbvAll.build().getList()) {\n"
+         "               String vbvText = suggestion.getText();\n"
+         "               if (vbvText.startsWith(\"#\")) {\n"
+         "                  // Registry tags come from the server, so they are kept as they are.\n"
+         "                  Identifier vbvTag = Identifier.tryParse(vbvText.substring(1));\n"
+         "                  if (vbvTag != null) {\n"
+         "                     net.minecraft.commands.suggestions.SuggestionContext.filterResources(\n"
+         "                        java.util.List.of(vbvTag), vbvTyped, \"#\", vbvId -> vbvId,\n"
+         "                        vbvId -> builder.suggest(\"#\" + vbvId, suggestion.getTooltip()));\n"
+         "                  }\n"
+         "               } else {\n"
+         "                  Identifier vbvNative = Identifier.tryParse(vbvText);\n"
+         "                  Identifier vbvMapped = vbvNative == null ? null\n"
+         "                     : com.melonman106.vbvclient.via.VBVViaSync.remap(key, vbvNative);\n"
+         "                  if (vbvMapped != null) {\n"
+         "                     net.minecraft.commands.suggestions.SuggestionContext.filterResources(\n"
+         "                        java.util.List.of(vbvMapped), vbvTyped, vbvId -> vbvId,\n"
+         "                        vbvId -> builder.suggest(vbvId.toString(), suggestion.getTooltip()));\n"
+         "                  }\n"
+         "               }\n"
+         "            }\n"
+         "            return builder.buildFuture();\n"
+         "         }\n"
+         "         this.suggestRegistryElements(registry, elements, builder, filter);\n"
+         "         return builder.buildFuture();\n"
+         "      }).orElseGet(() -> this.customSuggestion(context));"),
+        ("available sounds",
+         "   public Stream<Identifier> availableSounds() {\n"
+         "      return this.minecraft.getSoundManager().getAvailableSounds().stream();\n"
+         "   }",
+         "   public Stream<Identifier> availableSounds() {\n"
+         "      // VBV ViaVersion: use the sounds the server's version has, under the names it knows.\n"
+         "      return this.minecraft.getSoundManager().getAvailableSounds().stream()\n"
+         "         .map(identifier -> com.melonman106.vbvclient.via.VBVViaSync.remap(\n"
+         "            net.minecraft.core.registries.Registries.SOUND_EVENT, identifier))\n"
+         "         .filter(java.util.Objects::nonNull);\n"
+         "   }"),
+    ], "ClientSuggestionContext.java")
+
+    _edit(java / "net/minecraft/commands/suggestions/SuggestSummonableEntities.java", "VBVViaSync", [
+        ("summonable entities",
+         "            .filter(entityType -> entityType.isEnabled(((SuggestionContext)context.getSource()).enabledFeatures()) && entityType.canSummon()),\n"
+         "         builder,\n"
+         "         EntityType::getKey,\n"
+         "         EntityType::getDescription",
+         "            .filter(entityType -> entityType.isEnabled(((SuggestionContext)context.getSource()).enabledFeatures()) && entityType.canSummon())\n"
+         "            .filter(entityType -> {\n"
+         "               net.minecraft.resources.Identifier vbvKey = EntityType.getKey(entityType);\n"
+         "               return vbvKey != null\n"
+         "                  && com.melonman106.vbvclient.via.VBVViaSync.remap(net.minecraft.core.registries.Registries.ENTITY_TYPE, vbvKey) != null;\n"
+         "            }),\n"
+         "         builder,\n"
+         "         entityType -> com.melonman106.vbvclient.via.VBVViaSync.remap(\n"
+         "            net.minecraft.core.registries.Registries.ENTITY_TYPE, EntityType.getKey(entityType)),\n"
+         "         EntityType::getDescription"),
+    ], "SuggestSummonableEntities.java")
+
+    _edit(java / "net/minecraft/commands/arguments/item/ItemParser.java", "VBVViaSync", [
+        ("item components",
+         "         SuggestionContext.filterResources(BuiltInRegistries.DATA_COMPONENT_TYPE.entrySet(), contents, entry -> entry.getKey().identifier(), entry -> {\n"
+         "            DataComponentType<?> type = entry.getValue();\n"
+         "            if (type.codec() != null) {\n"
+         "               Identifier id = entry.getKey().identifier();\n"
+         "               builder.suggest(id + suffix);\n"
+         "            }\n"
+         "         });",
+         "         // VBV ViaVersion: use the components the server's version has, under the names it knows.\n"
+         "         SuggestionContext.filterResources(BuiltInRegistries.DATA_COMPONENT_TYPE.entrySet().stream()\n"
+         "            .filter(entry -> com.melonman106.vbvclient.via.VBVViaSync.exists(\n"
+         "               net.minecraft.core.registries.Registries.DATA_COMPONENT_TYPE, entry.getKey().identifier()))\n"
+         "            .toList(), contents,\n"
+         "            entry -> com.melonman106.vbvclient.via.VBVViaSync.remap(\n"
+         "               net.minecraft.core.registries.Registries.DATA_COMPONENT_TYPE, entry.getKey().identifier()),\n"
+         "            entry -> {\n"
+         "            DataComponentType<?> type = entry.getValue();\n"
+         "            if (type.codec() != null) {\n"
+         "               Identifier id = com.melonman106.vbvclient.via.VBVViaSync.remap(\n"
+         "                  net.minecraft.core.registries.Registries.DATA_COMPONENT_TYPE, entry.getKey().identifier());\n"
+         "               if (id != null) {\n"
+         "                  builder.suggest(id + suffix);\n"
+         "               }\n"
+         "            }\n"
+         "         });"),
+    ], "ItemParser.java")
+
+    _edit(java / "net/minecraft/commands/arguments/selector/options/EntitySelectorOptions.java", "VBVViaSync", [
+        ("entity type selector",
+         "                  if (state.canParseNegativeElement()) {\n"
+         "                     SuggestionContext.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), b, String.valueOf('!'));\n"
+         "                  }\n\n"
+         "                  if (state.canParsePositiveElement()) {\n"
+         "                     SuggestionContext.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), b);\n"
+         "                  }",
+         "                  // VBV ViaVersion: only entity types the server's version has.\n"
+         "                  java.util.Collection<Identifier> vbvTypes = com.melonman106.vbvclient.via.VBVViaSync.filter(\n"
+         "                     net.minecraft.core.registries.Registries.ENTITY_TYPE, BuiltInRegistries.ENTITY_TYPE.keySet());\n"
+         "                  if (state.canParseNegativeElement()) {\n"
+         "                     SuggestionContext.suggestResource(vbvTypes, b, String.valueOf('!'));\n"
+         "                  }\n\n"
+         "                  if (state.canParsePositiveElement()) {\n"
+         "                     SuggestionContext.suggestResource(vbvTypes, b);\n"
+         "                  }"),
+    ], "EntitySelectorOptions.java")
+
 
 def apply(root: Path) -> None:
     """Install the 26.4.1 ViaVersion hooks in the generated project at root. Idempotent."""
@@ -683,6 +848,7 @@ def apply(root: Path) -> None:
     _apply_join_screen(java)
     _apply_server_list(java)
     _apply_packet_listeners(java)
+    _apply_version_sync(java)
     print("[VBV via] 26.4.1 ViaVersion hooks ready")
 
 

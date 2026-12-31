@@ -103,6 +103,7 @@ for rel in (
     "fabriccompat/KeyBindingHelper.java", "fabriccompat/EnvType.java",
     "via/VBVVia.java", "via/VBVViaPipeline.java", "via/VBVViaServerVersions.java",
     "via/VBVViaSettings.java", "via/VBVProtocols.java", "via/VBVViaSelectScreen.java",
+    "via/VBVViaSync.java",
 ):
     check((V / rel).is_file(), f"Required VBV source was not injected: {rel}")
 for rel in (
@@ -207,6 +208,18 @@ hook("net/minecraft/client/multiplayer/ClientHandshakePacketListenerImpl.java", 
 hook("net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java", "getVbvViaProtocol")
 hook("net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl.java", "VBVProtocols.acceptAutoRetry(this.serverData, viaNext)")
 hook("net/minecraft/client/multiplayer/ClientPacketListener.java", "VBVProtocols.onJoined")
+hook("net/minecraft/client/multiplayer/ClientPacketListener.java", "VBVViaSync.onJoined(")
+player_via = read(JAVA / "net/minecraft/world/entity/player/Player.java")
+check(player_via.count("VBVViaSync.attackCooldown()") == 2,
+      "Player attack strength and sweep attack are not both gated on VBVViaSync.attackCooldown()")
+hud_via = read(JAVA / "net/minecraft/client/gui/Hud.java")
+check(hud_via.count("VBVViaSync.attackCooldown()") == 2,
+      "The Hud attack indicator (crosshair and hotbar) is not gated on VBVViaSync.attackCooldown()")
+hook("net/minecraft/client/multiplayer/ClientSuggestionContext.java", "VBVViaSync.remap(key, vbvNative)")
+hook("net/minecraft/client/multiplayer/ClientSuggestionContext.java", "Registries.SOUND_EVENT, identifier))")
+hook("net/minecraft/commands/suggestions/SuggestSummonableEntities.java", "VBVViaSync.remap(")
+hook("net/minecraft/commands/arguments/item/ItemParser.java", "VBVViaSync.remap(")
+hook("net/minecraft/commands/arguments/selector/options/EntitySelectorOptions.java", "VBVViaSync.filter(")
 check("viaversion-common" in read(ROOT / "game" / "build.gradle.kts"),
       "The ViaVersion dependency is missing from game/build.gradle.kts")
 check("repo.viaversion.com" in read(ROOT / "build.gradle.kts"),
@@ -311,6 +324,20 @@ check("GLFW_TO_SDL[keyCode] == 0" in keybinds_src,
       "VBVKeybinds must reject key codes without a 26.4.1 SDL scancode")
 check("VBVKeybinds.actionScancode(VBVKeybinds.VOICE)" in extra_src,
       "The Voice key mapping must use the 26.4.1 SDL scancode")
+check("VBVKeybinds.actionScancode(VBVKeybinds.VOICE_MENU)" in extra_src
+      and "VBVKeybinds.sdlScancode(VBVKeybinds.DEFAULT_VOICE_MENU)" in extra_src
+      and "key.vbv.voice_menu" in extra_src and "new VBVErvVoiceScreen(null)" in extra_src,
+      "The Voice chat menu key mapping must open VBVErvVoiceScreen from the plain game view")
+check("VOICE_MENU = 8" in keybinds_src and "DEFAULT_VOICE_MENU = 74" in keybinds_src
+      and "Voice chat menu" in keybinds_src,
+      "VBVKeybinds must define the Voice chat menu action with its J default")
+config_src = read(V / "VBVConfigStore.java")
+check("keys.voiceMenu" in config_src
+      and "write(\"keys.voiceMenu\", VBVKeybinds.code(VBVKeybinds.VOICE_MENU))" in config_src,
+      "The Voice chat menu key must be loaded and saved with the other VBV keybinds")
+check('"key.vbv.voice_menu"' in read(REPO / "VBV" / "patch" / "resources" / "assets" / "vbvclient"
+                                         / "lang" / "en_us.json"),
+      "The Voice chat menu key mapping is missing its name in en_us.json")
 check("VBVKeybinds.matches(VBVKeybinds.SORT, event)" in read(V / "VBVInventorySorter.java"),
       "The inventory sort hotkey must compare the 26.4.1 SDL scancode")
 litematica_src = read(V / "VBVLitematica.java")
@@ -427,10 +454,8 @@ for rel, token in (
     ("net/minecraft/world/item/enchantment/ItemEnchantments.java", "VBV_ENCHDESC_ITEM"),
     ("net/minecraft/world/item/enchantment/ItemEnchantments.java", "VBV_ENCHDESC_SECOND"),
     ("net/minecraft/world/item/ItemStack.java", "VBV_ENCHDESC_HINT"),
-    ("net/minecraft/client/gui/screens/PauseScreen.java", "VBV_SOCIAL"),
+    ("net/minecraft/client/gui/screens/PauseScreen.java", "VBV_FRIENDS_BUTTON"),
     ("net/minecraft/client/gui/screens/PauseScreen.java", "VBVFriendsScreen"),
-    ("net/minecraft/client/gui/screens/PauseScreen.java", "VBV_ERV_VOICE"),
-    ("net/minecraft/client/gui/screens/PauseScreen.java", "VBVErvVoiceScreen"),
     ("net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket.java", "VBV_ERV_NET_HOOK: payload"),
     ("net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket.java", "VBV_ERV_NET_HOOK: register-payload"),
     ("net/minecraft/network/protocol/common/ClientboundCustomPayloadPacket.java", "VBV_ERV_NET_HOOK: clientbound-codec"),
@@ -490,6 +515,21 @@ check("VBV_WORLD_BACKUP" in read(V / "VBVStorageScreen.java"),
       "VBV_WORLD_BACKUP hook is missing from VBVStorageScreen.java")
 check("VBVExtraFeatures.handleKey" in read(JAVA / "net/minecraft/client/KeyboardHandler.java"),
       "VBVExtraFeatures.handleKey is missing from KeyboardHandler.java")
+pause_java = read(JAVA / "net/minecraft/client/gui/screens/PauseScreen.java")
+check("CommonButtons.friends(" in pause_java and "VBV_FRIENDS_BUTTON" in pause_java
+      and "FriendsOverlayScreen(this.minecraft" not in pause_java and "VBV_SOCIAL" not in pause_java
+      and "VBV_ERV_VOICE" not in pause_java and "VBVErvVoiceScreen" not in pause_java,
+      "The pause menu Friends icon must stay enabled and open VBVFriendsScreen, with no separate Social or Voice button")
+friends_java = read(V / "VBVFriendsScreen.java")
+voice_screen_java = read(V / "VBVErvVoiceScreen.java")
+launcher_java = read(V / "VBVLauncherScreen.java")
+worldmap_java = read(V / "VBVWorldMapScreen.java")
+check("if (event.isLeftMouse()) {" in friends_java and "event.button() ==" not in friends_java
+      and "if (event.isLeftMouse()) {" in voice_screen_java and "event.button() ==" not in voice_screen_java
+      and "if (event.isLeftMouse()) {" in launcher_java and "event.button() ==" not in launcher_java
+      and "if (event.isLeftMouse() && VBVWorldMapOptions.caveMode" in worldmap_java
+      and "if (event.isRightMouse()) {" in worldmap_java and "event.button() ==" not in worldmap_java,
+      "Hand-drawn click areas must use isLeftMouse()/isRightMouse() on the 26.4.1 mouse button numbering")
 check("VBV_MOD_WORLDGEN" in read(JAVA / "net/minecraft/world/level/chunk/ChunkGenerator.java"),
       "VBV_MOD_WORLDGEN hook is missing from ChunkGenerator.java")
 check("VBVPotionHud.render" in read(V / "VBVClient.java") and
